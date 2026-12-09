@@ -42,3 +42,11 @@ export function clientIp(c: Ctx): string {
 export function dashboardOrigin(c: Ctx): string {
   return new URL(c.env.DASHBOARD_URL).origin;
 }
+
+/**
+ * Appends a path to a base URL, keeping the base's own path (Supabase functions live
+ * under /functions/v1/<name>, GitHub Pages under /<repo>). new URL('/x', base) drops it.
+ */
+export function joinUrl(base: string, path: string): string {
+  return `${base.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`;
+}

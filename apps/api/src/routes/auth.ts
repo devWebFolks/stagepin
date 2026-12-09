@@ -4,7 +4,7 @@ import { bearerToken, requireSession, SESSION_TTL_MS } from '../auth';
 import { isoIn, nowIso, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
-import { clientIp, parse, readJson } from '../http';
+import { clientIp, joinUrl, parse, readJson } from '../http';
 import { sendMagicLink } from '../mail';
 
 const LOGIN_TOKEN_TTL_MS = 15 * 60 * 1000;
@@ -37,7 +37,7 @@ authRoutes.post('/auth/magic-link', async (c) => {
     .bind(crypto.randomUUID(), email, await sha256Hex(token), isoIn(LOGIN_TOKEN_TTL_MS), ip)
     .run();
 
-  const link = new URL('/v1/auth/verify', c.env.API_URL);
+  const link = new URL(joinUrl(c.env.API_URL, '/v1/auth/verify'));
   link.searchParams.set('token', token);
   if (input.next) link.searchParams.set('next', input.next);
   await sendMagicLink(c.env, email, link.toString());
