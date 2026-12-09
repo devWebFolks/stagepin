@@ -79,6 +79,7 @@ function Setup({ project, onChange }: { project: ProjectDTO; onChange: (p: Proje
   const [error, setError] = useState<string | null>(null);
   const [checkUrl, setCheckUrl] = useState(project.allowedHosts[0] ? `https://${project.allowedHosts[0]}/` : '');
   const [check, setCheck] = useState<InstallCheckResponse | null>(null);
+  const [checking, setChecking] = useState(false);
 
   const snippet = `<script defer src="${WIDGET_URL}" data-project="${project.publicKey}"></script>`;
 
@@ -106,10 +107,13 @@ function Setup({ project, onChange }: { project: ProjectDTO; onChange: (p: Proje
   const runCheck = async (e: FormEvent) => {
     e.preventDefault();
     setCheck(null);
+    setChecking(true);
     try {
       setCheck(await api<InstallCheckResponse>('POST', `/projects/${project.id}/install-check`, { url: checkUrl }));
     } catch (err) {
       setCheck({ installed: false, reason: errorText(err, 'Check failed') });
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -155,8 +159,16 @@ function Setup({ project, onChange }: { project: ProjectDTO; onChange: (p: Proje
           Staging page URL
           <input type="url" required value={checkUrl} onChange={(e) => setCheckUrl(e.target.value)} />
         </label>
-        <button type="submit">Check</button>
+        <button type="submit" disabled={checking} aria-busy={checking}>
+          {checking && <span className="spinner" aria-hidden="true" />}
+          {checking ? 'Checking…' : 'Check'}
+        </button>
       </form>
+      {checking && (
+        <p className="muted" role="status">
+          Loading the staging page and looking for the snippet…
+        </p>
+      )}
       {check && (check.installed ? <p className="ok">The snippet is installed.</p> : <p className="error">{check.reason}</p>)}
     </div>
   );
