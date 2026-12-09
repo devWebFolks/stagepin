@@ -5,7 +5,7 @@ let child: ChildProcess | undefined;
 
 export async function setup() {
   child = spawn('node', ['scripts/e2e-serve.mjs'], {
-    env: { ...process.env, API_PORT: String(API_PORT), MAIL_LOG, D1_PERSIST: `.wrangler/test-${API_PORT}` },
+    env: { ...process.env, API_PORT: String(API_PORT), MAIL_LOG, STAGEPIN_TEST: '1' },
     stdio: 'ignore',
     detached: true,
   });
@@ -22,6 +22,6 @@ export async function setup() {
 }
 
 export async function teardown() {
-  // Kill the whole process group (node script, pnpm, wrangler, workerd).
+  // Kill the whole process group (serve script and the Node server).
   if (child?.pid) process.kill(-child.pid, 'SIGTERM');
 }

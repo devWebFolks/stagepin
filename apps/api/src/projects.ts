@@ -35,8 +35,8 @@ export async function findProjectByKey(env: Env, publicKey: string): Promise<Pro
 /** True when any active project lists the host. Used for CORS preflight, which has no body. */
 export async function isHostKnown(env: Env, host: string): Promise<boolean> {
   const row = await env.DB.prepare(
-    `SELECT 1 AS ok FROM projects, json_each(projects.allowed_hosts)
-      WHERE projects.archived_at IS NULL AND json_each.value = ? LIMIT 1`,
+    `SELECT 1 AS ok FROM projects, jsonb_array_elements_text(projects.allowed_hosts::jsonb) AS host(value)
+      WHERE projects.archived_at IS NULL AND host.value = ? LIMIT 1`,
   )
     .bind(host)
     .first<{ ok: number }>();

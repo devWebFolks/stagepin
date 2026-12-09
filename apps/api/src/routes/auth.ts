@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
 import { MagicLinkRequestSchema, NextPathSchema, type MeResponse } from '@stagepin/shared/schemas';
-import { SESSION_TTL_MS, readCookie, requireSession, SESSION_COOKIE, sessionCookie } from '../auth';
+import { bearerToken, requireSession, SESSION_TTL_MS } from '../auth';
 import { isoIn, nowIso, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
-import { parse, readJson } from '../http';
+import { clientIp, parse, readJson } from '../http';
 import { sendMagicLink } from '../mail';
 
 const LOGIN_TOKEN_TTL_MS = 15 * 60 * 1000;
@@ -16,7 +16,7 @@ export const authRoutes = new Hono<AppEnv>();
 authRoutes.post('/auth/magic-link', async (c) => {
   const input = parse(MagicLinkRequestSchema, await readJson(c));
   const email = input.email.toLowerCase();
-  const ip = c.req.header('CF-Connecting-IP') ?? 'unknown';
+  const ip = clientIp(c);
   const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 
   const counts = await c.env.DB.prepare(
@@ -86,21 +86,22 @@ authRoutes.get('/auth/verify', async (c) => {
   await c.env.DB.prepare('INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)')
     .bind(crypto.randomUUID(), user.id, await sha256Hex(sessionToken), isoIn(SESSION_TTL_MS))
     .run();
-  c.header('Set-Cookie', sessionCookie(sessionToken, SESSION_TTL_MS / 1000));
-  return c.redirect(`${dashboard}${next}`, 302);
+  // The token travels in the fragment, which browsers never send to a server. The
+  // dashboard stores it and removes it from the address bar.
+  const fragment = new URLSearchParams({ session: sessionToken, next });
+  return c.redirect(`${dashboard}/auth/callback#${fragment.toString()}`, 302);
 });
 
 authRoutes.post('/auth/logout', async (c) => {
-  const token = readCookie(c.req.header('Cookie'), SESSION_COOKIE);
+  const token = bearerToken(c.req.header('Authorization'));
   if (token) {
     await c.env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256Hex(token)).run();
   }
-  c.header('Set-Cookie', sessionCookie('', 0));
   return c.json({ ok: true });
 });
 
 authRoutes.get('/auth/me', async (c) => {
-  const session = await requireSession(c.env, c.req.header('Cookie'));
+  const session = await requireSession(c.env, c.req.header('Authorization'));
   const ws = await c.env.DB.prepare('SELECT id, name FROM workspaces WHERE id = ?')
     .bind(session.workspaceId)
     .first<{ id: string; name: string }>();

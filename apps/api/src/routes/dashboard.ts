@@ -25,7 +25,7 @@ import { findProjectByKey, listWorkspaceProjects, requireWorkspaceProject } from
 
 export const dashboardRoutes = new Hono<AppEnv>();
 
-const session = (c: Ctx) => requireSession(c.env, c.req.header('Cookie'));
+const session = (c: Ctx) => requireSession(c.env, c.req.header('Authorization'));
 const param = (c: Ctx, name: string) => c.req.param(name) ?? '';
 
 dashboardRoutes.get('/projects', async (c) => {

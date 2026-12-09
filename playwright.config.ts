@@ -15,7 +15,7 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
     {
-      // Fresh local D1 with the dev seed; magic links go to apps/api/.wrangler/test-8787-mail.log.
+      // Fresh in-process Postgres (PGlite) with the dev seed; magic links go to apps/api/.test/mail-8787.log.
       command: 'pnpm --filter @stagepin/api e2e:serve',
       url: `${API}/v1/comments`,
       reuseExistingServer: false,

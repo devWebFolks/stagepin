@@ -116,7 +116,7 @@ export async function listAllComments(env: Env, projectId: string, viewer: Autho
 
 export async function listPages(env: Env, projectId: string): Promise<PageCount[]> {
   const { results } = await env.DB.prepare(
-    `SELECT page_path AS pagePath, MAX(page_url) AS pageUrl,
+    `SELECT page_path AS "pagePath", MAX(page_url) AS "pageUrl",
             SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open, COUNT(*) AS total
        FROM comments
       WHERE project_id = ? AND parent_id IS NULL AND deleted_at IS NULL

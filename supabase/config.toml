@@ -1,0 +1,9 @@
+# Supabase project settings used by the CLI (`npx supabase …`).
+project_id = "stagepin"
+
+# The API checks its own bearer tokens (widget JWTs, dashboard sessions), so the
+# platform's Supabase-JWT check is off for this function.
+[functions.api]
+verify_jwt = false
+# Built by `pnpm --filter @stagepin/api build` (apps/api/scripts/build-edge.mjs).
+entrypoint = "./functions/api/index.js"

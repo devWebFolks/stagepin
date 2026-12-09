@@ -10,7 +10,8 @@ const POPUP_FEATURES = 'popup,width=480,height=640';
  */
 export function openMemberSignIn(projectKey: string): Promise<string> {
   const dashboard = new URL(__DASHBOARD_URL__);
-  const url = new URL('/widget-auth', dashboard);
+  // The dashboard may live under a base path (GitHub Pages: /<repo>/).
+  const url = new URL(`${dashboard.pathname.replace(/\/$/, '')}/widget-auth`, dashboard);
   url.searchParams.set('project', projectKey);
   url.searchParams.set('origin', location.origin);
 

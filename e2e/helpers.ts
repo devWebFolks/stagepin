@@ -8,7 +8,7 @@ export const STAGING = 'http://localhost:5174';
 export const PROJECT_KEY = 'proj_dev0000000000001';
 export const DEV_EMAIL = 'dev@stagepin.local';
 
-const MAIL_LOG = fileURLToPath(new URL('../apps/api/.wrangler/test-8787-mail.log', import.meta.url));
+const MAIL_LOG = fileURLToPath(new URL('../apps/api/.test/mail-8787.log', import.meta.url));
 
 /** Latest magic link sent to an email, from the development mail log. */
 export async function magicLinkFor(email: string): Promise<string> {
@@ -51,9 +51,19 @@ export async function signInDashboard(context: BrowserContext, email: string): P
   await page.close();
 }
 
-/** Creates a review link through the API with the context's dashboard cookie. */
+/** The dashboard session token the context stored after signing in. */
+export async function dashboardSession(context: BrowserContext): Promise<string> {
+  const page = await context.newPage();
+  await page.goto(`${DASHBOARD}/projects`);
+  const token = await page.evaluate(() => localStorage.getItem('stagepin:dashboard-session'));
+  await page.close();
+  if (!token) throw new Error('not signed in to the dashboard');
+  return token;
+}
+
+/** Creates a review link through the API with the context's dashboard session. */
 export async function createReviewLink(context: BrowserContext, targetPath = '/plain/'): Promise<string> {
-  const headers = { Origin: DASHBOARD };
+  const headers = { Origin: DASHBOARD, Authorization: `Bearer ${await dashboardSession(context)}` };
   const projects = await (await context.request.get(`${API}/v1/projects`, { headers })).json();
   const project = projects.projects.find((p: { publicKey: string }) => p.publicKey === PROJECT_KEY);
   const res = await context.request.post(`${API}/v1/projects/${project.id}/review-links`, {

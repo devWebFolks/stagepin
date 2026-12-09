@@ -1,5 +1,6 @@
 import { Hono, type MiddlewareHandler } from 'hono';
-import type { AppEnv, Env } from './env';
+import type { AppEnv } from './env';
+import { sha256Hex } from './crypto';
 import { runRetention } from './retention';
 import { ApiFailure, errorBody } from './errors';
 import { dashboardOrigin, setCors } from './http';
@@ -45,6 +46,19 @@ app.use('/projects', dashboardOnly);
 app.use('/projects/*', dashboardOnly);
 app.use('/widget/member-token', dashboardOnly);
 
+// Daily retention job (spec section 8), called by pg_cron through pg_net with a shared secret.
+app.post('/internal/retention', async (c) => {
+  const given = c.req.header('X-Cron-Secret') ?? '';
+  const expected = c.env.CRON_SECRET ?? '';
+  // Compare digests so the check does not leak the secret through timing.
+  if (!expected || (await sha256Hex(given)) !== (await sha256Hex(expected))) {
+    throw new ApiFailure('unauthorized', 'Bad cron secret');
+  }
+  const result = await runRetention(c.env);
+  console.log(`[retention] threads=${result.threads} orphans=${result.orphans}`);
+  return c.json(result);
+});
+
 app.route('/', authRoutes);
 app.route('/', dashboardRoutes);
 app.route('/', widgetRoutes);
@@ -62,17 +76,12 @@ app.onError((err, c) => {
   if (err instanceof ApiFailure) {
     return c.json(errorBody(err.code, err.message), err.status as 400, headers);
   }
-  // D1 rejects queries once the free daily quota is used up.
-  if (/quota|limit (?:exceeded|reached)|exceeded.*(?:rows|limit)/i.test(String(err.message))) {
+  // Free-tier limits (connections, quota) surface as a temporary outage, not a 500.
+  if (/quota|limit (?:exceeded|reached)|too many (?:connections|clients)|exceeded.*(?:rows|limit)/i.test(String(err.message))) {
     return c.json(errorBody('quota_exceeded', 'Comments are temporarily unavailable'), 503, headers);
   }
   console.error(err);
   return c.json({ error: { code: 'internal', message: 'Internal error' } }, 500, headers);
 });
 
-export default {
-  fetch: app.fetch,
-  async scheduled(_controller, env, ctx) {
-    ctx.waitUntil(runRetention(env).then((r) => console.log(`[retention] threads=${r.threads} orphans=${r.orphans}`)));
-  },
-} satisfies ExportedHandler<Env>;
+export { app };

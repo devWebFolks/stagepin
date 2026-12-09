@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BRAND } from '@stagepin/shared/brand';
 import type { MemberTokenResponse } from '@stagepin/shared/schemas';
 import { api, RequestError } from '../api';
+import { currentPath } from '../router';
 import { SignIn } from './SignIn';
 
 // Popup opened by the widget: /widget-auth?project=<key>&origin=<origin>.
@@ -35,6 +36,6 @@ export function WidgetAuth({ signedIn }: { signedIn: boolean }) {
       });
   }, [signedIn, projectKey, origin]);
 
-  if (!signedIn) return <SignIn next={`${location.pathname}${location.search}`} />;
+  if (!signedIn) return <SignIn next={`${currentPath()}${location.search}`} />;
   return <p className="pad">{message}</p>;
 }

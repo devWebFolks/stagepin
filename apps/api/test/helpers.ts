@@ -5,19 +5,21 @@ export const API_PORT = 8788;
 export const BASE = `http://localhost:${API_PORT}`;
 export const DASHBOARD = 'http://localhost:5173';
 export const STAGING = 'http://localhost:5174';
-export const MAIL_LOG = resolve(import.meta.dirname, `../.wrangler/test-${API_PORT}-mail.log`);
+export const MAIL_LOG = resolve(import.meta.dirname, `../.test/mail-${API_PORT}.log`);
+export const CRON_SECRET = 'test-cron-secret';
 
 export type Res = { status: number; body: any; headers: Headers };
 
 export async function call(
   method: string,
   path: string,
+  // `cookie` is the dashboard session token (sent as a bearer token since the move off cookies).
   opts: { origin?: string; cookie?: string; token?: string; body?: unknown; ip?: string } = {},
 ): Promise<Res> {
   const headers: Record<string, string> = {};
   if (opts.ip) headers['CF-Connecting-IP'] = opts.ip;
   if (opts.origin) headers.Origin = opts.origin;
-  if (opts.cookie) headers.Cookie = opts.cookie;
+  if (opts.cookie) headers.Authorization = `Bearer ${opts.cookie}`;
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${BASE}/v1${path}`, {
@@ -60,13 +62,21 @@ export async function requestMagicLink(email: string, next?: string): Promise<st
   throw new Error(`no magic link for ${email}`);
 }
 
-/** Signs in through the magic link and returns the session cookie. */
+/** Reads the session token from the dashboard redirect fragment. */
+export function sessionFromLocation(location: string | null): { session: string; next: string } | null {
+  if (!location) return null;
+  const fragment = new URLSearchParams(new URL(location).hash.slice(1));
+  const session = fragment.get('session');
+  return session ? { session, next: fragment.get('next') ?? '/' } : null;
+}
+
+/** Signs in through the magic link and returns the dashboard session token. */
 export async function signIn(email: string): Promise<string> {
   const link = await requestMagicLink(email);
   const verify = await fetch(link, { redirect: 'manual' });
-  const cookie = verify.headers.get('set-cookie')?.split(';')[0];
-  if (!cookie) throw new Error('no session cookie');
-  return cookie;
+  const found = sessionFromLocation(verify.headers.get('location'));
+  if (!found) throw new Error('no session token');
+  return found.session;
 }
 
 export const anchor = {

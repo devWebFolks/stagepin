@@ -9,22 +9,6 @@ export interface ScreenshotStore {
   delete(keys: string[]): Promise<void>;
 }
 
-function r2Store(bucket: R2Bucket): ScreenshotStore {
-  return {
-    async put(key, body, contentType) {
-      await bucket.put(key, body, { httpMetadata: { contentType } });
-    },
-    async get(key) {
-      const object = await bucket.get(key);
-      if (!object) return null;
-      return { body: object.body, contentType: object.httpMetadata?.contentType ?? 'application/octet-stream' };
-    },
-    async delete(keys) {
-      if (keys.length > 0) await bucket.delete(keys);
-    },
-  };
-}
-
 /**
  * Supabase Storage through its REST API, with a server-side secret key on a private bucket.
  * New `sb_secret_…` keys go only in the apikey header; legacy service_role JWTs also go in
@@ -67,11 +51,28 @@ export function supabaseStore(url: string, key: string, bucket: string, fetcher:
   };
 }
 
-/** Supabase when it is configured, otherwise the R2 binding. */
+/** In-memory store for local development and tests. */
+export function memoryStore(): ScreenshotStore {
+  const objects = new Map<string, { body: ArrayBuffer; contentType: string }>();
+  return {
+    async put(key, body, contentType) {
+      objects.set(key, { body: body.slice(0), contentType });
+    },
+    async get(key) {
+      const o = objects.get(key);
+      return o ? { body: o.body.slice(0), contentType: o.contentType } : null;
+    },
+    async delete(keys) {
+      for (const k of keys) objects.delete(k);
+    },
+  };
+}
+
+/** Supabase Storage when configured; the injected store in dev and tests. */
 export function screenshotStore(env: Env): ScreenshotStore {
   if (env.SUPABASE_URL && env.SUPABASE_SECRET_KEY) {
     return supabaseStore(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, env.SUPABASE_BUCKET || 'screenshots');
   }
-  if (env.SCREENSHOTS) return r2Store(env.SCREENSHOTS);
+  if (env.STORE) return env.STORE;
   throw new Error('No screenshot storage configured');
 }

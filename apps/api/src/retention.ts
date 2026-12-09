@@ -3,7 +3,7 @@ import { screenshotStore } from './storage';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const RETENTION_DAYS = 365;
-// D1 allows at most 100 bound parameters per statement.
+// Keeps each statement's parameter list and each storage delete call small.
 const BATCH = 40;
 const MAX_PARAMS = 90;
 

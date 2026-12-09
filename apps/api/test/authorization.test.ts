@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { anchor, call, dash, DASHBOARD, requestMagicLink, signIn, STAGING, widget } from './helpers';
+import { anchor, call, dash, DASHBOARD, requestMagicLink, signIn, STAGING, widget, sessionFromLocation } from './helpers';
 
 // Covers the authorization rules of spec section 5.
 
@@ -63,15 +63,18 @@ describe('member sign-in', () => {
     const link = await requestMagicLink('carol@example.com');
     const first = await fetch(link, { redirect: 'manual' });
     expect(first.status).toBe(302);
-    expect(first.headers.get('set-cookie')).toMatch(/HttpOnly; Secure; SameSite=Lax/);
+    // The session token goes in the fragment, never in the query or a cookie.
+    const location = first.headers.get('location')!;
+    expect(location.startsWith(`${DASHBOARD}/auth/callback#`)).toBe(true);
+    expect(sessionFromLocation(location)?.session).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(first.headers.get('set-cookie')).toBeNull();
     const second = await fetch(link, { redirect: 'manual' });
     expect(second.headers.get('location')).toBe(`${DASHBOARD}/sign-in?error=link_invalid`);
-    expect(second.headers.get('set-cookie')).toBeNull();
   });
 
   it('redirects to the requested relative path only', async () => {
     const ok = await fetch(await requestMagicLink('dave@example.com', '/projects'), { redirect: 'manual' });
-    expect(ok.headers.get('location')).toBe(`${DASHBOARD}/projects`);
+    expect(sessionFromLocation(ok.headers.get('location'))?.next).toBe('/projects');
     const bad = await dash('POST', '/auth/magic-link', undefined, { email: 'dave@example.com', next: '//evil.com' });
     expect(bad.status).toBe(400);
   });

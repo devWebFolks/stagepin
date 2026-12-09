@@ -31,6 +31,14 @@ export function setCors(c: Ctx, origin: string, credentials = false) {
   c.header('Vary', 'Origin');
 }
 
+/** Caller IP for rate limits. Supabase and Cloudflare put it in these headers. */
+export function clientIp(c: Ctx): string {
+  const direct = c.req.header('CF-Connecting-IP');
+  if (direct) return direct;
+  const forwarded = c.req.header('X-Forwarded-For')?.split(',')[0]?.trim();
+  return forwarded || 'unknown';
+}
+
 export function dashboardOrigin(c: Ctx): string {
   return new URL(c.env.DASHBOARD_URL).origin;
 }

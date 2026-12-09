@@ -8,3 +8,7 @@ playwright-report/
 *.log
 .DS_Store
 apps/api/public/
+.test/
+supabase/functions/api/index.js
+supabase/.temp/
+supabase/.branches/

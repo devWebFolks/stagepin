@@ -1,8 +1,11 @@
+import type { Db } from './db';
+import type { ScreenshotStore } from './storage';
+
 export type Env = {
-  DB: D1Database;
-  /** Private R2 bucket; images are served only through the authenticated API route. */
-  SCREENSHOTS?: R2Bucket;
-  /** Supabase Storage, used instead of R2 when both are set. The bucket must be private. */
+  DB: Db;
+  /** Set by the Node dev/test runtime: in-memory screenshots instead of Supabase Storage. */
+  STORE?: ScreenshotStore;
+  /** Supabase Storage (private bucket). Images are served only through the authenticated API route. */
   SUPABASE_URL?: string;
   SUPABASE_SECRET_KEY?: string;
   SUPABASE_BUCKET?: string;
@@ -16,6 +19,8 @@ export type Env = {
   /** Resend. Without a key in development, magic links are written to the log instead. */
   RESEND_API_KEY?: string;
   EMAIL_FROM: string;
+  /** Shared secret the database cron sends to run the daily retention job. */
+  CRON_SECRET?: string;
 };
 
 export type WidgetPrincipal =

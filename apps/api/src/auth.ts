@@ -1,4 +1,3 @@
-import { BRAND } from '@stagepin/shared/brand';
 import { ApiFailure } from './errors';
 import { sha256Hex, signJwt, verifyJwt } from './crypto';
 import type { Env, Project, SessionUser, WidgetPrincipal } from './env';
@@ -6,7 +5,6 @@ import type { Env, Project, SessionUser, WidgetPrincipal } from './env';
 export const MEMBER_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 export const GUEST_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-export const SESSION_COOKIE = `${BRAND.slug}_session`;
 
 function secret(env: Env): string {
   if (!env.JWT_SECRET || env.JWT_SECRET.length < 32) throw new Error('JWT_SECRET must be at least 32 chars');
@@ -86,23 +84,17 @@ export async function authorName(env: Env, principal: WidgetPrincipal): Promise<
   return row.display_name;
 }
 
-// ---- Dashboard session cookie ----
+// ---- Dashboard session ----
+// The dashboard (GitHub Pages) and the API (Supabase) are different sites, so a cookie
+// would not be sent. The dashboard keeps the opaque session token and sends it as a
+// bearer token. Only its SHA-256 is stored.
 
-export function readCookie(header: string | undefined, name: string): string | null {
-  if (!header) return null;
-  for (const part of header.split(';')) {
-    const [k, ...v] = part.trim().split('=');
-    if (k === name) return decodeURIComponent(v.join('='));
-  }
-  return null;
+export function bearerToken(authorization: string | undefined): string | null {
+  return bearer(authorization);
 }
 
-export function sessionCookie(token: string, maxAgeSeconds: number): string {
-  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
-}
-
-export async function findSession(env: Env, cookieHeader: string | undefined): Promise<SessionUser | null> {
-  const token = readCookie(cookieHeader, SESSION_COOKIE);
+export async function findSession(env: Env, authorization: string | undefined): Promise<SessionUser | null> {
+  const token = bearer(authorization);
   if (!token) return null;
   const row = await env.DB.prepare(
     `SELECT sessions.id AS session_id, users.id AS user_id, users.email AS email,
@@ -118,8 +110,8 @@ export async function findSession(env: Env, cookieHeader: string | undefined): P
   return { sessionId: row.session_id, userId: row.user_id, email: row.email, workspaceId: row.workspace_id };
 }
 
-export async function requireSession(env: Env, cookieHeader: string | undefined): Promise<SessionUser> {
-  const user = await findSession(env, cookieHeader);
+export async function requireSession(env: Env, authorization: string | undefined): Promise<SessionUser> {
+  const user = await findSession(env, authorization);
   if (!user) throw new ApiFailure('unauthorized', 'Sign in required');
   return user;
 }

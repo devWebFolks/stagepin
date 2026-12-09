@@ -1,3 +1,4 @@
+import { BRAND } from '@stagepin/shared/brand';
 import type { ApiError, ErrorCode } from '@stagepin/shared/schemas';
 
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8787';
@@ -13,14 +14,34 @@ export class RequestError extends Error {
   }
 }
 
-/** Calls the API with the session cookie. */
+// The dashboard and the API are on different sites, so the session is a bearer token
+// kept in localStorage instead of a cookie.
+const SESSION_KEY = `${BRAND.slug}:dashboard-session`;
+
+export function getSession(): string | null {
+  try {
+    return localStorage.getItem(SESSION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setSession(token: string | null) {
+  if (token) localStorage.setItem(SESSION_KEY, token);
+  else localStorage.removeItem(SESSION_KEY);
+}
+
+/** Calls the API with the session token. */
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const session = getSession();
+  if (session) headers.Authorization = `Bearer ${session}`;
   let res: Response;
   try {
     res = await fetch(`${API_URL}/v1${path}`, {
       method,
-      credentials: 'include',
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers,
       body: body === undefined ? null : JSON.stringify(body),
     });
   } catch {

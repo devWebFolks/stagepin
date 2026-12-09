@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { anchor, BASE, context, dash, PNG, signIn, STAGING, upload, widget } from './helpers';
+import { anchor, BASE, context, dash, PNG, signIn, STAGING, upload, widget, CRON_SECRET } from './helpers';
 
 // M2 rules: replies, resolve/reopen (members only), edit (author only), delete (author or
 // member), context, screenshots through the authenticated route only.
@@ -187,7 +187,9 @@ describe('retention', () => {
   it('the daily job runs and keeps recent resolved comments', async () => {
     const c = await root(guestA);
     await widget('PATCH', q(`/comments/${c.id}`), memberToken, { status: 'resolved' });
-    const run = await fetch(`${BASE}/__scheduled?cron=30+3+*+*+*`);
+    const denied = await fetch(`${BASE}/v1/internal/retention`, { method: 'POST', headers: { 'X-Cron-Secret': 'wrong' } });
+    expect(denied.status).toBe(401);
+    const run = await fetch(`${BASE}/v1/internal/retention`, { method: 'POST', headers: { 'X-Cron-Secret': CRON_SECRET } });
     expect(run.status).toBe(200);
     const list = await widget('GET', `/comments?projectKey=${project.publicKey}&path=/p/`, memberToken);
     expect(list.body.comments.map((x: { id: string }) => x.id)).toContain(c.id);
