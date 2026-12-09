@@ -1,0 +1,195 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { anchor, BASE, context, dash, PNG, signIn, STAGING, upload, widget } from './helpers';
+
+// M2 rules: replies, resolve/reopen (members only), edit (author only), delete (author or
+// member), context, screenshots through the authenticated route only.
+
+let owner: string;
+let project: { id: string; publicKey: string };
+let other: { id: string; publicKey: string };
+let memberToken: string;
+let guestA: string;
+let guestB: string;
+
+async function guest(name: string) {
+  const link = await dash('POST', `/projects/${project.id}/review-links`, owner, { label: name, targetUrl: `${STAGING}/p/` });
+  const session = await widget('POST', '/guest/session', undefined, { projectKey: project.publicKey, reviewToken: link.body.token });
+  const token = session.body.token as string;
+  await widget('PATCH', '/guest/me', token, { projectKey: project.publicKey, displayName: name });
+  return token;
+}
+
+const q = (path: string) => `${path}?projectKey=${project.publicKey}`;
+
+async function root(token: string, extra: Record<string, unknown> = {}) {
+  const res = await widget('POST', '/comments', token, {
+    projectKey: project.publicKey,
+    pageUrl: `${STAGING}/p/#stagepin-9`,
+    body: 'Root',
+    anchor,
+    context,
+    ...extra,
+  });
+  expect(res.status).toBe(201);
+  return res.body.comment as { id: string; number: number };
+}
+
+beforeAll(async () => {
+  owner = await signIn('loop-owner@example.com');
+  project = (await dash('POST', '/projects', owner, { name: 'Loop', allowedHosts: ['localhost'] })).body.project;
+  other = (await dash('POST', '/projects', owner, { name: 'Other', allowedHosts: ['localhost'] })).body.project;
+  memberToken = (await dash('POST', '/widget/member-token', owner, { projectKey: project.publicKey, origin: STAGING })).body.token;
+  guestA = await guest('Ann');
+  guestB = await guest('Ben');
+});
+
+describe('comments', () => {
+  it('store context and drop the hash from page_url', async () => {
+    const c = await root(guestA);
+    const list = await widget('GET', `/comments?projectKey=${project.publicKey}&path=/p/`, memberToken);
+    const found = list.body.comments.find((x: { id: string }) => x.id === c.id);
+    expect(found.context.viewport).toEqual({ w: 390, h: 844 });
+    expect(found.pageUrl).toBe(`${STAGING}/p/`);
+    expect(found.mine).toBe(false);
+    expect(found.authorKind).toBe('guest');
+  });
+
+  it('replies attach to a root and cannot nest', async () => {
+    const c = await root(memberToken);
+    const reply = await widget('POST', '/comments', guestA, {
+      projectKey: project.publicKey,
+      pageUrl: `${STAGING}/p/`,
+      body: 'Agreed',
+      parentId: c.id,
+    });
+    expect(reply.status).toBe(201);
+    expect(reply.body.reply).toMatchObject({ parentId: c.id, authorName: 'Ann', mine: true });
+
+    const nested = await widget('POST', '/comments', guestA, {
+      projectKey: project.publicKey,
+      pageUrl: `${STAGING}/p/`,
+      body: 'Nested',
+      parentId: reply.body.reply.id,
+    });
+    expect(nested.body.error.code).toBe('validation');
+
+    const list = await widget('GET', `/comments?projectKey=${project.publicKey}&path=/p/`, guestA);
+    const thread = list.body.comments.find((x: { id: string }) => x.id === c.id);
+    expect(thread.replies.map((r: { body: string }) => r.body)).toEqual(['Agreed']);
+  });
+
+  it('a guest cannot resolve; a member resolves and reopens', async () => {
+    const c = await root(guestA);
+    const byGuest = await widget('PATCH', q(`/comments/${c.id}`), guestA, { status: 'resolved' });
+    expect(byGuest.status).toBe(403);
+    expect(byGuest.body.error.code).toBe('forbidden');
+
+    const resolved = await widget('PATCH', q(`/comments/${c.id}`), memberToken, { status: 'resolved' });
+    expect(resolved.body.comment.status).toBe('resolved');
+    expect(resolved.body.comment.resolvedAt).toEqual(expect.any(String));
+
+    const reopened = await widget('PATCH', q(`/comments/${c.id}`), memberToken, { status: 'open' });
+    expect(reopened.body.comment).toMatchObject({ status: 'open', resolvedAt: null });
+  });
+
+  it('only the author edits the body', async () => {
+    const c = await root(guestA);
+    expect((await widget('PATCH', q(`/comments/${c.id}`), guestA, { body: 'Edited' })).body.comment.body).toBe('Edited');
+    expect((await widget('PATCH', q(`/comments/${c.id}`), guestB, { body: 'Nope' })).status).toBe(403);
+    expect((await widget('PATCH', q(`/comments/${c.id}`), memberToken, { body: 'Nope' })).status).toBe(403);
+  });
+
+  it('the author or a member deletes; others cannot', async () => {
+    const a = await root(guestA);
+    expect((await widget('DELETE', q(`/comments/${a.id}`), guestB)).status).toBe(403);
+    expect((await widget('DELETE', q(`/comments/${a.id}`), guestA)).status).toBe(200);
+    const b = await root(guestB);
+    expect((await widget('DELETE', q(`/comments/${b.id}`), memberToken)).status).toBe(200);
+
+    const list = await widget('GET', `/comments?projectKey=${project.publicKey}&path=/p/`, memberToken);
+    const ids = list.body.comments.map((x: { id: string }) => x.id);
+    expect(ids).not.toContain(a.id);
+    expect(ids).not.toContain(b.id);
+    expect((await widget('PATCH', q(`/comments/${a.id}`), guestA, { body: 'x' })).body.error.code).toBe('validation');
+  });
+
+  it('path omitted returns page counts and comments across pages', async () => {
+    const res = await widget('GET', `/comments?projectKey=${project.publicKey}`, memberToken);
+    expect(res.body.pages).toEqual(expect.arrayContaining([expect.objectContaining({ pagePath: '/p/' })]));
+    expect(res.body.comments.length).toBeGreaterThan(0);
+  });
+
+  it('the dashboard table lists root comments with their viewport', async () => {
+    const res = await dash('GET', `/projects/${project.id}/comments`, owner);
+    expect(res.body.comments[0]).toMatchObject({ pagePath: '/p/', viewport: { w: 390, h: 844 } });
+    const stranger = await signIn('loop-stranger@example.com');
+    expect((await dash('GET', `/projects/${project.id}/comments`, stranger)).status).toBe(403);
+  });
+});
+
+describe('screenshots', () => {
+  it('accept PNG, JPEG and WebP only, up to 5 MB', async () => {
+    expect((await upload(project.publicKey, guestA, PNG)).status).toBe(201);
+    const text = await upload(project.publicKey, guestA, new TextEncoder().encode('<svg></svg>'), 'image/png');
+    expect(text.body.error.code).toBe('validation');
+    const big = new Uint8Array(5 * 1024 * 1024 + 1);
+    big.set(PNG.slice(0, 8));
+    expect((await upload(project.publicKey, guestA, big)).body.error.code).toBe('validation');
+  });
+
+  it('are served only through the authenticated route', async () => {
+    const { screenshotPath } = (await upload(project.publicKey, guestA, PNG)).body;
+    const c = await root(guestA, { screenshotPath });
+    const url = `${BASE}/v1/comments/${c.id}/screenshot?projectKey=${project.publicKey}`;
+
+    const ok = await fetch(url, { headers: { Origin: STAGING, Authorization: `Bearer ${memberToken}` } });
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await ok.arrayBuffer())).toEqual(PNG);
+
+    expect((await fetch(url, { headers: { Origin: STAGING } })).status).toBe(401);
+    const otherToken = (await dash('POST', '/widget/member-token', owner, { projectKey: other.publicKey, origin: STAGING })).body.token;
+    const wrong = await fetch(`${BASE}/v1/comments/${c.id}/screenshot?projectKey=${other.publicKey}`, {
+      headers: { Origin: STAGING, Authorization: `Bearer ${otherToken}` },
+    });
+    expect(wrong.status).toBe(400);
+  });
+
+  it('a comment can only attach its author’s unused upload', async () => {
+    const { screenshotPath } = (await upload(project.publicKey, guestA, PNG)).body;
+    const stolen = await widget('POST', '/comments', guestB, {
+      projectKey: project.publicKey,
+      pageUrl: `${STAGING}/p/`,
+      body: 'x',
+      anchor,
+      screenshotPath,
+    });
+    expect(stolen.body.error.code).toBe('validation');
+    await root(guestA, { screenshotPath });
+    const reused = await widget('POST', '/comments', guestA, {
+      projectKey: project.publicKey,
+      pageUrl: `${STAGING}/p/`,
+      body: 'x',
+      anchor,
+      screenshotPath,
+    });
+    expect(reused.body.error.code).toBe('validation');
+  });
+
+  it('allow 10 uploads per minute per author', async () => {
+    let status = 0;
+    for (let i = 0; i < 11; i++) status = (await upload(project.publicKey, guestB, PNG)).status;
+    expect(status).toBe(429);
+  });
+});
+
+describe('retention', () => {
+  it('the daily job runs and keeps recent resolved comments', async () => {
+    const c = await root(guestA);
+    await widget('PATCH', q(`/comments/${c.id}`), memberToken, { status: 'resolved' });
+    const run = await fetch(`${BASE}/__scheduled?cron=30+3+*+*+*`);
+    expect(run.status).toBe(200);
+    const list = await widget('GET', `/comments?projectKey=${project.publicKey}&path=/p/`, memberToken);
+    expect(list.body.comments.map((x: { id: string }) => x.id)).toContain(c.id);
+  });
+});

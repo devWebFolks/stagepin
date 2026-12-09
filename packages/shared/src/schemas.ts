@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Anchor } from './anchor/types';
+import type { Context } from './context';
 
 // ---- Anchor (section 6.4) ----
 
@@ -44,6 +45,30 @@ const _anchorTypeMatchesSchema: (a: Anchor) => AnchorFromSchema = (a) => a;
 void _anchorSchemaMatchesType;
 void _anchorTypeMatchesSchema;
 
+// ---- Context (section 6.6) ----
+
+const dim = z.number().int().min(0).max(100_000);
+
+export const ContextSchema = z.object({
+  viewport: z.object({ w: dim, h: dim }),
+  screen: z.object({ w: dim, h: dim }),
+  dpr: z.number().min(0).max(16),
+  scroll: z.object({ x: z.number(), y: z.number() }),
+  userAgent: z.string().max(1000),
+  browser: z.object({ name: z.string().max(60), version: z.string().max(60) }).optional(),
+  os: z.object({ name: z.string().max(60), version: z.string().max(60).optional() }).optional(),
+  deviceType: z.enum(['desktop', 'tablet', 'mobile']),
+  touch: z.boolean(),
+  language: z.string().max(60),
+  breakpoint: z.enum(['desktop', 'tablet', 'mobile-landscape', 'mobile-portrait']),
+});
+
+type ContextFromSchema = z.infer<typeof ContextSchema>;
+const _contextSchemaMatchesType: (c: ContextFromSchema) => Context = (c) => c;
+const _contextTypeMatchesSchema: (c: Context) => ContextFromSchema = (c) => c;
+void _contextSchemaMatchesType;
+void _contextTypeMatchesSchema;
+
 // ---- Errors (section 5) ----
 
 export const ERROR_CODES = [
@@ -71,6 +96,19 @@ export const ListCommentsQuerySchema = z.object({
   path: z.string().startsWith('/').max(2000).optional(),
 });
 
+/** R2 object key returned by POST /uploads: `<projectId>/<uuid>.<ext>`. */
+export const SCREENSHOT_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
+export const SCREENSHOT_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' } as const;
+export const SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;
+export type UploadResponse = { screenshotPath: string };
+
+export const UpdateCommentSchema = z
+  .object({
+    body: z.string().trim().min(1).max(5000).optional(),
+    status: z.enum(['open', 'resolved']).optional(),
+  })
+  .refine((v) => v.body !== undefined || v.status !== undefined, { message: 'Nothing to update' });
+
 export const CreateCommentSchema = z
   .object({
     projectKey: ProjectKeySchema,
@@ -78,6 +116,8 @@ export const CreateCommentSchema = z
     body: z.string().trim().min(1).max(5000),
     parentId: z.uuid().optional(),
     anchor: AnchorSchema.optional(),
+    context: ContextSchema.optional(),
+    screenshotPath: z.string().regex(SCREENSHOT_PATH).optional(),
   })
   .refine((v) => (v.parentId ? v.anchor === undefined : v.anchor !== undefined), {
     message: 'Root comments need an anchor; replies must not have one',
@@ -89,12 +129,17 @@ export type CreateCommentRequest = z.infer<typeof CreateCommentSchema>;
 
 export type CommentStatus = 'open' | 'resolved';
 
+export type AuthorKind = 'member' | 'guest';
+
 export type CommentReplyDTO = {
   id: string;
   parentId: string;
   authorName: string;
+  authorKind: AuthorKind;
   body: string;
   createdAt: string;
+  /** True when the caller wrote it. */
+  mine: boolean;
 };
 
 export type CommentDTO = {
@@ -103,17 +148,25 @@ export type CommentDTO = {
   pageUrl: string;
   pagePath: string;
   authorName: string;
+  authorKind: AuthorKind;
   body: string;
   status: CommentStatus;
+  resolvedAt: string | null;
   anchor: Anchor;
+  context: Context | null;
+  hasScreenshot: boolean;
   createdAt: string;
+  mine: boolean;
   replies: CommentReplyDTO[];
 };
 
 export type ListCommentsResponse = { comments: CommentDTO[] };
 export type PageCount = { pagePath: string; pageUrl: string; open: number; total: number };
-export type ListPagesResponse = { pages: PageCount[] };
+/** `path` omitted: counts per page plus every root comment across pages. */
+export type ListPagesResponse = { pages: PageCount[]; comments: CommentDTO[] };
 export type CreateCommentResponse = { comment: CommentDTO };
+export type CreateReplyResponse = { reply: CommentReplyDTO };
+export type UpdateCommentResponse = { comment: CommentDTO } | { reply: CommentReplyDTO };
 
 // ---- Sessions (M1) ----
 
@@ -218,3 +271,18 @@ export type ReviewLinkDTO = {
 export type ReviewLinksResponse = { links: ReviewLinkDTO[] };
 /** The raw token and full URL are returned once, at creation. */
 export type CreateReviewLinkResponse = { link: ReviewLinkDTO; token: string; url: string };
+
+// ---- Dashboard comments table ----
+
+export type ProjectCommentRow = {
+  id: string;
+  number: number;
+  pageUrl: string;
+  pagePath: string;
+  authorName: string;
+  status: CommentStatus;
+  viewport: { w: number; h: number } | null;
+  replies: number;
+  createdAt: string;
+};
+export type ProjectCommentsResponse = { comments: ProjectCommentRow[] };

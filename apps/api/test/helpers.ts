@@ -12,9 +12,10 @@ export type Res = { status: number; body: any; headers: Headers };
 export async function call(
   method: string,
   path: string,
-  opts: { origin?: string; cookie?: string; token?: string; body?: unknown } = {},
+  opts: { origin?: string; cookie?: string; token?: string; body?: unknown; ip?: string } = {},
 ): Promise<Res> {
   const headers: Record<string, string> = {};
+  if (opts.ip) headers['CF-Connecting-IP'] = opts.ip;
   if (opts.origin) headers.Origin = opts.origin;
   if (opts.cookie) headers.Cookie = opts.cookie;
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
@@ -76,3 +77,32 @@ export const anchor = {
   offset: { x: 0.5, y: 0.5 },
   fallback: { pageX: 1, pageY: 1, docWidth: 100, docHeight: 100 },
 };
+
+export const context = {
+  viewport: { w: 390, h: 844 },
+  screen: { w: 390, h: 844 },
+  dpr: 3,
+  scroll: { x: 0, y: 120 },
+  userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
+  browser: { name: 'Safari', version: '18.2' },
+  os: { name: 'iOS', version: '18.2' },
+  deviceType: 'mobile',
+  touch: true,
+  language: 'en-US',
+  breakpoint: 'mobile-portrait',
+};
+
+/** 1×1 transparent PNG. */
+export const PNG = Uint8Array.from(
+  atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='),
+  (ch) => ch.charCodeAt(0),
+);
+
+export async function upload(projectKey: string, token: string, bytes: Uint8Array, type = 'image/png', origin = STAGING) {
+  const res = await fetch(`${BASE}/v1/uploads?projectKey=${projectKey}`, {
+    method: 'POST',
+    headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': type },
+    body: new Blob([bytes as Uint8Array<ArrayBuffer>]),
+  });
+  return { status: res.status, body: (await res.json()) as any };
+}

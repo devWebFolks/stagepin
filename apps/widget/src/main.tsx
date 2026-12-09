@@ -7,7 +7,7 @@ import { clearSession, loadSession, saveSession, tokenKind, type Session } from 
 import { openMemberSignIn } from './signin';
 import { STYLES } from './styles';
 
-const VERSION = '0.1.0-m1';
+const VERSION = '0.2.0-m2';
 const SESSION_ENDED: ReadonlySet<string> = new Set(['unauthorized', 'forbidden', 'link_revoked']);
 
 // document.currentScript is only available while the script first runs.

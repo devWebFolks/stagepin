@@ -1,5 +1,6 @@
 import { Hono, type MiddlewareHandler } from 'hono';
-import type { AppEnv } from './env';
+import type { AppEnv, Env } from './env';
+import { runRetention } from './retention';
 import { ApiFailure, errorBody } from './errors';
 import { dashboardOrigin, setCors } from './http';
 import { isHostKnown, originHost } from './projects';
@@ -61,8 +62,17 @@ app.onError((err, c) => {
   if (err instanceof ApiFailure) {
     return c.json(errorBody(err.code, err.message), err.status as 400, headers);
   }
+  // D1 rejects queries once the free daily quota is used up.
+  if (/quota|limit (?:exceeded|reached)|exceeded.*(?:rows|limit)/i.test(String(err.message))) {
+    return c.json(errorBody('quota_exceeded', 'Comments are temporarily unavailable'), 503, headers);
+  }
   console.error(err);
   return c.json({ error: { code: 'internal', message: 'Internal error' } }, 500, headers);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(runRetention(env).then((r) => console.log(`[retention] threads=${r.threads} orphans=${r.orphans}`)));
+  },
+} satisfies ExportedHandler<Env>;

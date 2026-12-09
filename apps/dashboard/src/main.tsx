@@ -6,7 +6,7 @@ import { api, RequestError } from './api';
 import { navigate, usePath } from './router';
 import { SignIn } from './pages/SignIn';
 import { Projects } from './pages/Projects';
-import { ProjectPage } from './pages/Project';
+import { ProjectPage, type Tab } from './pages/Project';
 import { WidgetAuth } from './pages/WidgetAuth';
 import './styles.css';
 
@@ -40,7 +40,7 @@ function App() {
     navigate('/');
   };
 
-  const match = path.match(/^\/projects\/([^/]+)(?:\/(links))?$/);
+  const match = path.match(/^\/projects\/([^/]+)(?:\/(links|comments))?$/);
   return (
     <div className="shell">
       <header className="top">
@@ -60,7 +60,7 @@ function App() {
         </button>
       </header>
       <main>
-        {match?.[1] ? <ProjectPage id={match[1]} tab={match[2] === 'links' ? 'links' : 'setup'} /> : <Projects />}
+        {match?.[1] ? <ProjectPage id={match[1]} tab={(match[2] as Tab | undefined) ?? 'setup'} /> : <Projects />}
       </main>
     </div>
   );

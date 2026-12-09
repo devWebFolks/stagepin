@@ -1,6 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { BRAND } from '@stagepin/shared/brand';
 import type {
   CreateReviewLinkResponse,
+  ProjectCommentRow,
+  ProjectCommentsResponse,
   InstallCheckResponse,
   ProjectDTO,
   ProjectResponse,
@@ -10,7 +13,7 @@ import type {
 import { api, RequestError, WIDGET_URL } from '../api';
 import { navigate } from '../router';
 
-type Tab = 'setup' | 'links';
+export type Tab = 'setup' | 'links' | 'comments';
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof RequestError ? err.message : fallback;
@@ -45,7 +48,7 @@ export function ProjectPage({ id, tab }: { id: string; tab: Tab }) {
   if (error) return <p className="error">{error}</p>;
   if (!project) return <p className="muted">Loading…</p>;
 
-  const go = (t: Tab) => navigate(t === 'setup' ? `/projects/${id}` : `/projects/${id}/links`);
+  const go = (t: Tab) => navigate(t === 'setup' ? `/projects/${id}` : `/projects/${id}/${t}`);
   return (
     <section>
       <h1>{project.name}</h1>
@@ -56,8 +59,13 @@ export function ProjectPage({ id, tab }: { id: string; tab: Tab }) {
         <button type="button" role="tab" aria-selected={tab === 'links'} onClick={() => go('links')}>
           Review links
         </button>
+        <button type="button" role="tab" aria-selected={tab === 'comments'} onClick={() => go('comments')}>
+          Comments
+        </button>
       </nav>
-      {tab === 'setup' ? <Setup project={project} onChange={setProject} /> : <ReviewLinks project={project} />}
+      {tab === 'setup' && <Setup project={project} onChange={setProject} />}
+      {tab === 'links' && <ReviewLinks project={project} />}
+      {tab === 'comments' && <Comments project={project} />}
     </section>
   );
 }
@@ -257,5 +265,55 @@ function ReviewLinks({ project }: { project: ProjectDTO }) {
         </table>
       )}
     </div>
+  );
+}
+
+function Comments({ project }: { project: ProjectDTO }) {
+  const [rows, setRows] = useState<ProjectCommentRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<ProjectCommentsResponse>('GET', `/projects/${project.id}/comments`)
+      .then((d) => setRows(d.comments))
+      .catch((err) => setError(errorText(err, 'Could not load comments')));
+  }, [project.id]);
+
+  if (error) return <p className="error">{error}</p>;
+  if (rows === null) return <p className="muted">Loading…</p>;
+  if (rows.length === 0) return <p className="muted">No comments yet.</p>;
+
+  // Each row opens the staging page at the pin; the widget scrolls to it after boot.
+  const href = (r: ProjectCommentRow) => `${r.pageUrl}#${BRAND.slug}-${r.number}`;
+  return (
+    <table className="comments">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Page</th>
+          <th>Author</th>
+          <th>Status</th>
+          <th>Viewport</th>
+          <th>Replies</th>
+          <th>Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.id} className="clickable" onClick={() => window.open(href(r), '_blank', 'noopener')}>
+            <td>
+              <a href={href(r)} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()}>
+                {r.number}
+              </a>
+            </td>
+            <td>{r.pagePath}</td>
+            <td>{r.authorName}</td>
+            <td>{r.status === 'open' ? 'Open' : <span className="tag">Resolved</span>}</td>
+            <td>{r.viewport ? `${r.viewport.w} × ${r.viewport.h}` : '—'}</td>
+            <td>{r.replies}</td>
+            <td>{new Date(r.createdAt).toLocaleString()}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

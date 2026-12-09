@@ -1,14 +1,19 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
-import type { CommentDTO } from '@stagepin/shared/schemas';
-import { WidgetApiError, type WidgetApi } from './api';
+import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
+import type { WidgetApi } from './api';
+import { Composer } from './composer';
+import { captureContext } from './context';
 import { useFrameTick, useResolvedAnchors } from './hooks';
+import { prepareScreenshot } from './image';
+import { Panel, type CardActions, type PlacementStatus, type Scope, type Tab } from './panel';
 import type { Session } from './session';
+import { currentPageUrl, PIN_HASH, pinHash } from './util';
 
 type Mode = 'browse' | 'comment';
-type Draft = { anchor: Anchor; element: Element; x: number; y: number };
-type Placement = { status: 'visible'; element: Element; x: number; y: number } | { status: 'hidden' | 'detached' };
+type Draft = { anchor: Anchor; element: Element; x: number; y: number; key: number };
+type Placement = { status: 'visible'; x: number; y: number } | { status: 'hidden' | 'detached' };
 
 type Props = {
   api: WidgetApi;
@@ -18,30 +23,9 @@ type Props = {
   onSessionChange: (session: Session) => void;
 };
 
-const COMPOSER_WIDTH = 320;
-const COMPOSER_HEIGHT = 230;
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), Math.max(min, max));
-}
-
 function rectStyle(el: Element) {
   const r = el.getBoundingClientRect();
   return { top: `${r.top}px`, left: `${r.left}px`, width: `${r.width}px`, height: `${r.height}px` };
-}
-
-function relativeTime(iso: string): string {
-  const seconds = Math.round((Date.now() - Date.parse(iso)) / 1000);
-  if (seconds < 60) return 'just now';
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  return new Date(iso).toLocaleDateString();
-}
-
-function currentPageUrl(): string {
-  return location.origin + location.pathname + location.search;
 }
 
 /** Topmost host-page element under a point, skipping the widget, html and body. */
@@ -54,33 +38,88 @@ function pickElement(host: HTMLElement, x: number, y: number): Element | null {
   return null;
 }
 
-function placeComment(comment: CommentDTO, element: Element | undefined): Placement {
+function place(comment: CommentDTO, element: Element | undefined): Placement {
   if (!element) return { status: 'detached' };
   if (!isRenderedElement(element)) return { status: 'hidden' };
   const r = element.getBoundingClientRect();
-  return {
-    status: 'visible',
-    element,
-    x: r.left + comment.anchor.offset.x * r.width,
-    y: r.top + comment.anchor.offset.y * r.height,
-  };
+  return { status: 'visible', x: r.left + comment.anchor.offset.x * r.width, y: r.top + comment.anchor.offset.y * r.height };
+}
+
+// ---- list updates shared by "this page" and "all pages" ----
+
+function replaceRoot(list: CommentDTO[], updated: CommentDTO): CommentDTO[] {
+  return list.map((c) => (c.id === updated.id ? updated : c));
+}
+
+function upsertReply(list: CommentDTO[], reply: CommentReplyDTO): CommentDTO[] {
+  return list.map((c) => {
+    if (c.id !== reply.parentId) return c;
+    const exists = c.replies.some((r) => r.id === reply.id);
+    return { ...c, replies: exists ? c.replies.map((r) => (r.id === reply.id ? reply : r)) : [...c.replies, reply] };
+  });
+}
+
+function removeAny(list: CommentDTO[], id: string): CommentDTO[] {
+  return list.filter((c) => c.id !== id).map((c) => (c.replies.some((r) => r.id === id) ? { ...c, replies: c.replies.filter((r) => r.id !== id) } : c));
 }
 
 export function App({ api, host, session: initialSession, initialComments, onSessionChange }: Props) {
   const [session, setSession] = useState(initialSession);
   const [comments, setComments] = useState(initialComments);
+  const [all, setAll] = useState<CommentDTO[] | null>(null);
   const [mode, setMode] = useState<Mode>('browse');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [hoverEl, setHoverEl] = useState<Element | null>(null);
-  const [flashEl, setFlashEl] = useState<{ el: Element; key: number } | null>(null);
+  const [flash, setFlash] = useState<{ el: Element; key: number } | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>('active');
+  const [scope, setScope] = useState<Scope>('page');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
 
   useFrameTick();
   const resolved = useResolvedAnchors(comments);
+  const isMember = session.kind === 'member';
+  const needsName = session.kind === 'guest' && !session.displayName;
 
-  const open = comments.filter((c) => c.status === 'open');
-  const placements = new Map(open.map((c) => [c.id, placeComment(c, resolved.get(c.id)?.element)]));
+  const placements = new Map(comments.map((c) => [c.id, place(c, resolved.get(c.id)?.element)]));
+  const openOnPage = comments.filter((c) => c.status === 'open');
+  const showResolvedPins = panelOpen && tab === 'resolved' && scope === 'page';
+  const pinned = comments.filter((c) => c.status === 'open' || showResolvedPins);
+
+  const source = scope === 'page' ? comments : (all ?? []);
+  const listed = source.filter((c) => (tab === 'active' ? c.status === 'open' : c.status === 'resolved'));
+  const counts = {
+    active: source.filter((c) => c.status === 'open').length,
+    resolved: source.filter((c) => c.status === 'resolved').length,
+  };
+
+  const update = (fn: (list: CommentDTO[]) => CommentDTO[]) => {
+    setComments(fn);
+    setAll((prev) => (prev ? fn(prev) : prev));
+  };
+
+  const focusElement = (c: CommentDTO) => {
+    const el = resolved.get(c.id)?.element;
+    if (!el || !isRenderedElement(el)) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setFlash({ el, key: Date.now() });
+  };
+
+  const openThread = (c: CommentDTO) => {
+    setPanelOpen(true);
+    setTab(c.status === 'open' ? 'active' : 'resolved');
+    setSelectedId(c.id);
+  };
+
+  // Arriving from another page through page_url#stagepin-<number>.
+  useEffect(() => {
+    const number = Number(PIN_HASH.exec(location.hash)?.[1]);
+    const target = number ? initialComments.find((c) => c.number === number) : undefined;
+    if (!target) return;
+    openThread(target);
+    requestAnimationFrame(() => focusElement(target));
+  }, []);
 
   // Esc leaves the composer first, then Comment mode. The listener only exists in Comment mode.
   useEffect(() => {
@@ -95,55 +134,109 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     return () => window.removeEventListener('keydown', onKey, true);
   }, [mode, draft]);
 
+  // "All pages" fetches comments across pages each time it is opened.
+  useEffect(() => {
+    if (!panelOpen || scope !== 'all') return;
+    let alive = true;
+    setAll(null);
+    api
+      .listAll()
+      .then((res) => alive && setAll(res.comments))
+      .catch(() => alive && setAll([]));
+    return () => {
+      alive = false;
+    };
+  }, [panelOpen, scope]);
+
+  const ensureName = async (name?: string) => {
+    if (name === undefined) return;
+    const me = await api.updateGuest(name);
+    const next: Session = { ...session, displayName: me.displayName };
+    setSession(next);
+    onSessionChange(next);
+  };
+
   const switchMode = (next: Mode) => {
     setMode(next);
     setHoverEl(null);
     if (next === 'browse') setDraft(null);
   };
 
-  const onCapturePointerMove = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse') return; // no hover outline on touch
-    setHoverEl(pickElement(host, e.clientX, e.clientY));
+  const actions: CardActions = {
+    select: (c) => {
+      setSelectedId(c.id);
+      if (c.pagePath === location.pathname) focusElement(c);
+      else location.assign(c.pageUrl + pinHash(c.number));
+    },
+    setStatus: async (c, status) => {
+      const res = await api.updateComment(c.id, { status });
+      if ('comment' in res) update((list) => replaceRoot(list, res.comment));
+    },
+    editBody: async (id, body) => {
+      const res = await api.updateComment(id, { body });
+      if ('comment' in res) update((list) => replaceRoot(list, res.comment));
+      else update((list) => upsertReply(list, res.reply));
+    },
+    remove: async (id) => {
+      await api.deleteComment(id);
+      update((list) => removeAny(list, id));
+    },
+    reply: async (c, body, name) => {
+      await ensureName(name);
+      const { reply } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, body, context: captureContext() });
+      update((list) => upsertReply(list, reply));
+    },
+    screenshot: (id) => api.screenshot(id),
   };
 
-  const onCaptureClick = (e: MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const el = pickElement(host, e.clientX, e.clientY);
-    if (!el) return;
-    setHoverEl(null);
-    setDraft({ anchor: captureAnchor(el, { clientX: e.clientX, clientY: e.clientY }), element: el, x: e.clientX, y: e.clientY });
-  };
-
-  const focusComment = (comment: CommentDTO) => {
-    const el = resolved.get(comment.id)?.element;
-    if (!el || !isRenderedElement(el)) return;
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    setFlashEl({ el, key: Date.now() });
-  };
+  const statusOf = (c: CommentDTO): PlacementStatus =>
+    c.pagePath !== location.pathname ? 'elsewhere' : (placements.get(c.id)?.status ?? 'detached');
 
   return (
     <>
       {mode === 'comment' && (
-        <div class="capture" onPointerMove={onCapturePointerMove} onClick={onCaptureClick} aria-hidden="true" />
+        <div
+          class="capture"
+          aria-hidden="true"
+          onPointerMove={(e) => {
+            if (e.pointerType === 'mouse') setHoverEl(pickElement(host, e.clientX, e.clientY));
+          }}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const el = pickElement(host, e.clientX, e.clientY);
+            if (!el) return;
+            setHoverEl(null);
+            setDraft({
+              anchor: captureAnchor(el, { clientX: e.clientX, clientY: e.clientY }),
+              element: el,
+              x: e.clientX,
+              y: e.clientY,
+              key: Date.now(),
+            });
+          }}
+        />
       )}
       {hoverEl && !draft && <div class="outline" style={rectStyle(hoverEl)} />}
       {draft && <div class="outline" style={rectStyle(draft.element)} />}
-      {flashEl && <div key={flashEl.key} class="outline flash" style={rectStyle(flashEl.el)} />}
+      {flash && <div key={flash.key} class="outline flash" style={rectStyle(flash.el)} />}
 
       <div class="pins">
-        {open.map((c) => {
+        {pinned.map((c) => {
           const p = placements.get(c.id);
           if (!p || p.status !== 'visible') return null;
           return (
             <button
               key={c.id}
               type="button"
-              class="pin"
+              class={`pin${c.status === 'resolved' ? ' resolved' : ''}${c.id === selectedId ? ' selected' : ''}`}
               data-pin-number={c.number}
               aria-label={`Comment ${c.number} by ${c.authorName}`}
               style={{ transform: `translate(${p.x}px, ${p.y}px)` }}
-              onClick={() => setPanelOpen(true)}
+              onClick={() => {
+                setScope('page');
+                openThread(c);
+              }}
             >
               {c.number}
             </button>
@@ -154,18 +247,19 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       {draft && (
         <Composer
           draft={draft}
-          needsName={session.kind === 'guest' && !session.displayName}
+          needsName={needsName}
           onCancel={() => setDraft(null)}
-          onSubmit={async (body, name) => {
-            if (name !== undefined) {
-              // First comment of a guest: save the display name, then the comment.
-              const me = await api.updateGuest(name);
-              const next: Session = { ...session, displayName: me.displayName };
-              setSession(next);
-              onSessionChange(next);
-            }
-            const { comment } = await api.createComment({ pageUrl: currentPageUrl(), body, anchor: draft.anchor });
-            setComments((list) => [...list, comment]);
+          onSubmit={async ({ body, name, image }) => {
+            await ensureName(name);
+            const screenshotPath = image ? (await api.upload(await prepareScreenshot(image))).screenshotPath : undefined;
+            const { comment } = await api.createComment({
+              pageUrl: currentPageUrl(),
+              body,
+              anchor: draft.anchor,
+              context: captureContext(),
+              ...(screenshotPath ? { screenshotPath } : {}),
+            });
+            update((list) => [...list, comment]);
             setDraft(null);
           }}
         />
@@ -173,10 +267,19 @@ export function App({ api, host, session: initialSession, initialComments, onSes
 
       {panelOpen && (
         <Panel
-          comments={open}
-          placements={placements}
+          comments={listed}
+          tab={tab}
+          scope={scope}
+          counts={counts}
+          isMember={isMember}
+          needsName={needsName}
+          selectedId={selectedId}
+          statusOf={statusOf}
+          actions={actions}
+          loading={scope === 'all' && all === null}
+          onTab={setTab}
+          onScope={setScope}
           onClose={() => setPanelOpen(false)}
-          onSelect={focusComment}
         />
       )}
 
@@ -184,10 +287,10 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         <button
           type="button"
           class="launcher"
-          aria-label={`Show ${BRAND.name} toolbar, ${open.length} open comments`}
+          aria-label={`Show ${BRAND.name} toolbar, ${openOnPage.length} open comments`}
           onClick={() => setCollapsed(false)}
         >
-          {open.length}
+          {openOnPage.length}
         </button>
       ) : (
         <div class="toolbar" role="toolbar" aria-label={BRAND.name}>
@@ -202,11 +305,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           <button
             type="button"
             class="tb"
-            aria-label={`Comments panel, ${open.length} open`}
+            aria-label={`Comments panel, ${openOnPage.length} open`}
             aria-expanded={panelOpen}
             onClick={() => setPanelOpen((v) => !v)}
           >
-            <span class="count">{open.length}</span>
+            <span class="count">{openOnPage.length}</span>
           </button>
           <button type="button" class="tb" aria-label="Collapse toolbar" onClick={() => setCollapsed(true)}>
             ×
@@ -214,127 +317,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         </div>
       )}
     </>
-  );
-}
-
-type ComposerProps = {
-  draft: Draft;
-  needsName: boolean;
-  onCancel: () => void;
-  onSubmit: (body: string, name?: string) => Promise<void>;
-};
-
-function Composer({ draft, needsName, onCancel, onSubmit }: ComposerProps) {
-  const [name, setName] = useState('');
-  const [body, setBody] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const textRef = useRef<HTMLTextAreaElement>(null);
-
-  const nameRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    (needsName ? nameRef.current : textRef.current)?.focus({ preventScroll: true });
-  }, [draft, needsName]);
-
-  const left = clamp(draft.x + 12, 8, window.innerWidth - Math.min(COMPOSER_WIDTH, window.innerWidth - 16) - 8);
-  const top = clamp(draft.y + 12, 8, window.innerHeight - COMPOSER_HEIGHT - 8);
-
-  const submit = async (e: Event) => {
-    e.preventDefault();
-    const text = body.trim();
-    const displayName = name.trim();
-    if (!text || busy || (needsName && !displayName)) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onSubmit(text, needsName ? displayName : undefined);
-    } catch (err) {
-      setError(err instanceof WidgetApiError && err.code !== 'network' ? err.message : 'Could not save the comment');
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form class="composer" style={{ left: `${left}px`, top: `${top}px` }} onSubmit={submit}>
-      {needsName && (
-        <label class="field">
-          <span>Your name</span>
-          <input
-            ref={nameRef}
-            type="text"
-            autoComplete="name"
-            maxLength={60}
-            value={name}
-            onInput={(e) => setName(e.currentTarget.value)}
-          />
-        </label>
-      )}
-      <textarea
-        ref={textRef}
-        aria-label="Comment"
-        placeholder="Leave a comment"
-        maxLength={5000}
-        value={body}
-        onInput={(e) => setBody(e.currentTarget.value)}
-      />
-      {error && (
-        <div class="error" role="alert">
-          {error}
-        </div>
-      )}
-      <div class="row">
-        <button type="button" class="btn" onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="submit" class="btn primary" disabled={busy || body.trim().length === 0 || (needsName && name.trim().length === 0)}>
-          Post
-        </button>
-      </div>
-    </form>
-  );
-}
-
-type PanelProps = {
-  comments: CommentDTO[];
-  placements: Map<string, Placement>;
-  onClose: () => void;
-  onSelect: (comment: CommentDTO) => void;
-};
-
-function Panel({ comments, placements, onClose, onSelect }: PanelProps) {
-  return (
-    <aside class="panel" aria-label="Comments">
-      <header>
-        <span>Comments on this page</span>
-        <button type="button" class="btn" aria-label="Close comments panel" onClick={onClose}>
-          ×
-        </button>
-      </header>
-      {comments.length === 0 ? (
-        <p class="empty">No open comments on this page.</p>
-      ) : (
-        <ol>
-          {comments.map((c) => {
-            const status = placements.get(c.id)?.status;
-            return (
-              <li key={c.id}>
-                <button type="button" class="card" onClick={() => onSelect(c)}>
-                  <span class="meta">
-                    <span class="num">{c.number}</span>
-                    <span class="author">{c.authorName}</span>
-                    <span>{relativeTime(c.createdAt)}</span>
-                  </span>
-                  <span class="body">{c.body}</span>
-                  {status === 'hidden' && <span class="badge">Hidden at this viewport</span>}
-                  {status === 'detached' && <span class="badge">Location not found</span>}
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </aside>
   );
 }
 

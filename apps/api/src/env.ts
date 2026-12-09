@@ -1,5 +1,7 @@
 export type Env = {
   DB: D1Database;
+  /** Private bucket; images are served only through the authenticated API route. */
+  SCREENSHOTS: R2Bucket;
   ENVIRONMENT: string;
   /** Public URL of this API, used in magic links. */
   API_URL: string;

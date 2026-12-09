@@ -1,0 +1,164 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { ACCEPTED_TYPES, isAcceptedImage } from './image';
+import { errorMessage } from './util';
+
+export type ComposerDraft = { x: number; y: number; key: number };
+
+type Props = {
+  draft: ComposerDraft;
+  needsName: boolean;
+  onCancel: () => void;
+  onSubmit: (input: { body: string; name?: string; image: Blob | null }) => Promise<void>;
+};
+
+const WIDTH = 320;
+const HEIGHT = 300;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), Math.max(min, max));
+}
+
+function firstImage(list: DataTransferItemList | FileList | null | undefined): File | null {
+  if (!list) return null;
+  for (const entry of Array.from(list as ArrayLike<DataTransferItem | File>)) {
+    const file = entry instanceof File ? entry : entry.kind === 'file' ? entry.getAsFile() : null;
+    if (file && isAcceptedImage(file)) return file;
+  }
+  return null;
+}
+
+/** Popover next to the click point: optional name, text, screenshot (paste, drop or pick). */
+export function Composer({ draft, needsName, onCancel, onSubmit }: Props) {
+  const [name, setName] = useState('');
+  const [body, setBody] = useState('');
+  const [image, setImage] = useState<Blob | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    (needsName ? nameRef.current : textRef.current)?.focus({ preventScroll: true });
+  }, [draft.key, needsName]);
+
+  useEffect(() => {
+    if (!image) {
+      setPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(image);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
+
+  const attach = (file: File | null) => {
+    if (!file) return;
+    setError(null);
+    setImage(file);
+  };
+
+  const left = clamp(draft.x + 12, 8, window.innerWidth - Math.min(WIDTH, window.innerWidth - 16) - 8);
+  const top = clamp(draft.y + 12, 8, window.innerHeight - HEIGHT - 8);
+  const ready = body.trim().length > 0 && (!needsName || name.trim().length > 0);
+
+  const submit = async (e: Event) => {
+    e.preventDefault();
+    if (!ready || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit({ body: body.trim(), ...(needsName ? { name: name.trim() } : {}), image });
+    } catch (err) {
+      setError(errorMessage(err, 'Could not save the comment'));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      class={`composer${dragging ? ' dragging' : ''}`}
+      style={{ left: `${left}px`, top: `${top}px` }}
+      aria-label="New comment"
+      onSubmit={submit}
+      onPaste={(e) => {
+        const file = firstImage(e.clipboardData?.items);
+        if (file) {
+          e.preventDefault();
+          attach(file);
+        }
+      }}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        attach(firstImage(e.dataTransfer?.files));
+      }}
+    >
+      {needsName && (
+        <label class="field">
+          <span>Your name</span>
+          <input
+            ref={nameRef}
+            type="text"
+            autoComplete="name"
+            maxLength={60}
+            value={name}
+            onInput={(e) => setName(e.currentTarget.value)}
+          />
+        </label>
+      )}
+      <textarea
+        ref={textRef}
+        aria-label="Comment"
+        placeholder="Leave a comment. Paste or drop a screenshot."
+        maxLength={5000}
+        value={body}
+        onInput={(e) => setBody(e.currentTarget.value)}
+      />
+      {preview && (
+        <div class="attach-preview">
+          <img src={preview} alt="Screenshot to attach" />
+          <button type="button" class="btn" onClick={() => setImage(null)}>
+            Remove
+          </button>
+        </div>
+      )}
+      <input
+        ref={fileRef}
+        type="file"
+        accept={ACCEPTED_TYPES.join(',')}
+        class="visually-hidden"
+        tabIndex={-1}
+        aria-label="Screenshot file"
+        onChange={(e) => {
+          attach(e.currentTarget.files?.[0] ?? null);
+          e.currentTarget.value = '';
+        }}
+      />
+      {error && (
+        <div class="error" role="alert">
+          {error}
+        </div>
+      )}
+      <div class="row">
+        <button type="button" class="btn" onClick={() => fileRef.current?.click()}>
+          {image ? 'Replace screenshot' : 'Attach screenshot'}
+        </button>
+        <span class="spacer" />
+        <button type="button" class="btn" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" class="btn primary" disabled={busy || !ready}>
+          Post
+        </button>
+      </div>
+    </form>
+  );
+}

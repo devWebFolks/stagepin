@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
 export const API = 'http://localhost:8787';
 export const DASHBOARD = 'http://localhost:5173';
@@ -40,3 +40,40 @@ export async function expectPinOn(page: Page, pin: Locator, target: Locator) {
 }
 
 export const widgetRoot = (page: Page) => page.locator('stagepin-root');
+
+/** Signs a browser context in to the dashboard through the magic link. */
+export async function signInDashboard(context: BrowserContext, email: string): Promise<void> {
+  const page = await context.newPage();
+  const res = await page.request.post(`${API}/v1/auth/magic-link`, { headers: { Origin: DASHBOARD }, data: { email } });
+  expect(res.status()).toBe(200);
+  await page.goto(await magicLinkFor(email));
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await page.close();
+}
+
+/** Creates a review link through the API with the context's dashboard cookie. */
+export async function createReviewLink(context: BrowserContext, targetPath = '/plain/'): Promise<string> {
+  const headers = { Origin: DASHBOARD };
+  const projects = await (await context.request.get(`${API}/v1/projects`, { headers })).json();
+  const project = projects.projects.find((p: { publicKey: string }) => p.publicKey === PROJECT_KEY);
+  const res = await context.request.post(`${API}/v1/projects/${project.id}/review-links`, {
+    headers,
+    data: { label: 'e2e', targetUrl: `${STAGING}${targetPath}` },
+  });
+  return (await res.json()).url as string;
+}
+
+/** Signs a member in to the widget through the dashboard popup on the given page. */
+export async function widgetSignIn(page: Page, path = '/plain/'): Promise<void> {
+  await page.goto(`${path}?stagepin=signin`);
+  const popup = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Sign in to Stagepin' }).click();
+  await (await popup).waitForEvent('close');
+  await expect(page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Comment', exact: true })).toBeVisible();
+}
+
+/** Number on the most recent pin. */
+export async function lastPinNumber(page: Page): Promise<number> {
+  const numbers = await page.locator('[data-pin-number]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-pin-number'))));
+  return Math.max(...numbers);
+}

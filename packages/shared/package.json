@@ -5,7 +5,8 @@
   "exports": {
     "./brand": "./src/brand.ts",
     "./anchor": "./src/anchor/index.ts",
-    "./schemas": "./src/schemas.ts"
+    "./schemas": "./src/schemas.ts",
+    "./context": "./src/context.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

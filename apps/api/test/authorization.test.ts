@@ -278,11 +278,13 @@ describe('rate limits', () => {
   });
 
   it('allow 20 magic links per IP per hour', async () => {
-    let limited = false;
-    for (let i = 0; i < 21 && !limited; i++) {
-      const res = await dash('POST', '/auth/magic-link', undefined, { email: `ip${i}@example.com` });
-      limited = res.status === 429;
+    // A dedicated client IP keeps this burst from starving the other suites.
+    const ip = '198.51.100.7';
+    for (let i = 0; i < 20; i++) {
+      const res = await call('POST', '/auth/magic-link', { origin: DASHBOARD, ip, body: { email: `ip${i}@example.com` } });
+      expect(res.status).toBe(200);
     }
-    expect(limited).toBe(true);
+    const over = await call('POST', '/auth/magic-link', { origin: DASHBOARD, ip, body: { email: 'ip-last@example.com' } });
+    expect(over.status).toBe(429);
   });
 });

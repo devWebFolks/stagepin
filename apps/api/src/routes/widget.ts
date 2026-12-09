@@ -2,6 +2,11 @@ import { Hono } from 'hono';
 import {
   BootRequestSchema,
   CreateCommentSchema,
+  SCREENSHOT_MAX_BYTES,
+  UpdateCommentSchema,
+  type CreateReplyResponse,
+  type UpdateCommentResponse,
+  type UploadResponse,
   GuestMeRequestSchema,
   GuestSessionRequestSchema,
   ListCommentsQuerySchema,
@@ -15,8 +20,21 @@ import {
 } from '@stagepin/shared/schemas';
 import { z } from 'zod';
 import { authenticateWidget, authorName, issueGuestToken } from '../auth';
-import { insertRoot, listPageComments, listPages, recentWrites } from '../comments';
-import { sha256Hex } from '../crypto';
+import {
+  authorOf,
+  findComment,
+  insertReply,
+  insertRoot,
+  isMine,
+  listAllComments,
+  listPageComments,
+  listPages,
+  loadThread,
+  recentWrites,
+  replyDto,
+} from '../comments';
+import { nowIso, sha256Hex } from '../crypto';
+import { recentUploads, requireOwnUpload, storeUpload, UPLOADS_PER_MINUTE } from '../uploads';
 import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, setCors, type Ctx } from '../http';
@@ -70,45 +88,149 @@ widgetRoutes.patch('/guest/me', async (c) => {
   return c.json<GuestMeResponse>({ guestId: principal.guestId, displayName: input.displayName, email: input.email ?? null });
 });
 
+const projectKeyQuery = (c: Ctx) => parse(ProjectKeySchema, c.req.query('projectKey'));
+
 widgetRoutes.get('/comments', async (c) => {
   const query = parse(ListCommentsQuerySchema, {
     projectKey: c.req.query('projectKey'),
     path: c.req.query('path'),
   });
   const project = await widgetProject(c, query.projectKey);
-  await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  const viewer = authorOf(await authenticateWidget(c.env, c.req.header('Authorization'), project));
   if (query.path === undefined) {
-    return c.json<ListPagesResponse>({ pages: await listPages(c.env, project.id) });
+    const [pages, comments] = await Promise.all([listPages(c.env, project.id), listAllComments(c.env, project.id, viewer)]);
+    return c.json<ListPagesResponse>({ pages, comments });
   }
-  return c.json<ListCommentsResponse>({ comments: await listPageComments(c.env, project.id, query.path) });
+  return c.json<ListCommentsResponse>({ comments: await listPageComments(c.env, project.id, query.path, viewer) });
 });
 
 widgetRoutes.post('/comments', async (c) => {
   const input = parse(CreateCommentSchema, await readJson(c));
   const project = await widgetProject(c, input.projectKey);
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
-  const author = principal.kind === 'member' ? { userId: principal.userId } : { guestId: principal.guestId };
+  const author = authorOf(principal);
 
   if ((await recentWrites(c.env, author)) >= COMMENT_WRITES_PER_MINUTE) {
     throw new ApiFailure('rate_limited', 'Too many comments, try again in a minute');
   }
+  if (input.screenshotPath) await requireOwnUpload(c.env, project.id, author, input.screenshotPath);
+  const name = await authorName(c.env, principal);
+
+  if (input.parentId !== undefined) {
+    const root = await findComment(c.env, project.id, input.parentId);
+    if (!root || root.parent_id !== null) throw new ApiFailure('validation', 'Replies must point to a root comment');
+    const reply = await insertReply(c.env, {
+      root,
+      author,
+      authorName: name,
+      body: input.body,
+      context: input.context,
+      screenshotPath: input.screenshotPath ?? null,
+    });
+    return c.json<CreateReplyResponse>({ reply }, 201);
+  }
+
   const pageUrl = new URL(input.pageUrl);
   if (!project.allowedHosts.includes(pageUrl.hostname)) {
     throw new ApiFailure('host_not_allowed', 'pageUrl is not on a staging host of the project');
   }
-  if (input.parentId !== undefined || input.anchor === undefined) {
-    // Replies arrive with the review loop (M2).
-    throw new ApiFailure('validation', 'Replies are not supported yet');
-  }
-
+  pageUrl.hash = '';
   const comment = await insertRoot(c.env, {
     projectId: project.id,
     pageUrl: pageUrl.toString(),
     pagePath: pageUrl.pathname,
     author,
-    authorName: await authorName(c.env, principal),
+    authorName: name,
     body: input.body,
     anchor: input.anchor,
+    context: input.context,
+    screenshotPath: input.screenshotPath ?? null,
   });
   return c.json<CreateCommentResponse>({ comment }, 201);
+});
+
+// Author edits the body; members change status (root comments only).
+widgetRoutes.patch('/comments/:id', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  const viewer = authorOf(principal);
+  const input = parse(UpdateCommentSchema, await readJson(c));
+  const row = await findComment(c.env, project.id, c.req.param('id'));
+  if (!row) throw new ApiFailure('validation', 'Comment not found');
+
+  if (input.body !== undefined && !isMine(row, viewer)) {
+    throw new ApiFailure('forbidden', 'Only the author can edit a comment');
+  }
+  if (input.status !== undefined) {
+    if (principal.kind !== 'member') throw new ApiFailure('forbidden', 'Only members can resolve or reopen');
+    if (row.parent_id !== null) throw new ApiFailure('validation', 'Replies have no status');
+  }
+
+  const statements = [];
+  if (input.body !== undefined) {
+    statements.push(c.env.DB.prepare('UPDATE comments SET body = ? WHERE id = ?').bind(input.body, row.id));
+  }
+  if (input.status === 'resolved' && row.status !== 'resolved') {
+    statements.push(
+      c.env.DB.prepare("UPDATE comments SET status = 'resolved', resolved_by = ?, resolved_at = ? WHERE id = ?").bind(
+        'userId' in viewer ? viewer.userId : null,
+        nowIso(),
+        row.id,
+      ),
+    );
+  } else if (input.status === 'open' && row.status !== 'open') {
+    statements.push(
+      c.env.DB.prepare("UPDATE comments SET status = 'open', resolved_by = NULL, resolved_at = NULL WHERE id = ?").bind(row.id),
+    );
+  }
+  if (statements.length > 0) await c.env.DB.batch(statements);
+
+  if (row.parent_id !== null) {
+    const updated = await findComment(c.env, project.id, row.id);
+    if (!updated) throw new Error('Reply vanished');
+    return c.json<UpdateCommentResponse>({ reply: replyDto(updated, viewer) });
+  }
+  const thread = await loadThread(c.env, project.id, row.id, viewer);
+  if (!thread) throw new Error('Thread vanished');
+  return c.json<UpdateCommentResponse>({ comment: thread });
+});
+
+// Soft delete by the author or any member.
+widgetRoutes.delete('/comments/:id', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  const row = await findComment(c.env, project.id, c.req.param('id'));
+  if (!row) throw new ApiFailure('validation', 'Comment not found');
+  if (principal.kind !== 'member' && !isMine(row, authorOf(principal))) {
+    throw new ApiFailure('forbidden', 'Only the author or a member can delete a comment');
+  }
+  await c.env.DB.prepare('UPDATE comments SET deleted_at = ? WHERE id = ?').bind(nowIso(), row.id).run();
+  return c.json({ ok: true });
+});
+
+widgetRoutes.post('/uploads', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const author = authorOf(await authenticateWidget(c.env, c.req.header('Authorization'), project));
+  if ((await recentUploads(c.env, author)) >= UPLOADS_PER_MINUTE) {
+    throw new ApiFailure('rate_limited', 'Too many uploads, try again in a minute');
+  }
+  const declared = Number(c.req.header('Content-Length') ?? '0');
+  if (declared > SCREENSHOT_MAX_BYTES) throw new ApiFailure('validation', 'Images must be 5 MB or smaller');
+  const screenshotPath = await storeUpload(c.env, project.id, author, await c.req.arrayBuffer());
+  return c.json<UploadResponse>({ screenshotPath }, 201);
+});
+
+// Streams the image after the auth check. The bucket itself is private.
+widgetRoutes.get('/comments/:id/screenshot', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  const row = await findComment(c.env, project.id, c.req.param('id'));
+  if (!row?.screenshot_path) throw new ApiFailure('validation', 'No screenshot');
+  const object = await c.env.SCREENSHOTS.get(row.screenshot_path);
+  if (!object) throw new ApiFailure('validation', 'No screenshot');
+  return c.body(object.body, 200, {
+    'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream',
+    'Cache-Control': 'private, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+  });
 });

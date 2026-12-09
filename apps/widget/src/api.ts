@@ -1,5 +1,9 @@
 import type {
   ApiError,
+  CreateReplyResponse,
+  ListPagesResponse,
+  UpdateCommentResponse,
+  UploadResponse,
   BootResponse,
   CreateCommentRequest,
   CreateCommentResponse,
@@ -33,27 +37,32 @@ export class WidgetApi {
     this.token = token;
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async send(method: string, path: string, body: BodyInit | null, contentType?: string): Promise<Response> {
     const headers: Record<string, string> = {};
-    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (contentType) headers['Content-Type'] = contentType;
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
     let res: Response;
     try {
-      res = await fetch(`${this.baseUrl}/v1${path}`, {
-        method,
-        headers,
-        body: body === undefined ? null : JSON.stringify(body),
-        credentials: 'omit',
-      });
+      res = await fetch(`${this.baseUrl}/v1${path}`, { method, headers, body, credentials: 'omit' });
     } catch {
       throw new WidgetApiError('network', 'Network error');
     }
-    const data: unknown = await res.json().catch(() => null);
     if (!res.ok) {
+      const data: unknown = await res.json().catch(() => null);
       if (isApiError(data)) throw new WidgetApiError(data.error.code, data.error.message);
       throw new WidgetApiError('network', `HTTP ${res.status}`);
     }
-    return data as T;
+    return res;
+  }
+
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await this.send(
+      method,
+      path,
+      body === undefined ? null : JSON.stringify(body),
+      body === undefined ? undefined : 'application/json',
+    );
+    return (await res.json()) as T;
   }
 
   boot(): Promise<BootResponse> {
@@ -73,7 +82,38 @@ export class WidgetApi {
     return this.request('GET', `/comments?${qs.toString()}`);
   }
 
-  createComment(input: Omit<CreateCommentRequest, 'projectKey'>): Promise<CreateCommentResponse> {
+  listAll(): Promise<ListPagesResponse> {
+    return this.request('GET', `/comments?${new URLSearchParams({ projectKey: this.projectKey }).toString()}`);
+  }
+
+  createComment(input: Omit<CreateCommentRequest, 'projectKey' | 'parentId'>): Promise<CreateCommentResponse> {
     return this.request('POST', '/comments', { ...input, projectKey: this.projectKey });
+  }
+
+  reply(input: Omit<CreateCommentRequest, 'projectKey' | 'anchor'> & { parentId: string }): Promise<CreateReplyResponse> {
+    return this.request('POST', '/comments', { ...input, projectKey: this.projectKey });
+  }
+
+  private withKey(path: string): string {
+    return `${path}?${new URLSearchParams({ projectKey: this.projectKey }).toString()}`;
+  }
+
+  updateComment(id: string, patch: { body?: string; status?: 'open' | 'resolved' }): Promise<UpdateCommentResponse> {
+    return this.request('PATCH', this.withKey(`/comments/${encodeURIComponent(id)}`), patch);
+  }
+
+  deleteComment(id: string): Promise<{ ok: true }> {
+    return this.request('DELETE', this.withKey(`/comments/${encodeURIComponent(id)}`));
+  }
+
+  async upload(image: Blob): Promise<UploadResponse> {
+    const res = await this.send('POST', this.withKey('/uploads'), image, image.type);
+    return (await res.json()) as UploadResponse;
+  }
+
+  /** Loads a screenshot with the bearer token; the caller makes an object URL from it. */
+  async screenshot(commentId: string): Promise<Blob> {
+    const res = await this.send('GET', this.withKey(`/comments/${encodeURIComponent(commentId)}/screenshot`), null);
+    return res.blob();
   }
 }

@@ -9,12 +9,14 @@ import {
   type CreateReviewLinkResponse,
   type InstallCheckResponse,
   type MemberTokenResponse,
+  type ProjectCommentsResponse,
   type ProjectResponse,
   type ProjectsResponse,
   type ReviewLinkDTO,
   type ReviewLinksResponse,
 } from '@stagepin/shared/schemas';
 import { issueMemberToken, requireSession } from '../auth';
+import { listProjectCommentRows } from '../comments';
 import { nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
@@ -149,4 +151,10 @@ dashboardRoutes.post('/widget/member-token', async (c) => {
   }
   const { token, exp } = await issueMemberToken(c.env, user.userId, project.id);
   return c.json<MemberTokenResponse>({ token, expiresAt: new Date(exp * 1000).toISOString() });
+});
+
+dashboardRoutes.get('/projects/:id/comments', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, project.id) });
 });

@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { API, DASHBOARD, DEV_EMAIL, expectPinOn, magicLinkFor, PROJECT_KEY, STAGING, center, widgetRoot } from './helpers';
+import { API, DASHBOARD, DEV_EMAIL, expectPinOn, lastPinNumber, magicLinkFor, PROJECT_KEY, STAGING, center, widgetRoot } from './helpers';
 
 // M0 + M1 acceptance, run in order on one fresh database:
 // - a member signs in, sees the setup, creates a review link;
@@ -14,6 +14,7 @@ test.describe.configure({ mode: 'serial' });
 
 let member: BrowserContext;
 let reviewUrl = '';
+let danaPin = 0;
 
 test.beforeAll(async ({ browser }) => {
   member = await browser.newContext();
@@ -67,8 +68,10 @@ test('a guest comments after entering only a name; the pin survives reload and 3
   await page.getByLabel('Your name').fill('Dana');
   await page.getByRole('textbox', { name: 'Comment' }).fill('Make this button bigger');
   await page.getByRole('button', { name: 'Post' }).click();
+  await expect(page.locator('.composer')).toHaveCount(0);
 
-  const pin = page.locator('[data-pin-number="1"]');
+  danaPin = await lastPinNumber(page);
+  const pin = page.locator(`[data-pin-number="${danaPin}"]`);
   await expectPinOn(page, pin, target);
 
   await page.reload();
@@ -115,7 +118,7 @@ test('a member signs in to the widget through the dashboard popup', async () => 
   await popup.waitForEvent('close');
 
   await expect(page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Comment', exact: true })).toBeVisible();
-  await expectPinOn(page, page.locator('[data-pin-number="1"]'), page.locator('#get-started'));
+  await expectPinOn(page, page.locator(`[data-pin-number="${danaPin}"]`), page.locator('#get-started'));
   await page.close();
 });
 
@@ -130,8 +133,9 @@ test('a revoked link returns link_revoked and the guest loses the widget', async
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
   await page.getByRole('tab', { name: 'Review links' }).click();
-  await page.getByRole('button', { name: 'Revoke' }).click();
-  await expect(page.getByText('Revoked')).toBeVisible();
+  const row = page.getByRole('row', { name: /Client round 1/ });
+  await row.getByRole('button', { name: 'Revoke' }).click();
+  await expect(row.getByText('Revoked')).toBeVisible();
   await expect(page.locator('tbody')).toContainText('Dana');
   await page.close();
 

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pricing — Plain fixture</title>
+  <style>
+    body { margin: 0; font: 16px/1.5 Georgia, serif; color: #222; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 16px 32px; border-bottom: 1px solid #ddd; }
+    header nav a { margin-left: 16px; color: inherit; }
+    .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 64px 32px; max-width: 1100px; margin: 0 auto; }
+    .plan { border: 1px solid #ddd; border-radius: 8px; padding: 24px; }
+    .plan h2 { margin-top: 0; }
+    .btn { font: inherit; padding: 10px 20px; border-radius: 6px; border: 2px solid #222; background: #fff; cursor: pointer; }
+    @media (max-width: 767px) { .plans { grid-template-columns: 1fr; padding: 24px 20px; } }
+  </style>
+  <script defer src="/review.js" data-project="proj_dev0000000000001"></script>
+</head>
+<body>
+  <header>
+    <strong>Acme</strong>
+    <nav><a href="/plain/">Home</a><a href="/plain/pricing.html">Pricing</a></nav>
+  </header>
+  <main class="plans">
+    <section class="plan"><h2>Starter</h2><p>For small sites.</p><button class="btn" type="button" id="choose-starter">Choose Starter</button></section>
+    <section class="plan"><h2>Studio</h2><p>For agencies.</p><button class="btn" type="button" id="choose-studio">Choose Studio</button></section>
+    <section class="plan"><h2>Scale</h2><p>For large teams.</p><button class="btn" type="button" id="choose-scale">Choose Scale</button></section>
+  </main>
+</body>
+</html>

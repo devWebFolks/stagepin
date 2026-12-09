@@ -1,0 +1,214 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import {
+  API,
+  center,
+  createReviewLink,
+  DASHBOARD,
+  DEV_EMAIL,
+  lastPinNumber,
+  PROJECT_KEY,
+  signInDashboard,
+  STAGING,
+  widgetSignIn,
+} from './helpers';
+
+// M2 acceptance: a guest comments on a mobile viewport with a pasted screenshot; a member
+// opens the same URL on desktop, clicks the card, lands on the element, sees `390 × 844`
+// and the screenshot, resolves it. A guest cannot resolve.
+
+test.describe.configure({ mode: 'serial' });
+
+const IPHONE_UA =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
+
+let member: BrowserContext;
+let guest: BrowserContext;
+let reviewUrl = '';
+let pinNumber = 0;
+
+test.beforeAll(async ({ browser }) => {
+  member = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await signInDashboard(member, DEV_EMAIL);
+  reviewUrl = await createReviewLink(member, '/plain/');
+  guest = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    userAgent: IPHONE_UA,
+  });
+});
+
+test.afterAll(async () => {
+  await guest.close();
+  await member.close();
+});
+
+/** Pastes a generated PNG into the composer, as a clipboard paste would. */
+async function pasteScreenshot(page: Page) {
+  await page.getByRole('textbox', { name: 'Comment' }).evaluate(async (textarea) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 3200;
+    canvas.height = 1800;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#e11d48';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), 'image/png'));
+    const data = new DataTransfer();
+    data.items.add(new File([blob], 'shot.png', { type: 'image/png' }));
+    textarea.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, composed: true }));
+  });
+}
+
+test('a guest comments on a mobile viewport with a pasted screenshot', async () => {
+  const page = await guest.newPage();
+  await page.goto(reviewUrl);
+  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
+  await toolbar.getByRole('button', { name: 'Comment', exact: true }).tap();
+
+  const target = page.getByRole('button', { name: 'Book a demo' });
+  await target.scrollIntoViewIfNeeded();
+  const { x, y } = await center(target);
+  await page.touchscreen.tap(x, y);
+
+  await page.getByLabel('Your name').fill('Mia');
+  await page.getByRole('textbox', { name: 'Comment' }).fill('Too close to the button above on mobile');
+  await pasteScreenshot(page);
+  await expect(page.getByRole('img', { name: 'Screenshot to attach' })).toBeVisible();
+
+  const created = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments`) && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Post' }).tap();
+  const body = await (await created).json();
+  expect(body.comment.context).toMatchObject({
+    viewport: { w: 390, h: 844 },
+    deviceType: 'mobile',
+    touch: true,
+    breakpoint: 'mobile-portrait',
+    os: { name: 'iOS', version: '18.2' },
+  });
+  expect(body.comment.hasScreenshot).toBe(true);
+  pinNumber = body.comment.number;
+  await expect(page.locator(`[data-pin-number="${pinNumber}"]`)).toBeVisible();
+  expect(await lastPinNumber(page)).toBe(pinNumber);
+  await page.close();
+});
+
+test('a guest cannot resolve', async () => {
+  const page = await guest.newPage();
+  await page.goto('/plain/');
+  await page.getByRole('button', { name: /Comments panel/ }).tap();
+  const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Resolve' })).toHaveCount(0);
+
+  const token = await page.evaluate((key) => JSON.parse(localStorage.getItem(`stagepin:session:${key}`) ?? '{}').token, PROJECT_KEY);
+  const res = await page.request.get(`${API}/v1/comments?projectKey=${PROJECT_KEY}&path=/plain/`, {
+    headers: { Origin: STAGING, Authorization: `Bearer ${token}` },
+  });
+  const id = (await res.json()).comments.find((c: { number: number }) => c.number === pinNumber).id;
+  const patch = await page.request.patch(`${API}/v1/comments/${id}?projectKey=${PROJECT_KEY}`, {
+    headers: { Origin: STAGING, Authorization: `Bearer ${token}` },
+    data: { status: 'resolved' },
+  });
+  expect(patch.status()).toBe(403);
+  expect((await patch.json()).error.code).toBe('forbidden');
+  await page.close();
+});
+
+test('a member on desktop lands on the element, sees the context and screenshot, resolves', async () => {
+  const page = await member.newPage();
+  await widgetSignIn(page, '/plain/');
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+
+  await page.getByRole('button', { name: /Comments panel/ }).click();
+  const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
+  await expect(card).toContainText('Mia');
+  await expect(card).toContainText('390 × 844');
+  await expect(card.getByRole('img', { name: 'Screenshot attached to the comment' })).toBeVisible();
+  // The image is served through the authenticated API route as a blob.
+  const shot = card.getByRole('img', { name: 'Screenshot attached to the comment' });
+  expect(await shot.getAttribute('src')).toMatch(/^blob:/);
+  // The 3200 px paste was downscaled to 2560 px on the long edge before upload.
+  expect(await shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(2560);
+
+  await card.getByRole('button', { name: `Show comment ${pinNumber} on the page` }).click();
+  await expect(page.getByRole('button', { name: 'Book a demo' })).toBeInViewport();
+
+  await card.getByText('Details').click();
+  await expect(card).toContainText('iOS 18.2');
+  await expect(card).toContainText('mobile-portrait');
+
+  await card.getByRole('button', { name: 'Resolve' }).click();
+  await expect(page.getByRole('article', { name: `Comment ${pinNumber}` })).toHaveCount(0);
+  await expect(page.locator(`[data-pin-number="${pinNumber}"]`)).toHaveCount(0);
+
+  await page.getByRole('tab', { name: /Resolved/ }).click();
+  const resolved = page.getByRole('article', { name: `Comment ${pinNumber}` });
+  await expect(resolved.getByRole('button', { name: 'Reopen' })).toBeVisible();
+  await page.close();
+});
+
+test('replies, edits and deletes in the panel', async () => {
+  const page = await member.newPage();
+  await page.goto('/plain/');
+  await page.getByRole('button', { name: /Comments panel/ }).click();
+  await page.getByRole('tab', { name: /Resolved/ }).click();
+  const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
+  await card.getByRole('textbox', { name: `Reply to comment ${pinNumber}` }).fill('Fixed in the next publish');
+  await card.getByRole('button', { name: 'Reply', exact: true }).click();
+  await expect(card.locator('.reply')).toContainText('Fixed in the next publish');
+
+  await card.locator('.reply').getByRole('button', { name: 'Edit' }).click();
+  await card.getByRole('textbox', { name: 'Edit comment' }).fill('Fixed in publish 42');
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(card.locator('.reply')).toContainText('Fixed in publish 42');
+
+  page.once('dialog', (d) => d.accept());
+  await card.locator('.reply').getByRole('button', { name: 'Delete' }).click();
+  await expect(card.locator('.reply')).toHaveCount(0);
+  await page.close();
+});
+
+test('a card from another page navigates there and focuses the pin', async () => {
+  // Guest comments on the pricing page.
+  const g = await guest.newPage();
+  await g.goto('/plain/pricing.html');
+  await g.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Comment', exact: true }).tap();
+  const studio = g.getByRole('button', { name: 'Choose Studio' });
+  await studio.scrollIntoViewIfNeeded();
+  const p = await center(studio);
+  await g.touchscreen.tap(p.x, p.y);
+  await g.getByRole('textbox', { name: 'Comment' }).fill('Price missing');
+  await g.getByRole('button', { name: 'Post' }).tap();
+  await expect(g.locator('.composer')).toHaveCount(0);
+  const studioPin = await lastPinNumber(g);
+  await g.close();
+
+  // Member on the home page opens "All pages" and clicks that card.
+  const page = await member.newPage();
+  await page.goto('/plain/');
+  await page.getByRole('button', { name: /Comments panel/ }).click();
+  await page.getByRole('button', { name: 'All pages' }).click();
+  const card = page.getByRole('article', { name: `Comment ${studioPin}` });
+  await expect(card).toContainText('/plain/pricing.html');
+  await card.getByRole('button', { name: `Show comment ${studioPin} on the page` }).click();
+
+  await page.waitForURL(`**/plain/pricing.html#stagepin-${studioPin}`);
+  await expect(page.getByRole('article', { name: `Comment ${studioPin}` })).toHaveClass(/selected/);
+  await expect(page.locator(`[data-pin-number="${studioPin}"]`)).toBeVisible();
+  await page.close();
+});
+
+test('the dashboard comments table lists root comments with their viewport', async () => {
+  const page = await member.newPage();
+  await page.goto(`${DASHBOARD}/projects`);
+  await page.getByRole('link', { name: 'Plain fixture' }).click();
+  await page.getByRole('tab', { name: 'Comments' }).click();
+  const row = page.getByRole('row').filter({ hasText: 'Mia' }).first();
+  await expect(row).toContainText('390 × 844');
+  await expect(page.getByRole('row').filter({ hasText: '/plain/pricing.html' })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: String(pinNumber), exact: true })).toHaveAttribute(
+    'href',
+    `${STAGING}/plain/#stagepin-${pinNumber}`,
+  );
+  await page.close();
+});

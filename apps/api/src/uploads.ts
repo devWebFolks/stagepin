@@ -1,0 +1,65 @@
+import { SCREENSHOT_MAX_BYTES, SCREENSHOT_TYPES } from '@stagepin/shared/schemas';
+import type { Author } from './comments';
+import type { Env } from './env';
+import { ApiFailure } from './errors';
+
+export const UPLOADS_PER_MINUTE = 10;
+
+type ImageType = keyof typeof SCREENSHOT_TYPES;
+
+/** Detects PNG, JPEG or WebP from the first bytes, ignoring the declared type. */
+export function sniffImage(bytes: Uint8Array): ImageType | null {
+  const at = (i: number) => bytes[i] ?? -1;
+  if (at(0) === 0x89 && at(1) === 0x50 && at(2) === 0x4e && at(3) === 0x47) return 'image/png';
+  if (at(0) === 0xff && at(1) === 0xd8 && at(2) === 0xff) return 'image/jpeg';
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.slice(from, to));
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+function authorColumns(author: Author): [string | null, string | null] {
+  return 'userId' in author ? [author.userId, null] : [null, author.guestId];
+}
+
+export async function recentUploads(env: Env, author: Author): Promise<number> {
+  const since = new Date(Date.now() - 60_000).toISOString();
+  const [userId, guestId] = authorColumns(author);
+  const row = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM uploads
+      WHERE created_at > ? AND (uploader_user_id = ? OR uploader_guest_id = ?)`,
+  )
+    .bind(since, userId, guestId)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+export async function storeUpload(env: Env, projectId: string, author: Author, body: ArrayBuffer): Promise<string> {
+  if (body.byteLength === 0) throw new ApiFailure('validation', 'Empty upload');
+  if (body.byteLength > SCREENSHOT_MAX_BYTES) throw new ApiFailure('validation', 'Images must be 5 MB or smaller');
+  const type = sniffImage(new Uint8Array(body, 0, Math.min(16, body.byteLength)));
+  if (!type) throw new ApiFailure('validation', 'Only PNG, JPEG and WebP images are accepted');
+
+  const key = `${projectId}/${crypto.randomUUID()}.${SCREENSHOT_TYPES[type]}`;
+  await env.SCREENSHOTS.put(key, body, { httpMetadata: { contentType: type } });
+  const [userId, guestId] = authorColumns(author);
+  await env.DB.prepare(
+    `INSERT INTO uploads (id, project_id, object_key, uploader_user_id, uploader_guest_id, content_type, size)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  )
+    .bind(crypto.randomUUID(), projectId, key, userId, guestId, type, body.byteLength)
+    .run();
+  return key;
+}
+
+/** A comment may only attach an image its author uploaded to the same project, once. */
+export async function requireOwnUpload(env: Env, projectId: string, author: Author, key: string): Promise<void> {
+  const [userId, guestId] = authorColumns(author);
+  const row = await env.DB.prepare(
+    `SELECT 1 AS ok FROM uploads
+      WHERE object_key = ? AND project_id = ? AND (uploader_user_id = ? OR uploader_guest_id = ?)
+        AND NOT EXISTS (SELECT 1 FROM comments WHERE screenshot_path = uploads.object_key)`,
+  )
+    .bind(key, projectId, userId, guestId)
+    .first<{ ok: number }>();
+  if (!row) throw new ApiFailure('validation', 'Unknown screenshot');
+}

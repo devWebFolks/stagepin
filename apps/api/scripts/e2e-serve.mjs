@@ -27,6 +27,8 @@ const child = spawn(
     '--var', `DASHBOARD_URL:${dashboard}`,
     '--var', 'JWT_SECRET:test-secret-test-secret-test-secret-0123456789',
     '--var', 'RESEND_API_KEY:',
+    // Exposes /__scheduled so tests can trigger the daily cron.
+    '--test-scheduled',
   ],
   { stdio: ['ignore', 'pipe', 'pipe'], env },
 );
