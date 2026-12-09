@@ -1,4 +1,4 @@
-// Minimal static server for fixtures/ plus the built widget at /review.js.
+// Minimal static server for fixtures/ plus the built widget at /review.js and /review-capture.js.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const fixtures = join(root, 'fixtures');
-const widget = join(root, 'apps/widget/dist/review.js');
+const widgetDist = join(root, 'apps/widget/dist');
 const port = Number(process.env.FIXTURES_PORT ?? 5174);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
@@ -14,8 +14,8 @@ createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', 'http://localhost');
     let file;
-    if (url.pathname === '/review.js') {
-      file = widget;
+    if (url.pathname === '/review.js' || url.pathname === '/review-capture.js') {
+      file = join(widgetDist, url.pathname.slice(1));
     } else {
       file = normalize(join(fixtures, decodeURIComponent(url.pathname)));
       if (!file.startsWith(fixtures)) throw new Error('outside fixtures');

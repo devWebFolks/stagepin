@@ -144,6 +144,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .error { color: #b91c1c; font-size: 12px; margin-top: 6px; }
 
 .composer.dragging { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.check { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.check input { margin: 0; accent-color: var(--accent); }
 .attach-preview { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 .attach-preview img { max-width: 120px; max-height: 80px; border: 1px solid var(--line); border-radius: 4px; }
 .spacer { flex: 1; }

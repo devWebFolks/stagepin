@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { loadCapture } from './auto-capture';
 import { canCaptureTab, captureTab } from './capture-tab';
 import { ACCEPTED_TYPES, isAcceptedImage } from './image';
 import { useFocusTrap } from './focus';
@@ -11,11 +12,30 @@ type Props = {
   host: HTMLElement;
   needsName: boolean;
   onCancel: () => void;
-  onSubmit: (input: { body: string; name?: string; image: Blob | null }) => Promise<void>;
+  onSubmit: (input: { body: string; name?: string; image: Blob | null; autoScreenshot: boolean }) => Promise<void>;
 };
 
 const WIDTH = 320;
-const HEIGHT = 300;
+const AUTO_KEY = 'stagepin:auto-screenshot';
+
+// Off by default; remembers the reviewer's last choice on this browser.
+function readAuto(): boolean {
+  try {
+    return window.localStorage.getItem(AUTO_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeAuto(on: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(AUTO_KEY, '1');
+    else window.localStorage.removeItem(AUTO_KEY);
+  } catch {
+    // Storage can be blocked; the choice then lasts for this composer only.
+  }
+}
+const HEIGHT = 330;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
@@ -36,6 +56,7 @@ export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) 
   const [body, setBody] = useState('');
   const [image, setImage] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
+  const [auto, setAuto] = useState(readAuto);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +69,11 @@ export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) 
   useEffect(() => {
     (needsName ? nameRef.current : textRef.current)?.focus({ preventScroll: true });
   }, [draft.key, needsName]);
+
+  // Warm up the capture bundle so Post does not wait for the download.
+  useEffect(() => {
+    if (auto) loadCapture().catch(() => undefined);
+  }, [auto]);
 
   useEffect(() => {
     if (!image) {
@@ -75,7 +101,7 @@ export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) 
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ body: body.trim(), ...(needsName ? { name: name.trim() } : {}), image });
+      await onSubmit({ body: body.trim(), ...(needsName ? { name: name.trim() } : {}), image, autoScreenshot: auto && !image });
     } catch (err) {
       setError(errorMessage(err, 'Could not save the comment'));
       setBusy(false);
@@ -148,6 +174,20 @@ export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) 
           e.currentTarget.value = '';
         }}
       />
+      {!image && (
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={auto}
+            onChange={(e) => {
+              const on = e.currentTarget.checked;
+              setAuto(on);
+              writeAuto(on);
+            }}
+          />
+          <span>Add a screenshot of this screen automatically</span>
+        </label>
+      )}
       {error && (
         <div class="error" role="alert">
           {error}
@@ -178,7 +218,7 @@ export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) 
           Cancel
         </button>
         <button type="submit" class="btn primary" disabled={busy || !ready}>
-          Post
+          {busy && auto && !image ? 'Posting…' : 'Post'}
         </button>
       </div>
     </form>

@@ -3,6 +3,7 @@ import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import type { WidgetApi } from './api';
+import { captureViewport } from './auto-capture';
 import { Composer } from './composer';
 import { captureContext } from './context';
 import { useFrameTick, useResolvedAnchors } from './hooks';
@@ -250,8 +251,15 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           host={host}
           needsName={needsName}
           onCancel={() => setDraft(null)}
-          onSubmit={async ({ body, name, image }) => {
+          onSubmit={async ({ body, name, image, autoScreenshot }) => {
             await ensureName(name);
+            if (autoScreenshot) {
+              // A failed capture must not block the comment: post it without a screenshot.
+              image = await captureViewport(host, draft.element).catch((err) => {
+                console.warn('[stagepin] automatic screenshot failed', err);
+                return null;
+              });
+            }
             const screenshotPath = image ? (await api.upload(await prepareScreenshot(image))).screenshotPath : undefined;
             const { comment } = await api.createComment({
               pageUrl: currentPageUrl(),

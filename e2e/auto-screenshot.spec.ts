@@ -1,0 +1,77 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { API, center, DEV_EMAIL, signInDashboard, widgetSignIn } from './helpers';
+
+// The composer's "automatic screenshot" checkbox: off by default; when on, Post renders
+// the visible viewport (without the widget) and attaches it to the comment.
+
+test.describe.configure({ mode: 'serial' });
+
+let member: BrowserContext;
+let page: Page;
+
+const PAGE = '/webflow-cms/';
+const autoBox = (p: Page) => p.getByRole('checkbox', { name: /screenshot of this screen automatically/ });
+
+test.beforeAll(async ({ browser }) => {
+  member = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await signInDashboard(member, DEV_EMAIL);
+  page = await member.newPage();
+  await widgetSignIn(page, PAGE);
+});
+
+test.afterAll(async () => {
+  await member.close();
+});
+
+async function openComposerOn(selector: string) {
+  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
+  await toolbar.getByRole('button', { name: 'Comment', exact: true }).click();
+  const target = page.locator(selector).first();
+  await target.scrollIntoViewIfNeeded();
+  const { x, y } = await center(target);
+  await page.mouse.click(x, y);
+}
+
+async function post(body: string) {
+  await page.getByRole('textbox', { name: 'Comment' }).fill(body);
+  const created = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments`) && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Post' }).click();
+  const json = await (await created).json();
+  await page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Browse', exact: true }).click();
+  return json.comment as { number: number; hasScreenshot: boolean };
+}
+
+test('the checkbox is off by default and nothing is attached', async () => {
+  await openComposerOn('a[href="/work/case-2"]');
+  await expect(autoBox(page)).not.toBeChecked();
+  const comment = await post('No screenshot here');
+  expect(comment.hasScreenshot).toBe(false);
+});
+
+test('with the checkbox on, Post attaches a viewport screenshot', async () => {
+  await page.mouse.wheel(0, 400);
+  await openComposerOn('a[href="/work/case-4"]');
+  await autoBox(page).check();
+  const comment = await post('Screenshot taken for me');
+  expect(comment.hasScreenshot).toBe(true);
+
+  await page.getByRole('button', { name: /Comments panel/ }).click();
+  const img = page.getByRole('article', { name: `Comment ${comment.number}` }).getByRole('img', { name: 'Screenshot attached to the comment' });
+  await expect(img).toBeVisible();
+  const size = await img.evaluate(async (el: HTMLImageElement) => {
+    await el.decode();
+    return { w: el.naturalWidth, h: el.naturalHeight };
+  });
+  // Viewport aspect ratio (1280 × 800, scrollbar aside), not the full page height.
+  expect(size.w / size.h).toBeGreaterThan(1.4);
+  expect(size.w / size.h).toBeLessThan(1.7);
+  await page.getByRole('button', { name: /Comments panel/ }).click();
+});
+
+test('the choice is remembered for the next comment', async () => {
+  await openComposerOn('a[href="/work/case-5"]');
+  await expect(autoBox(page)).toBeChecked();
+  await autoBox(page).uncheck();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Browse', exact: true }).click();
+});
