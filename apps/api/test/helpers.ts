@@ -1,0 +1,78 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+export const API_PORT = 8788;
+export const BASE = `http://localhost:${API_PORT}`;
+export const DASHBOARD = 'http://localhost:5173';
+export const STAGING = 'http://localhost:5174';
+export const MAIL_LOG = resolve(import.meta.dirname, `../.wrangler/test-${API_PORT}-mail.log`);
+
+export type Res = { status: number; body: any; headers: Headers };
+
+export async function call(
+  method: string,
+  path: string,
+  opts: { origin?: string; cookie?: string; token?: string; body?: unknown } = {},
+): Promise<Res> {
+  const headers: Record<string, string> = {};
+  if (opts.origin) headers.Origin = opts.origin;
+  if (opts.cookie) headers.Cookie = opts.cookie;
+  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(`${BASE}/v1${path}`, {
+    method,
+    headers,
+    body: opts.body === undefined ? null : JSON.stringify(opts.body),
+    redirect: 'manual',
+  });
+  const text = await res.text();
+  let body: unknown = text;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    // not JSON
+  }
+  return { status: res.status, body, headers: res.headers };
+}
+
+export const dash = (method: string, path: string, cookie: string | undefined, body?: unknown) =>
+  call(method, path, { origin: DASHBOARD, ...(cookie ? { cookie } : {}), ...(body === undefined ? {} : { body }) });
+
+export const widget = (method: string, path: string, token: string | undefined, body?: unknown, origin = STAGING) =>
+  call(method, path, { origin, ...(token ? { token } : {}), ...(body === undefined ? {} : { body }) });
+
+function mailLines(email: string): string[] {
+  return readFileSync(MAIL_LOG, 'utf8').split('\n').filter((l) => l.includes(`to=${email} `));
+}
+
+/** Requests a magic link and returns the URL from the dev mail log. */
+export async function requestMagicLink(email: string, next?: string): Promise<string> {
+  const before = mailLines(email).length;
+  const res = await dash('POST', '/auth/magic-link', undefined, next ? { email, next } : { email });
+  if (res.status !== 200) throw new Error(`magic-link ${res.status}`);
+  for (let i = 0; i < 40; i++) {
+    const lines = mailLines(email);
+    const link = lines.length > before ? lines.at(-1)?.match(/link=(\S+)/)?.[1] : undefined;
+    if (link) return link;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`no magic link for ${email}`);
+}
+
+/** Signs in through the magic link and returns the session cookie. */
+export async function signIn(email: string): Promise<string> {
+  const link = await requestMagicLink(email);
+  const verify = await fetch(link, { redirect: 'manual' });
+  const cookie = verify.headers.get('set-cookie')?.split(';')[0];
+  if (!cookie) throw new Error('no session cookie');
+  return cookie;
+}
+
+export const anchor = {
+  selector: '#cta',
+  tag: 'button',
+  text: 'Go',
+  attrs: {},
+  offset: { x: 0.5, y: 0.5 },
+  fallback: { pageX: 1, pageY: 1, docWidth: 100, docHeight: 100 },
+};

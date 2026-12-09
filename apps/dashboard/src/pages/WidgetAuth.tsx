@@ -1,0 +1,40 @@
+import { useEffect, useState } from 'react';
+import { BRAND } from '@stagepin/shared/brand';
+import type { MemberTokenResponse } from '@stagepin/shared/schemas';
+import { api, RequestError } from '../api';
+import { SignIn } from './SignIn';
+
+// Popup opened by the widget: /widget-auth?project=<key>&origin=<origin>.
+// The API checks membership and that the origin is a staging host; the token is then
+// posted to that exact origin only.
+export function WidgetAuth({ signedIn }: { signedIn: boolean }) {
+  const params = new URLSearchParams(location.search);
+  const projectKey = params.get('project') ?? '';
+  const origin = params.get('origin') ?? '';
+  const [message, setMessage] = useState('Signing you in…');
+
+  useEffect(() => {
+    if (!signedIn) return;
+    if (!window.opener) {
+      setMessage(`Signed in. Go back to the staging tab and click "Sign in to ${BRAND.name}" again.`);
+      return;
+    }
+    api<MemberTokenResponse>('POST', '/widget/member-token', { projectKey, origin })
+      .then(({ token }) => {
+        (window.opener as Window).postMessage({ type: `${BRAND.slug}:member-token`, token }, new URL(origin).origin);
+        window.close();
+      })
+      .catch((err) => {
+        setMessage(
+          err instanceof RequestError && err.code === 'host_not_allowed'
+            ? 'This site is not a staging host of the project.'
+            : err instanceof RequestError && err.code === 'forbidden'
+              ? 'Your account has no access to this project.'
+              : 'Sign-in failed.',
+        );
+      });
+  }, [signedIn, projectKey, origin]);
+
+  if (!signedIn) return <SignIn next={`${location.pathname}${location.search}`} />;
+  return <p className="pad">{message}</p>;
+}

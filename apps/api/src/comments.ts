@@ -84,7 +84,7 @@ export type NewRoot = {
   projectId: string;
   pageUrl: string;
   pagePath: string;
-  authorUserId: string;
+  author: { userId: string } | { guestId: string };
   authorName: string;
   body: string;
   anchor: unknown;
@@ -94,8 +94,8 @@ export type NewRoot = {
 export async function insertRoot(env: Env, input: NewRoot): Promise<CommentDTO> {
   const row = await env.DB.prepare(
     `INSERT INTO comments (id, project_id, parent_id, number, page_url, page_path,
-                           author_user_id, author_name, body, status, anchor)
-     SELECT ?, ?, NULL, COALESCE(MAX(number), 0) + 1, ?, ?, ?, ?, ?, 'open', ?
+                           author_user_id, author_guest_id, author_name, body, status, anchor)
+     SELECT ?, ?, NULL, COALESCE(MAX(number), 0) + 1, ?, ?, ?, ?, ?, ?, 'open', ?
        FROM comments WHERE project_id = ? AND parent_id IS NULL
      RETURNING ${COLUMNS}`,
   )
@@ -104,7 +104,8 @@ export async function insertRoot(env: Env, input: NewRoot): Promise<CommentDTO> 
       input.projectId,
       input.pageUrl,
       input.pagePath,
-      input.authorUserId,
+      'userId' in input.author ? input.author.userId : null,
+      'guestId' in input.author ? input.author.guestId : null,
       input.authorName,
       input.body,
       JSON.stringify(input.anchor),
@@ -113,4 +114,15 @@ export async function insertRoot(env: Env, input: NewRoot): Promise<CommentDTO> 
     .first<CommentRow>();
   if (!row) throw new Error('Insert returned no row');
   return toRoot(row, []);
+}
+
+/** Comment writes by one author in the last minute, for the per-token rate limit. */
+export async function recentWrites(env: Env, author: { userId: string } | { guestId: string }): Promise<number> {
+  const since = new Date(Date.now() - 60_000).toISOString();
+  const column = 'userId' in author ? 'author_user_id' : 'author_guest_id';
+  const id = 'userId' in author ? author.userId : author.guestId;
+  const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM comments WHERE ${column} = ? AND created_at > ?`)
+    .bind(id, since)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
 }

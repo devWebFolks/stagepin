@@ -1,5 +1,5 @@
 -- Local development seed for M0: one user, workspace and project.
--- The static dev token in .dev.vars maps to the user below.
+-- Sign in locally as dev@stagepin.local; the magic link is printed in the wrangler log.
 INSERT OR IGNORE INTO users (id, email)
   VALUES ('00000000-0000-4000-8000-000000000001', 'dev@stagepin.local');
 INSERT OR IGNORE INTO workspaces (id, name)

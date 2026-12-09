@@ -1,0 +1,159 @@
+import { expect, test, type BrowserContext } from '@playwright/test';
+import { API, DASHBOARD, DEV_EMAIL, expectPinOn, magicLinkFor, PROJECT_KEY, STAGING, center, widgetRoot } from './helpers';
+
+// M0 + M1 acceptance, run in order on one fresh database:
+// - a member signs in, sees the setup, creates a review link;
+// - a fresh browser with the link comments after entering only a name; the pin survives
+//   reload and a 390 px viewport;
+// - without a session the widget renders nothing;
+// - a revoked link returns link_revoked and the guest loses the widget;
+// - a member signs in to the widget through the dashboard popup;
+// - a host outside allowed_hosts is rejected.
+
+test.describe.configure({ mode: 'serial' });
+
+let member: BrowserContext;
+let reviewUrl = '';
+
+test.beforeAll(async ({ browser }) => {
+  member = await browser.newContext();
+});
+
+test.afterAll(async () => {
+  await member.close();
+});
+
+test('member signs in, sees the setup and creates a review link', async () => {
+  const page = await member.newPage();
+  await page.goto(DASHBOARD);
+  await page.getByLabel('Email').fill(DEV_EMAIL);
+  await page.getByRole('button', { name: 'Send sign-in link' }).click();
+  await expect(page.getByText('Check your email')).toBeVisible();
+
+  await page.goto(await magicLinkFor(DEV_EMAIL));
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await page.getByRole('link', { name: 'Plain fixture' }).click();
+
+  await expect(page.locator('.snippet')).toContainText(`data-project="${PROJECT_KEY}"`);
+  await expect(page.locator('.hosts')).toContainText('localhost');
+  await page.getByLabel('Staging page URL').fill(`${STAGING}/plain/`);
+  await page.getByRole('button', { name: 'Check' }).click();
+  await expect(page.getByText('The snippet is installed.')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Review links' }).click();
+  await page.getByLabel('Label').fill('Client round 1');
+  await page.getByLabel('Target page URL').fill(`${STAGING}/plain/`);
+  await page.getByRole('button', { name: 'Create link' }).click();
+  reviewUrl = (await page.getByTestId('review-url').textContent()) ?? '';
+  expect(new URL(reviewUrl).searchParams.get('review')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  await page.close();
+});
+
+test('a guest comments after entering only a name; the pin survives reload and 390 px', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(reviewUrl);
+
+  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
+  await expect(toolbar).toBeVisible();
+  // The review token is removed from the address bar.
+  expect(new URL(page.url()).searchParams.has('review')).toBe(false);
+
+  await toolbar.getByRole('button', { name: 'Comment', exact: true }).click();
+  const target = page.locator('#get-started');
+  const { box } = await center(target);
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.5);
+  await expect(page.locator('#clicks')).toHaveText('0'); // the site's own click is prevented
+
+  await page.getByLabel('Your name').fill('Dana');
+  await page.getByRole('textbox', { name: 'Comment' }).fill('Make this button bigger');
+  await page.getByRole('button', { name: 'Post' }).click();
+
+  const pin = page.locator('[data-pin-number="1"]');
+  await expectPinOn(page, pin, target);
+
+  await page.reload();
+  await expectPinOn(page, pin, target);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await target.scrollIntoViewIfNeeded();
+  await expectPinOn(page, pin, target);
+
+  // The name is remembered: the next comment asks for no name.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Comment', exact: true }).click();
+  const demo = await center(page.getByRole('button', { name: 'Book a demo' }));
+  await page.mouse.click(demo.x, demo.y);
+  await expect(page.getByLabel('Your name')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: /Comments panel/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Comments' })).toContainText('Dana');
+});
+
+test('without a session the widget renders nothing', async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const apiCalls: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().startsWith(API) && req.method() !== 'OPTIONS') apiCalls.push(new URL(req.url()).pathname);
+  });
+  await page.goto('/plain/');
+  await page.waitForLoadState('networkidle');
+  await expect(widgetRoot(page)).toHaveCount(0);
+  expect(apiCalls).toEqual(['/v1/widget/boot']);
+  expect(await page.evaluate(() => typeof window.__stagepin?.signIn)).toBe('function');
+  await context.close();
+});
+
+test('a member signs in to the widget through the dashboard popup', async () => {
+  const page = await member.newPage();
+  await page.goto('/plain/?stagepin=signin');
+  const popupPromise = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'Sign in to Stagepin' }).click();
+  const popup = await popupPromise;
+  expect(popup.url()).toContain(`${DASHBOARD}/widget-auth`);
+  await popup.waitForEvent('close');
+
+  await expect(page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Comment', exact: true })).toBeVisible();
+  await expectPinOn(page, page.locator('[data-pin-number="1"]'), page.locator('#get-started'));
+  await page.close();
+});
+
+test('a revoked link returns link_revoked and the guest loses the widget', async ({ browser }) => {
+  const guest = await browser.newContext();
+  const guestPage = await guest.newPage();
+  await guestPage.goto(reviewUrl);
+  await expect(guestPage.getByRole('toolbar', { name: 'Stagepin' })).toBeVisible();
+
+  const page = await member.newPage();
+  page.on('dialog', (d) => d.accept());
+  await page.goto(`${DASHBOARD}/projects`);
+  await page.getByRole('link', { name: 'Plain fixture' }).click();
+  await page.getByRole('tab', { name: 'Review links' }).click();
+  await page.getByRole('button', { name: 'Revoke' }).click();
+  await expect(page.getByText('Revoked')).toBeVisible();
+  await expect(page.locator('tbody')).toContainText('Dana');
+  await page.close();
+
+  await guestPage.reload();
+  await guestPage.waitForLoadState('networkidle');
+  await expect(widgetRoot(guestPage)).toHaveCount(0);
+
+  const token = new URL(reviewUrl).searchParams.get('review');
+  const res = await guestPage.request.post(`${API}/v1/guest/session`, {
+    headers: { Origin: STAGING },
+    data: { projectKey: PROJECT_KEY, reviewToken: token },
+  });
+  expect(res.status()).toBe(401);
+  expect((await res.json()).error.code).toBe('link_revoked');
+  await guest.close();
+});
+
+test('a host outside allowed_hosts is rejected', async ({ request }) => {
+  const res = await request.post(`${API}/v1/widget/boot`, {
+    headers: { Origin: 'https://production.example.com' },
+    data: { projectKey: PROJECT_KEY },
+  });
+  expect(res.status()).toBe(403);
+  expect((await res.json()).error.code).toBe('host_not_allowed');
+});

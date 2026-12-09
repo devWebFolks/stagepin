@@ -1,0 +1,42 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { expect, type Locator, type Page } from '@playwright/test';
+
+export const API = 'http://localhost:8787';
+export const DASHBOARD = 'http://localhost:5173';
+export const STAGING = 'http://localhost:5174';
+export const PROJECT_KEY = 'proj_dev0000000000001';
+export const DEV_EMAIL = 'dev@stagepin.local';
+
+const MAIL_LOG = fileURLToPath(new URL('../apps/api/.wrangler/test-8787-mail.log', import.meta.url));
+
+/** Latest magic link sent to an email, from the development mail log. */
+export async function magicLinkFor(email: string): Promise<string> {
+  for (let i = 0; i < 50; i++) {
+    const lines = readFileSync(MAIL_LOG, 'utf8').split('\n').filter((l) => l.includes(`to=${email} `));
+    const link = lines.at(-1)?.match(/link=(\S+)/)?.[1];
+    if (link) return link;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`No magic link for ${email}`);
+}
+
+export async function center(locator: Locator) {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error('element has no box');
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };
+}
+
+/** The pin's centre must sit inside the target element's box. */
+export async function expectPinOn(page: Page, pin: Locator, target: Locator) {
+  await expect(pin).toBeVisible();
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const p = await center(pin);
+  const { box } = await center(target);
+  expect(p.x).toBeGreaterThanOrEqual(box.x);
+  expect(p.x).toBeLessThanOrEqual(box.x + box.width);
+  expect(p.y).toBeGreaterThanOrEqual(box.y);
+  expect(p.y).toBeLessThanOrEqual(box.y + box.height);
+}
+
+export const widgetRoot = (page: Page) => page.locator('stagepin-root');

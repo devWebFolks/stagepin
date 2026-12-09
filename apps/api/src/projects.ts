@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ProjectDTO } from '@stagepin/shared/schemas';
 import { ApiFailure } from './errors';
 import type { Env, Project } from './env';
 
@@ -10,16 +11,11 @@ type ProjectRow = {
   name: string;
   public_key: string;
   allowed_hosts: string;
+  archived_at: string | null;
+  created_at: string;
 };
 
-export async function findProjectByKey(env: Env, publicKey: string): Promise<Project | null> {
-  const row = await env.DB.prepare(
-    `SELECT id, workspace_id, name, public_key, allowed_hosts
-       FROM projects WHERE public_key = ? AND archived_at IS NULL`,
-  )
-    .bind(publicKey)
-    .first<ProjectRow>();
-  if (!row) return null;
+function toProject(row: ProjectRow): Project {
   return {
     id: row.id,
     workspaceId: row.workspace_id,
@@ -27,6 +23,13 @@ export async function findProjectByKey(env: Env, publicKey: string): Promise<Pro
     publicKey: row.public_key,
     allowedHosts: HostsSchema.parse(JSON.parse(row.allowed_hosts)),
   };
+}
+
+export async function findProjectByKey(env: Env, publicKey: string): Promise<Project | null> {
+  const row = await env.DB.prepare('SELECT * FROM projects WHERE public_key = ? AND archived_at IS NULL')
+    .bind(publicKey)
+    .first<ProjectRow>();
+  return row ? toProject(row) : null;
 }
 
 /** True when any active project lists the host. Used for CORS preflight, which has no body. */
@@ -59,4 +62,42 @@ export async function requireWidgetProject(env: Env, projectKey: string, origin:
     throw new ApiFailure('host_not_allowed', 'This host is not a staging host of the project');
   }
   return project;
+}
+
+// ---- Dashboard ----
+
+const DTO_SELECT = `
+  SELECT projects.*, (
+    SELECT COUNT(*) FROM comments
+     WHERE comments.project_id = projects.id AND comments.parent_id IS NULL
+       AND comments.status = 'open' AND comments.deleted_at IS NULL
+  ) AS open_comments
+  FROM projects`;
+
+function toDto(row: ProjectRow & { open_comments: number }): ProjectDTO {
+  return {
+    id: row.id,
+    name: row.name,
+    publicKey: row.public_key,
+    allowedHosts: HostsSchema.parse(JSON.parse(row.allowed_hosts)),
+    archivedAt: row.archived_at,
+    openComments: row.open_comments,
+    createdAt: row.created_at,
+  };
+}
+
+export async function listWorkspaceProjects(env: Env, workspaceId: string): Promise<ProjectDTO[]> {
+  const { results } = await env.DB.prepare(`${DTO_SELECT} WHERE workspace_id = ? ORDER BY archived_at IS NOT NULL, created_at DESC`)
+    .bind(workspaceId)
+    .all<ProjectRow & { open_comments: number }>();
+  return results.map(toDto);
+}
+
+/** A project of the caller's workspace, or 403. Archived projects stay readable. */
+export async function requireWorkspaceProject(env: Env, workspaceId: string, projectId: string): Promise<ProjectDTO> {
+  const row = await env.DB.prepare(`${DTO_SELECT} WHERE id = ? AND workspace_id = ?`)
+    .bind(projectId, workspaceId)
+    .first<ProjectRow & { open_comments: number }>();
+  if (!row) throw new ApiFailure('forbidden', 'No access to this project');
+  return toDto(row);
 }

@@ -1,0 +1,152 @@
+import { Hono } from 'hono';
+import {
+  CreateProjectSchema,
+  CreateReviewLinkSchema,
+  InstallCheckRequestSchema,
+  MemberTokenRequestSchema,
+  UpdateProjectSchema,
+  UpdateReviewLinkSchema,
+  type CreateReviewLinkResponse,
+  type InstallCheckResponse,
+  type MemberTokenResponse,
+  type ProjectResponse,
+  type ProjectsResponse,
+  type ReviewLinkDTO,
+  type ReviewLinksResponse,
+} from '@stagepin/shared/schemas';
+import { issueMemberToken, requireSession } from '../auth';
+import { nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
+import type { AppEnv, Env } from '../env';
+import { ApiFailure } from '../errors';
+import { parse, readJson, type Ctx } from '../http';
+import { findProjectByKey, listWorkspaceProjects, requireWorkspaceProject } from '../projects';
+
+export const dashboardRoutes = new Hono<AppEnv>();
+
+const session = (c: Ctx) => requireSession(c.env, c.req.header('Cookie'));
+const param = (c: Ctx, name: string) => c.req.param(name) ?? '';
+
+dashboardRoutes.get('/projects', async (c) => {
+  const user = await session(c);
+  return c.json<ProjectsResponse>({ projects: await listWorkspaceProjects(c.env, user.workspaceId) });
+});
+
+dashboardRoutes.post('/projects', async (c) => {
+  const user = await session(c);
+  const input = parse(CreateProjectSchema, await readJson(c));
+  const id = crypto.randomUUID();
+  await c.env.DB.prepare(
+    'INSERT INTO projects (id, workspace_id, name, public_key, allowed_hosts) VALUES (?, ?, ?, ?, ?)',
+  )
+    .bind(id, user.workspaceId, input.name, randomProjectKey(), JSON.stringify([...new Set(input.allowedHosts)]))
+    .run();
+  return c.json<ProjectResponse>({ project: await requireWorkspaceProject(c.env, user.workspaceId, id) }, 201);
+});
+
+dashboardRoutes.get('/projects/:id', async (c) => {
+  const user = await session(c);
+  return c.json<ProjectResponse>({ project: await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id')) });
+});
+
+dashboardRoutes.patch('/projects/:id', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  const input = parse(UpdateProjectSchema, await readJson(c));
+  const name = input.name ?? project.name;
+  const hosts = input.allowedHosts ? [...new Set(input.allowedHosts)] : project.allowedHosts;
+  const archivedAt = input.archived === undefined ? project.archivedAt : input.archived ? (project.archivedAt ?? nowIso()) : null;
+  await c.env.DB.prepare('UPDATE projects SET name = ?, allowed_hosts = ?, archived_at = ? WHERE id = ?')
+    .bind(name, JSON.stringify(hosts), archivedAt, project.id)
+    .run();
+  return c.json<ProjectResponse>({ project: await requireWorkspaceProject(c.env, user.workspaceId, project.id) });
+});
+
+// Install check: fetch the staging page and look for the embed snippet with this project key.
+dashboardRoutes.post('/projects/:id/install-check', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  const { url } = parse(InstallCheckRequestSchema, await readJson(c));
+  const target = new URL(url);
+  if (!project.allowedHosts.includes(target.hostname)) {
+    throw new ApiFailure('host_not_allowed', 'Add this host to the staging hosts first');
+  }
+  let html: string;
+  try {
+    const res = await fetch(target.toString(), { redirect: 'follow', headers: { Accept: 'text/html' } });
+    if (!res.ok) return c.json<InstallCheckResponse>({ installed: false, reason: `The page responded ${res.status}` });
+    html = (await res.text()).slice(0, 2_000_000);
+  } catch {
+    return c.json<InstallCheckResponse>({ installed: false, reason: 'The page could not be reached' });
+  }
+  const hasKey = new RegExp(`data-project=["']${project.publicKey}["']`).test(html);
+  return c.json<InstallCheckResponse>(
+    hasKey ? { installed: true } : { installed: false, reason: 'The embed snippet was not found on that page' },
+  );
+});
+
+async function listLinks(env: Env, projectId: string): Promise<ReviewLinkDTO[]> {
+  const [links, guests] = await env.DB.batch<Record<string, string | null>>([
+    env.DB.prepare('SELECT id, label, created_at, revoked_at FROM review_links WHERE project_id = ? ORDER BY created_at DESC').bind(projectId),
+    env.DB.prepare('SELECT id, review_link_id, display_name, created_at FROM guests WHERE project_id = ? ORDER BY created_at').bind(projectId),
+  ]);
+  return (links?.results ?? []).map((l) => ({
+    id: l.id ?? '',
+    label: l.label ?? '',
+    createdAt: l.created_at ?? '',
+    revokedAt: l.revoked_at ?? null,
+    guests: (guests?.results ?? [])
+      .filter((g) => g.review_link_id === l.id)
+      .map((g) => ({ id: g.id ?? '', displayName: g.display_name ?? null, createdAt: g.created_at ?? '' })),
+  }));
+}
+
+dashboardRoutes.get('/projects/:id/review-links', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  return c.json<ReviewLinksResponse>({ links: await listLinks(c.env, project.id) });
+});
+
+dashboardRoutes.post('/projects/:id/review-links', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  const input = parse(CreateReviewLinkSchema, await readJson(c));
+  const target = new URL(input.targetUrl);
+  if (!project.allowedHosts.includes(target.hostname)) {
+    throw new ApiFailure('host_not_allowed', 'The target page must be on a staging host');
+  }
+  const token = randomToken();
+  const id = crypto.randomUUID();
+  await c.env.DB.prepare('INSERT INTO review_links (id, project_id, token_hash, label, created_by) VALUES (?, ?, ?, ?, ?)')
+    .bind(id, project.id, await sha256Hex(token), input.label, user.userId)
+    .run();
+  target.searchParams.set('review', token);
+  const link = (await listLinks(c.env, project.id)).find((l) => l.id === id);
+  if (!link) throw new Error('Created link missing');
+  return c.json<CreateReviewLinkResponse>({ link, token, url: target.toString() }, 201);
+});
+
+dashboardRoutes.patch('/projects/:id/review-links/:linkId', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  parse(UpdateReviewLinkSchema, await readJson(c));
+  const res = await c.env.DB.prepare(
+    'UPDATE review_links SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ? AND project_id = ?',
+  )
+    .bind(nowIso(), param(c, 'linkId'), project.id)
+    .run();
+  if (!res.meta.changes) throw new ApiFailure('forbidden', 'No such review link in this project');
+  return c.json<ReviewLinksResponse>({ links: await listLinks(c.env, project.id) });
+});
+
+// Called by the dashboard's widget sign-in popup.
+dashboardRoutes.post('/widget/member-token', async (c) => {
+  const user = await session(c);
+  const input = parse(MemberTokenRequestSchema, await readJson(c));
+  const project = await findProjectByKey(c.env, input.projectKey);
+  if (!project || project.workspaceId !== user.workspaceId) throw new ApiFailure('forbidden', 'No access to this project');
+  if (!project.allowedHosts.includes(new URL(input.origin).hostname)) {
+    throw new ApiFailure('host_not_allowed', 'That site is not a staging host of the project');
+  }
+  const { token, exp } = await issueMemberToken(c.env, user.userId, project.id);
+  return c.json<MemberTokenResponse>({ token, expiresAt: new Date(exp * 1000).toISOString() });
+});

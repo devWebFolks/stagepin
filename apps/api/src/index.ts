@@ -1,120 +1,63 @@
-import { Hono, type Context } from 'hono';
-import {
-  BootRequestSchema,
-  CreateCommentSchema,
-  ListCommentsQuerySchema,
-  type BootResponse,
-  type CreateCommentResponse,
-  type ListCommentsResponse,
-  type ListPagesResponse,
-} from '@stagepin/shared/schemas';
-import type { z } from 'zod';
-import { authenticate, requireProjectAccess } from './auth';
-import { insertRoot, listPageComments, listPages } from './comments';
+import { Hono, type MiddlewareHandler } from 'hono';
 import type { AppEnv } from './env';
 import { ApiFailure, errorBody } from './errors';
-import { isHostKnown, originHost, requireWidgetProject } from './projects';
+import { dashboardOrigin, setCors } from './http';
+import { isHostKnown, originHost } from './projects';
+import { authRoutes } from './routes/auth';
+import { dashboardRoutes } from './routes/dashboard';
+import { widgetRoutes } from './routes/widget';
 
 const app = new Hono<AppEnv>().basePath('/v1');
 
-function setCors(c: Context<AppEnv>, origin: string) {
-  c.set('corsOrigin', origin);
-  c.header('Access-Control-Allow-Origin', origin);
-  c.header('Vary', 'Origin');
-}
-
-function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
-  const result = schema.safeParse(value);
-  if (!result.success) {
-    const issue = result.error.issues[0];
-    const where = issue?.path.length ? `${issue.path.join('.')}: ` : '';
-    throw new ApiFailure('validation', `${where}${issue?.message ?? 'Invalid request'}`);
-  }
-  return result.data;
-}
-
-async function readJson(c: Context<AppEnv>): Promise<unknown> {
-  try {
-    return await c.req.json();
-  } catch {
-    throw new ApiFailure('validation', 'Body must be JSON');
-  }
-}
-
-/** Loads the project, verifies the Origin host, and opens CORS for that origin only. */
-async function widgetProject(c: Context<AppEnv>, projectKey: string) {
+/**
+ * Dashboard routes accept only the dashboard origin, with credentials. Requests from any
+ * other origin are refused, which also blocks cross-origin cookie use.
+ */
+const dashboardOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
   const origin = c.req.header('Origin');
-  const project = await requireWidgetProject(c.env, projectKey, origin);
-  if (origin) setCors(c, origin);
-  return project;
-}
+  if (origin) {
+    if (origin !== dashboardOrigin(c)) throw new ApiFailure('forbidden', 'Origin not allowed');
+    setCors(c, origin, true);
+  }
+  await next();
+};
 
-// CORS preflight carries no body, so it can only check that some project lists the host.
+// CORS preflight carries no body: allow the dashboard, or any host some project lists.
 app.options('/*', async (c) => {
   const origin = c.req.header('Origin');
-  const host = originHost(origin);
-  if (!origin || !host || !(await isHostKnown(c.env, host))) {
-    return c.body(null, 403);
+  if (!origin) return c.body(null, 403);
+  if (origin === dashboardOrigin(c)) {
+    setCors(c, origin, true);
+  } else {
+    const host = originHost(origin);
+    if (!host || !(await isHostKnown(c.env, host))) return c.body(null, 403);
+    setCors(c, origin);
   }
-  setCors(c, origin);
   c.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
   c.header('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   c.header('Access-Control-Max-Age', '600');
   return c.body(null, 204);
 });
 
-app.post('/widget/boot', async (c) => {
-  const { projectKey } = parse(BootRequestSchema, await readJson(c));
-  const project = await widgetProject(c, projectKey);
-  return c.json<BootResponse>({ enabled: true, projectName: project.name });
-});
+app.use('/auth/*', dashboardOnly);
+app.use('/projects', dashboardOnly);
+app.use('/projects/*', dashboardOnly);
+app.use('/widget/member-token', dashboardOnly);
 
-app.get('/comments', async (c) => {
-  const query = parse(ListCommentsQuerySchema, {
-    projectKey: c.req.query('projectKey'),
-    path: c.req.query('path'),
-  });
-  const project = await widgetProject(c, query.projectKey);
-  const principal = authenticate(c.env, c.req.header('Authorization'));
-  await requireProjectAccess(c.env, principal, project);
-  if (query.path === undefined) {
-    return c.json<ListPagesResponse>({ pages: await listPages(c.env, project.id) });
-  }
-  return c.json<ListCommentsResponse>({ comments: await listPageComments(c.env, project.id, query.path) });
-});
-
-app.post('/comments', async (c) => {
-  const input = parse(CreateCommentSchema, await readJson(c));
-  const project = await widgetProject(c, input.projectKey);
-  const principal = authenticate(c.env, c.req.header('Authorization'));
-  const { authorName } = await requireProjectAccess(c.env, principal, project);
-
-  const pageUrl = new URL(input.pageUrl);
-  if (!project.allowedHosts.includes(pageUrl.hostname)) {
-    throw new ApiFailure('host_not_allowed', 'pageUrl is not on a staging host of the project');
-  }
-  if (input.parentId !== undefined || input.anchor === undefined) {
-    // Replies arrive with the review loop (M2).
-    throw new ApiFailure('validation', 'Replies are not supported yet');
-  }
-
-  const comment = await insertRoot(c.env, {
-    projectId: project.id,
-    pageUrl: pageUrl.toString(),
-    pagePath: pageUrl.pathname,
-    authorUserId: principal.userId,
-    authorName,
-    body: input.body,
-    anchor: input.anchor,
-  });
-  return c.json<CreateCommentResponse>({ comment }, 201);
-});
+app.route('/', authRoutes);
+app.route('/', dashboardRoutes);
+app.route('/', widgetRoutes);
 
 app.notFound((c) => c.json(errorBody('validation', 'Unknown route'), 404));
 
 app.onError((err, c) => {
   const origin = c.get('corsOrigin');
-  const headers: Record<string, string> = origin ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
+  const headers: Record<string, string> = {};
+  if (origin) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers.Vary = 'Origin';
+    if (c.get('corsCredentials')) headers['Access-Control-Allow-Credentials'] = 'true';
+  }
   if (err instanceof ApiFailure) {
     return c.json(errorBody(err.code, err.message), err.status as 400, headers);
   }

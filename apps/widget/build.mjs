@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const watch = process.argv.includes('--watch');
 const apiUrl = process.env.STAGEPIN_API_URL ?? 'http://localhost:8787';
-const devToken = process.env.STAGEPIN_DEV_TOKEN ?? '';
+const dashboardUrl = process.env.STAGEPIN_DASHBOARD_URL ?? 'http://localhost:5173';
 const shadowMode = process.env.STAGEPIN_SHADOW_MODE === 'open' ? 'open' : 'closed';
 const BUDGET_BYTES = 45 * 1024;
 
@@ -22,7 +22,7 @@ const options = {
   legalComments: 'none',
   define: {
     __API_URL__: JSON.stringify(apiUrl),
-    __DEV_TOKEN__: JSON.stringify(devToken),
+    __DASHBOARD_URL__: JSON.stringify(dashboardUrl),
     __SHADOW_MODE__: JSON.stringify(shadowMode),
   },
   logLevel: 'info',

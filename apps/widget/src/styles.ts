@@ -112,6 +112,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border-radius: 6px;
   padding: 8px;
 }
+.field { display: block; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
+.field input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
 .row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 .btn {
   border: 1px solid var(--line);

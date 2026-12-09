@@ -3,29 +3,37 @@
 Embeddable review widget: comments pinned to real HTML elements on a staging site.
 The full MVP spec is in `Stagepin — MVP spec for Claude Code.md`. Work proceeds milestone by milestone (spec section 9).
 
-## Status: M0 — proof of concept
+## Status: M1 — Access
 
-- `packages/shared` — anchor capture (`buildSelector`, `captureAnchor`), resolution (`resolveAnchor`, steps 1–2 of §6.5), Zod schemas, `BRAND`.
-- `apps/api` — Cloudflare Worker (Hono, D1): full schema migration, dev seed, `POST /v1/widget/boot`, `GET/POST /v1/comments`, Origin host check and per-origin CORS. Auth is a static dev token (replaced by member/guest JWTs in M1).
-- `apps/widget` — `review.js` (Preact, closed Shadow DOM, ~12 KB gzip): toolbar, Browse/Comment mode, hover outline, composer, numbered pins, minimal list panel with hidden/detached badges.
-- `fixtures/plain` — hand-coded test page; `e2e/` — Playwright acceptance.
+- `packages/shared` — anchor capture and resolution, Zod schemas for every route, `BRAND`.
+- `apps/api` — Cloudflare Worker (Hono, D1):
+  - widget: `boot`, guest sessions from review links, `PATCH /guest/me`, comments; Origin host check and per-origin CORS;
+  - member sign-in: magic link (Resend; logged to the console locally), `HttpOnly` session cookie, `/auth/me`, logout, rate limits;
+  - dashboard: projects, staging hosts, install check, review links (token shown once, stored hashed), revoke, member widget token.
+  - Widget tokens are HS256 JWTs: members 12 h, guests 30 days; every guest request checks the link is not revoked.
+- `apps/widget` — `review.js` (Preact, closed Shadow DOM, ~13 KB gzip): renders nothing without a session; `?review=` → guest session; name prompt on the first comment; `?stagepin=signin` or `__stagepin.signIn()` → dashboard popup for members.
+- `apps/dashboard` — React + Vite: sign-in, projects, setup (hosts, snippet, install check), review links, `/widget-auth` popup.
+- `fixtures/plain`, `e2e/` (Playwright), `apps/api/test` (black-box authorization tests).
 
 ## Run locally
 
 ```bash
 pnpm install
-cp apps/api/.env.example apps/api/.dev.vars
+cp apps/api/.env.example apps/api/.dev.vars       # set JWT_SECRET
 cp apps/widget/.env.example apps/widget/.env
+cp apps/dashboard/.env.example apps/dashboard/.env
 pnpm --filter @stagepin/api db:reset
-pnpm dev:api          # API on :8787
-pnpm --filter @stagepin/widget build
-pnpm dev:fixtures     # http://localhost:5174/plain/
+pnpm dev:api                                      # API on :8787
+pnpm --filter @stagepin/dashboard dev             # dashboard on :5173
+pnpm --filter @stagepin/widget build && pnpm dev:fixtures   # http://localhost:5174/plain/
 ```
+
+Sign in at http://localhost:5173 as `dev@stagepin.local` (the seeded owner of the fixture project). Without `RESEND_API_KEY` the magic link is printed in the API log.
 
 ## Checks
 
 ```bash
 pnpm typecheck
-pnpm test   # unit tests (shared)
-pnpm e2e    # Playwright; starts a fresh local D1, the API and the fixture server
+pnpm test   # shared unit tests + API authorization tests (starts its own API on :8788)
+pnpm e2e    # Playwright: fresh D1, API, dashboard and fixture server
 ```

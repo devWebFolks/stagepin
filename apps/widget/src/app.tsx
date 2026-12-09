@@ -4,15 +4,22 @@ import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/
 import type { CommentDTO } from '@stagepin/shared/schemas';
 import { WidgetApiError, type WidgetApi } from './api';
 import { useFrameTick, useResolvedAnchors } from './hooks';
+import type { Session } from './session';
 
 type Mode = 'browse' | 'comment';
 type Draft = { anchor: Anchor; element: Element; x: number; y: number };
 type Placement = { status: 'visible'; element: Element; x: number; y: number } | { status: 'hidden' | 'detached' };
 
-type Props = { api: WidgetApi; host: HTMLElement; initialComments: CommentDTO[] };
+type Props = {
+  api: WidgetApi;
+  host: HTMLElement;
+  session: Session;
+  initialComments: CommentDTO[];
+  onSessionChange: (session: Session) => void;
+};
 
 const COMPOSER_WIDTH = 320;
-const COMPOSER_HEIGHT = 170;
+const COMPOSER_HEIGHT = 230;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
@@ -59,7 +66,8 @@ function placeComment(comment: CommentDTO, element: Element | undefined): Placem
   };
 }
 
-export function App({ api, host, initialComments }: Props) {
+export function App({ api, host, session: initialSession, initialComments, onSessionChange }: Props) {
+  const [session, setSession] = useState(initialSession);
   const [comments, setComments] = useState(initialComments);
   const [mode, setMode] = useState<Mode>('browse');
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -146,8 +154,16 @@ export function App({ api, host, initialComments }: Props) {
       {draft && (
         <Composer
           draft={draft}
+          needsName={session.kind === 'guest' && !session.displayName}
           onCancel={() => setDraft(null)}
-          onSubmit={async (body) => {
+          onSubmit={async (body, name) => {
+            if (name !== undefined) {
+              // First comment of a guest: save the display name, then the comment.
+              const me = await api.updateGuest(name);
+              const next: Session = { ...session, displayName: me.displayName };
+              setSession(next);
+              onSessionChange(next);
+            }
             const { comment } = await api.createComment({ pageUrl: currentPageUrl(), body, anchor: draft.anchor });
             setComments((list) => [...list, comment]);
             setDraft(null);
@@ -203,19 +219,23 @@ export function App({ api, host, initialComments }: Props) {
 
 type ComposerProps = {
   draft: Draft;
+  needsName: boolean;
   onCancel: () => void;
-  onSubmit: (body: string) => Promise<void>;
+  onSubmit: (body: string, name?: string) => Promise<void>;
 };
 
-function Composer({ draft, onCancel, onSubmit }: ComposerProps) {
+function Composer({ draft, needsName, onCancel, onSubmit }: ComposerProps) {
+  const [name, setName] = useState('');
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
 
+  const nameRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
-    textRef.current?.focus({ preventScroll: true });
-  }, [draft]);
+    (needsName ? nameRef.current : textRef.current)?.focus({ preventScroll: true });
+  }, [draft, needsName]);
 
   const left = clamp(draft.x + 12, 8, window.innerWidth - Math.min(COMPOSER_WIDTH, window.innerWidth - 16) - 8);
   const top = clamp(draft.y + 12, 8, window.innerHeight - COMPOSER_HEIGHT - 8);
@@ -223,11 +243,12 @@ function Composer({ draft, onCancel, onSubmit }: ComposerProps) {
   const submit = async (e: Event) => {
     e.preventDefault();
     const text = body.trim();
-    if (!text || busy) return;
+    const displayName = name.trim();
+    if (!text || busy || (needsName && !displayName)) return;
     setBusy(true);
     setError(null);
     try {
-      await onSubmit(text);
+      await onSubmit(text, needsName ? displayName : undefined);
     } catch (err) {
       setError(err instanceof WidgetApiError && err.code !== 'network' ? err.message : 'Could not save the comment');
       setBusy(false);
@@ -236,6 +257,19 @@ function Composer({ draft, onCancel, onSubmit }: ComposerProps) {
 
   return (
     <form class="composer" style={{ left: `${left}px`, top: `${top}px` }} onSubmit={submit}>
+      {needsName && (
+        <label class="field">
+          <span>Your name</span>
+          <input
+            ref={nameRef}
+            type="text"
+            autoComplete="name"
+            maxLength={60}
+            value={name}
+            onInput={(e) => setName(e.currentTarget.value)}
+          />
+        </label>
+      )}
       <textarea
         ref={textRef}
         aria-label="Comment"
@@ -253,7 +287,7 @@ function Composer({ draft, onCancel, onSubmit }: ComposerProps) {
         <button type="button" class="btn" onClick={onCancel}>
           Cancel
         </button>
-        <button type="submit" class="btn primary" disabled={busy || body.trim().length === 0}>
+        <button type="submit" class="btn primary" disabled={busy || body.trim().length === 0 || (needsName && name.trim().length === 0)}>
           Post
         </button>
       </div>
@@ -301,5 +335,29 @@ function Panel({ comments, placements, onClose, onSelect }: PanelProps) {
         </ol>
       )}
     </aside>
+  );
+}
+
+/** Shown with ?stagepin=signin when there is no session: lets a member open the sign-in popup. */
+export function SignInPrompt({ onSignIn }: { onSignIn: () => Promise<void> }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div class="toolbar" role="toolbar" aria-label={BRAND.name}>
+      <button
+        type="button"
+        class="btn primary"
+        onClick={() => {
+          setError(null);
+          onSignIn().catch(() => setError('Sign-in did not finish'));
+        }}
+      >
+        Sign in to {BRAND.name}
+      </button>
+      {error && (
+        <span class="error" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
   );
 }

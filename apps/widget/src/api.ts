@@ -4,6 +4,8 @@ import type {
   CreateCommentRequest,
   CreateCommentResponse,
   ErrorCode,
+  GuestMeResponse,
+  GuestSessionResponse,
   ListCommentsResponse,
 } from '@stagepin/shared/schemas';
 
@@ -56,6 +58,14 @@ export class WidgetApi {
 
   boot(): Promise<BootResponse> {
     return this.request('POST', '/widget/boot', { projectKey: this.projectKey });
+  }
+
+  guestSession(reviewToken: string): Promise<GuestSessionResponse> {
+    return this.request('POST', '/guest/session', { projectKey: this.projectKey, reviewToken });
+  }
+
+  updateGuest(displayName: string): Promise<GuestMeResponse> {
+    return this.request('PATCH', '/guest/me', { projectKey: this.projectKey, displayName });
   }
 
   listComments(path: string): Promise<ListCommentsResponse> {

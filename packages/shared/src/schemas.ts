@@ -114,3 +114,107 @@ export type ListCommentsResponse = { comments: CommentDTO[] };
 export type PageCount = { pagePath: string; pageUrl: string; open: number; total: number };
 export type ListPagesResponse = { pages: PageCount[] };
 export type CreateCommentResponse = { comment: CommentDTO };
+
+// ---- Sessions (M1) ----
+
+/** Claims carried by widget JWTs. Signed HS256 by the API; the widget only reads `kind`. */
+export type WidgetTokenClaims =
+  | { kind: 'member'; sub: string; pid: string; exp: number; iat: number }
+  | { kind: 'guest'; sub: string; pid: string; rlid: string; exp: number; iat: number };
+
+export const ReviewTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+export const GuestSessionRequestSchema = z.object({
+  projectKey: ProjectKeySchema,
+  reviewToken: ReviewTokenSchema,
+});
+export type GuestSessionResponse = { token: string; guestId: string };
+
+export const GuestMeRequestSchema = z.object({
+  displayName: z.string().trim().min(1).max(60),
+  email: z.email().max(320).optional(),
+});
+export type GuestMeResponse = { guestId: string; displayName: string; email: string | null };
+
+export const MemberTokenRequestSchema = z.object({
+  projectKey: ProjectKeySchema,
+  origin: z.url().max(2000),
+});
+export type MemberTokenResponse = { token: string; expiresAt: string };
+
+// ---- Dashboard auth ----
+
+/** Relative dashboard path to return to after sign-in. */
+export const NextPathSchema = z
+  .string()
+  .max(2000)
+  .regex(/^\/(?!\/)/, 'Must be a relative path');
+
+export const MagicLinkRequestSchema = z.object({
+  email: z.email().max(320),
+  next: NextPathSchema.optional(),
+});
+
+export type MeResponse = {
+  user: { id: string; email: string };
+  workspace: { id: string; name: string };
+};
+
+// ---- Projects and review links ----
+
+/** Exact hostname, no scheme, port, path or wildcard. */
+export const HostnameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1)
+  .max(253)
+  .regex(/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/, 'Use a bare hostname such as acme.webflow.io');
+
+export const AllowedHostsSchema = z.array(HostnameSchema).max(50);
+
+export const CreateProjectSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  allowedHosts: AllowedHostsSchema.default([]),
+});
+
+export const UpdateProjectSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    allowedHosts: AllowedHostsSchema.optional(),
+    archived: z.boolean().optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
+
+export type ProjectDTO = {
+  id: string;
+  name: string;
+  publicKey: string;
+  allowedHosts: string[];
+  archivedAt: string | null;
+  openComments: number;
+  createdAt: string;
+};
+export type ProjectsResponse = { projects: ProjectDTO[] };
+export type ProjectResponse = { project: ProjectDTO };
+
+export const InstallCheckRequestSchema = z.object({ url: z.url().max(2000) });
+export type InstallCheckResponse = { installed: boolean; reason?: string };
+
+export const CreateReviewLinkSchema = z.object({
+  label: z.string().trim().min(1).max(120),
+  targetUrl: z.url().max(2000),
+});
+export const UpdateReviewLinkSchema = z.object({ revoked: z.literal(true) });
+
+export type ReviewLinkGuestDTO = { id: string; displayName: string | null; createdAt: string };
+export type ReviewLinkDTO = {
+  id: string;
+  label: string;
+  createdAt: string;
+  revokedAt: string | null;
+  guests: ReviewLinkGuestDTO[];
+};
+export type ReviewLinksResponse = { links: ReviewLinkDTO[] };
+/** The raw token and full URL are returned once, at creation. */
+export type CreateReviewLinkResponse = { link: ReviewLinkDTO; token: string; url: string };

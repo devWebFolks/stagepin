@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const E2E_DEV_TOKEN = 'e2e-dev-token';
+const API = 'http://localhost:8787';
+const DASHBOARD = 'http://localhost:5173';
 
 export default defineConfig({
   testDir: 'e2e',
@@ -14,11 +15,19 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
     {
+      // Fresh local D1 with the dev seed; magic links go to apps/api/.wrangler/test-8787-mail.log.
       command: 'pnpm --filter @stagepin/api e2e:serve',
-      url: 'http://localhost:8787/v1/comments',
+      url: `${API}/v1/comments`,
       reuseExistingServer: false,
       timeout: 120_000,
-      env: { E2E_DEV_TOKEN },
+      env: { API_PORT: '8787', DASHBOARD_URL: DASHBOARD },
+    },
+    {
+      command: 'pnpm --filter @stagepin/dashboard dev',
+      url: DASHBOARD,
+      reuseExistingServer: false,
+      timeout: 60_000,
+      env: { VITE_API_URL: API, VITE_WIDGET_URL: 'http://localhost:5174/review.js' },
     },
     {
       command: 'pnpm --filter @stagepin/widget build && node e2e/serve.mjs',
@@ -26,8 +35,8 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 60_000,
       env: {
-        STAGEPIN_API_URL: 'http://localhost:8787',
-        STAGEPIN_DEV_TOKEN: E2E_DEV_TOKEN,
+        STAGEPIN_API_URL: API,
+        STAGEPIN_DASHBOARD_URL: DASHBOARD,
         STAGEPIN_SHADOW_MODE: 'open',
       },
     },

@@ -1,12 +1,22 @@
 export type Env = {
   DB: D1Database;
   ENVIRONMENT: string;
-  /** M0 only: static dev token. Must stay unset in deployed environments. */
-  DEV_TOKEN?: string;
-  DEV_TOKEN_USER_ID?: string;
+  /** Public URL of this API, used in magic links. */
+  API_URL: string;
+  /** Dashboard origin, e.g. http://localhost:5173. The only origin allowed for dashboard routes. */
+  DASHBOARD_URL: string;
+  /** HS256 secret for widget JWTs. */
+  JWT_SECRET: string;
+  /** Resend. Without a key in development, magic links are written to the log instead. */
+  RESEND_API_KEY?: string;
+  EMAIL_FROM: string;
 };
 
-export type Principal = { kind: 'member'; userId: string };
+export type WidgetPrincipal =
+  | { kind: 'member'; userId: string; projectId: string }
+  | { kind: 'guest'; guestId: string; projectId: string; reviewLinkId: string };
+
+export type SessionUser = { userId: string; email: string; workspaceId: string; sessionId: string };
 
 export type Project = {
   id: string;
@@ -17,8 +27,9 @@ export type Project = {
 };
 
 export type AppVariables = {
-  /** Origin echoed in CORS headers once its host has been verified. */
+  /** Origin echoed in CORS headers once it has been verified. */
   corsOrigin?: string;
+  corsCredentials?: boolean;
 };
 
 export type AppEnv = { Bindings: Env; Variables: AppVariables };

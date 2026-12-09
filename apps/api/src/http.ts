@@ -1,0 +1,36 @@
+import type { Context } from 'hono';
+import type { z } from 'zod';
+import { ApiFailure } from './errors';
+import type { AppEnv } from './env';
+
+export type Ctx = Context<AppEnv>;
+
+export function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    const where = issue?.path.length ? `${issue.path.join('.')}: ` : '';
+    throw new ApiFailure('validation', `${where}${issue?.message ?? 'Invalid request'}`);
+  }
+  return result.data;
+}
+
+export async function readJson(c: Ctx): Promise<unknown> {
+  try {
+    return await c.req.json();
+  } catch {
+    throw new ApiFailure('validation', 'Body must be JSON');
+  }
+}
+
+export function setCors(c: Ctx, origin: string, credentials = false) {
+  c.set('corsOrigin', origin);
+  c.set('corsCredentials', credentials);
+  c.header('Access-Control-Allow-Origin', origin);
+  if (credentials) c.header('Access-Control-Allow-Credentials', 'true');
+  c.header('Vary', 'Origin');
+}
+
+export function dashboardOrigin(c: Ctx): string {
+  return new URL(c.env.DASHBOARD_URL).origin;
+}

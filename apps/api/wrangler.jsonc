@@ -5,7 +5,10 @@
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
   "vars": {
-    "ENVIRONMENT": "development"
+    "ENVIRONMENT": "development",
+    "API_URL": "http://localhost:8787",
+    "DASHBOARD_URL": "http://localhost:5173",
+    "EMAIL_FROM": "Stagepin <login@example.com>"
   },
   "d1_databases": [
     {
