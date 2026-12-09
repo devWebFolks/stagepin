@@ -18,19 +18,19 @@ type Props = {
 const WIDTH = 320;
 const AUTO_KEY = 'stagepin:auto-screenshot';
 
-// Off by default; remembers the reviewer's last choice on this browser.
+// On by default; remembers the reviewer's choice on this browser once they turn it off.
 function readAuto(): boolean {
   try {
-    return window.localStorage.getItem(AUTO_KEY) === '1';
+    return window.localStorage.getItem(AUTO_KEY) !== '0';
   } catch {
-    return false;
+    return true;
   }
 }
 
 function writeAuto(on: boolean): void {
   try {
-    if (on) window.localStorage.setItem(AUTO_KEY, '1');
-    else window.localStorage.removeItem(AUTO_KEY);
+    if (on) window.localStorage.removeItem(AUTO_KEY);
+    else window.localStorage.setItem(AUTO_KEY, '0');
   } catch {
     // Storage can be blocked; the choice then lasts for this composer only.
   }

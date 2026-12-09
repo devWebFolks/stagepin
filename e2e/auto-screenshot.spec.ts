@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { API, center, DEV_EMAIL, signInDashboard, widgetSignIn } from './helpers';
 
-// The composer's "automatic screenshot" checkbox: off by default; when on, Post renders
+// The composer's "automatic screenshot" checkbox: on by default; when on, Post renders
 // the visible viewport (without the widget) and attaches it to the comment.
 
 test.describe.configure({ mode: 'serial' });
@@ -41,9 +41,10 @@ async function post(body: string) {
   return json.comment as { number: number; hasScreenshot: boolean };
 }
 
-test('the checkbox is off by default and nothing is attached', async () => {
+test('the checkbox is on by default; turned off, nothing is attached', async () => {
   await openComposerOn('a[href="/work/case-2"]');
-  await expect(autoBox(page)).not.toBeChecked();
+  await expect(autoBox(page)).toBeChecked();
+  await autoBox(page).uncheck();
   const comment = await post('No screenshot here');
   expect(comment.hasScreenshot).toBe(false);
 });
@@ -51,6 +52,8 @@ test('the checkbox is off by default and nothing is attached', async () => {
 test('with the checkbox on, Post attaches a viewport screenshot', async () => {
   await page.mouse.wheel(0, 400);
   await openComposerOn('a[href="/work/case-4"]');
+  // The reviewer's "off" from the previous comment is remembered.
+  await expect(autoBox(page)).not.toBeChecked();
   await autoBox(page).check();
   const uploaded = page.waitForRequest((r) => r.url().startsWith(`${API}/v1/uploads`) && r.method() === 'POST');
   const comment = await post('Screenshot taken for me');
@@ -74,7 +77,6 @@ test('with the checkbox on, Post attaches a viewport screenshot', async () => {
 test('the choice is remembered for the next comment', async () => {
   await openComposerOn('a[href="/work/case-5"]');
   await expect(autoBox(page)).toBeChecked();
-  await autoBox(page).uncheck();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Browse', exact: true }).click();
 });
