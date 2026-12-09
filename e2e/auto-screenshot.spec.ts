@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { API, center, DEV_EMAIL, signInDashboard, widgetSignIn } from './helpers';
@@ -57,9 +58,14 @@ test('with the checkbox on, Post attaches a viewport screenshot', async () => {
   await expect(autoBox(page)).not.toBeChecked();
   await autoBox(page).check();
   const uploaded = page.waitForRequest((r) => r.url().startsWith(`${API}/v1/uploads`) && r.method() === 'POST');
-  const comment = await post('Screenshot taken for me');
+  // The screenshot is attached right after the comment is created, so that the
+  // comment's own numbered pin can be drawn on it.
+  const attached = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments/`) && r.request().method() === 'PATCH');
+  const created = await post('Screenshot taken for me');
+  expect(created.hasScreenshot).toBe(false);
   // Screenshots are re-encoded as WebP before upload to keep storage small.
   expect((await uploaded).headers()['content-type']).toBe('image/webp');
+  const comment = (await (await attached).json()).comment as { number: number; hasScreenshot: boolean };
   expect(comment.hasScreenshot).toBe(true);
 
   await page.getByRole('button', { name: /Comments panel/ }).click();
@@ -69,6 +75,15 @@ test('with the checkbox on, Post attaches a viewport screenshot', async () => {
     await el.decode();
     return { w: el.naturalWidth, h: el.naturalHeight };
   });
+  if (process.env.SAVE_SHOT) {
+    const b64 = await img.evaluate(async (el: HTMLImageElement) => {
+      const buf = new Uint8Array(await (await fetch(el.src)).arrayBuffer());
+      let out = '';
+      for (const c of buf) out += String.fromCharCode(c);
+      return btoa(out);
+    });
+    writeFileSync(process.env.SAVE_SHOT, Buffer.from(b64, 'base64'));
+  }
   // Viewport aspect ratio (1280 × 800, scrollbar aside), not the full page height.
   expect(size.w / size.h).toBeGreaterThan(1.4);
   expect(size.w / size.h).toBeLessThan(1.7);

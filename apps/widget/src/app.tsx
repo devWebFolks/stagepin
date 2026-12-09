@@ -256,21 +256,31 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           onCancel={() => setDraft(null)}
           onSubmit={async ({ body, name, image, autoScreenshot }) => {
             await ensureName(name);
-            if (autoScreenshot) {
-              // A failed capture must not block the comment: post it without a screenshot.
-              image = await captureViewport(host, draft.element).catch((err) => {
-                console.warn('[stagepin] automatic screenshot failed', err);
-                return null;
-              });
-            }
             const screenshotPath = image ? (await api.upload(await prepareScreenshot(image))).screenshotPath : undefined;
-            const { comment } = await api.createComment({
+            let { comment } = await api.createComment({
               pageUrl: currentPageUrl(),
               body,
               anchor: draft.anchor,
               context: captureContext(),
               ...(screenshotPath ? { screenshotPath } : {}),
             });
+            if (autoScreenshot) {
+              // The screenshot is taken after the comment exists, so its own numbered pin
+              // can be drawn on it. A failed capture must not lose the comment.
+              try {
+                const pins = pinned.flatMap((c) => {
+                  const p = placements.get(c.id);
+                  return p?.status === 'visible' ? [{ x: p.x, y: p.y, label: String(c.number), resolved: c.status === 'resolved' }] : [];
+                });
+                const own = place(comment, draft.element);
+                if (own.status === 'visible') pins.push({ x: own.x, y: own.y, label: String(comment.number), resolved: false });
+                const shot = await prepareScreenshot(await captureViewport(host, draft.element, pins));
+                const res = await api.updateComment(comment.id, { screenshotPath: (await api.upload(shot)).screenshotPath });
+                if ('comment' in res) comment = res.comment;
+              } catch (err) {
+                console.warn('[stagepin] automatic screenshot failed', err);
+              }
+            }
             update((list) => [...list, comment]);
             setDraft(null);
           }}

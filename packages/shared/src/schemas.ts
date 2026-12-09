@@ -106,8 +106,13 @@ export const UpdateCommentSchema = z
   .object({
     body: z.string().trim().min(1).max(5000).optional(),
     status: z.enum(['open', 'resolved']).optional(),
+    // Attaches a screenshot after creation (the automatic screenshot shows the comment's
+    // own numbered pin, and the number only exists once the comment does).
+    screenshotPath: z.string().regex(SCREENSHOT_PATH).optional(),
   })
-  .refine((v) => v.body !== undefined || v.status !== undefined, { message: 'Nothing to update' });
+  .refine((v) => v.body !== undefined || v.status !== undefined || v.screenshotPath !== undefined, {
+    message: 'Nothing to update',
+  });
 
 export const CreateCommentSchema = z
   .object({

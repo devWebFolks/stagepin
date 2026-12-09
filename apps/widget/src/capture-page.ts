@@ -4,8 +4,13 @@
 import { createContext, destroyContext, domToCanvas } from 'modern-screenshot';
 import { MAX_EDGE } from './image';
 
-/** mark: viewport rect of the commented element, outlined on the image. */
-export type CaptureViewport = (exclude: Element, mark?: DOMRect | null) => Promise<Blob>;
+export type CapturePin = { x: number; y: number; label: string; resolved?: boolean };
+
+/**
+ * mark: viewport rect of the commented element, outlined on the image.
+ * pins: numbered comment pins (viewport coordinates) drawn the way the widget shows them.
+ */
+export type CaptureViewport = (exclude: Element, mark?: DOMRect | null, pins?: CapturePin[]) => Promise<Blob>;
 
 const MARK_COLOR = '#4f46e5';
 
@@ -44,7 +49,7 @@ function onScreenImages(height: number): Set<string> {
   return on;
 }
 
-const captureViewport: CaptureViewport = async (exclude, mark) => {
+const captureViewport: CaptureViewport = async (exclude, mark, pins = []) => {
   const root = document.documentElement;
   const width = root.clientWidth || window.innerWidth;
   const height = window.innerHeight;
@@ -91,6 +96,23 @@ const captureViewport: CaptureViewport = async (exclude, mark) => {
     ctx.strokeStyle = MARK_COLOR;
     ctx.lineWidth = 3 * k;
     ctx.strokeRect(mark.left * k, mark.top * k, mark.width * k, mark.height * k);
+  }
+  if (ctx) {
+    const k = canvas.width / width;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `600 ${12 * k}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
+    for (const pin of pins) {
+      ctx.beginPath();
+      ctx.arc(pin.x * k, pin.y * k, 12 * k, 0, Math.PI * 2);
+      ctx.fillStyle = pin.resolved ? '#ffffff' : MARK_COLOR;
+      ctx.fill();
+      ctx.lineWidth = 2 * k;
+      ctx.strokeStyle = pin.resolved ? MARK_COLOR : '#ffffff';
+      ctx.stroke();
+      ctx.fillStyle = pin.resolved ? MARK_COLOR : '#ffffff';
+      ctx.fillText(pin.label, pin.x * k, pin.y * k + 0.5 * k);
+    }
   }
   return new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not render the screenshot'))), 'image/png'),

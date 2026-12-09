@@ -137,6 +137,19 @@ describe('screenshots', () => {
     expect((await upload(project.publicKey, guestA, big)).body.error.code).toBe('validation');
   });
 
+  it('can be attached once by the author after the comment exists', async () => {
+    const c = await root(guestA);
+    const { screenshotPath } = (await upload(project.publicKey, guestA, PNG)).body;
+    expect((await widget('PATCH', q(`/comments/${c.id}`), guestB, { screenshotPath })).status).toBe(403);
+    const attached = await widget('PATCH', q(`/comments/${c.id}`), guestA, { screenshotPath });
+    expect(attached.body.comment.hasScreenshot).toBe(true);
+    // A second screenshot is refused, and so is an upload that is already in use.
+    const second = (await upload(project.publicKey, guestA, PNG)).body.screenshotPath;
+    expect((await widget('PATCH', q(`/comments/${c.id}`), guestA, { screenshotPath: second })).body.error.code).toBe('validation');
+    const other = await root(guestA);
+    expect((await widget('PATCH', q(`/comments/${other.id}`), guestA, { screenshotPath })).body.error.code).toBe('validation');
+  });
+
   it('are served only through the authenticated route', async () => {
     const { screenshotPath } = (await upload(project.publicKey, guestA, PNG)).body;
     const c = await root(guestA, { screenshotPath });

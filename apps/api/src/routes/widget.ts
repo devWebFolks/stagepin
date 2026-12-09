@@ -150,7 +150,7 @@ widgetRoutes.post('/comments', async (c) => {
   return c.json<CreateCommentResponse>({ comment }, 201);
 });
 
-// Author edits the body; members change status (root comments only).
+// Author edits the body or attaches a screenshot once; members change status (root comments only).
 widgetRoutes.patch('/comments/:id', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
@@ -167,7 +167,21 @@ widgetRoutes.patch('/comments/:id', async (c) => {
     if (row.parent_id !== null) throw new ApiFailure('validation', 'Replies have no status');
   }
 
+  if (input.screenshotPath !== undefined) {
+    if (!isMine(row, viewer)) throw new ApiFailure('forbidden', 'Only the author can attach a screenshot');
+    if (row.screenshot_path !== null) throw new ApiFailure('validation', 'The comment already has a screenshot');
+    await requireOwnUpload(c.env, project.id, viewer, input.screenshotPath);
+  }
+
   const statements = [];
+  if (input.screenshotPath !== undefined) {
+    statements.push(
+      c.env.DB.prepare('UPDATE comments SET screenshot_path = ? WHERE id = ? AND screenshot_path IS NULL').bind(
+        input.screenshotPath,
+        row.id,
+      ),
+    );
+  }
   if (input.body !== undefined) {
     statements.push(c.env.DB.prepare('UPDATE comments SET body = ? WHERE id = ?').bind(input.body, row.id));
   }
