@@ -230,7 +230,7 @@ function ReviewLinks({ project }: { project: ProjectDTO }) {
       {created && (
         <div className="notice" role="status">
           <p>
-            Link for <strong>{created.link.label}</strong>. It is shown only once: copy it now.
+            Link for <strong>{created.link.label}</strong> is ready. You can copy it again any time from the table below.
           </p>
           <pre className="snippet">
             <code data-testid="review-url">{created.url}</code>
@@ -252,6 +252,7 @@ function ReviewLinks({ project }: { project: ProjectDTO }) {
               <th>Created</th>
               <th>Guests</th>
               <th>Status</th>
+              <th>Link</th>
               <th />
             </tr>
           </thead>
@@ -266,6 +267,15 @@ function ReviewLinks({ project }: { project: ProjectDTO }) {
                     : l.guests.map((g) => g.displayName ?? 'Unnamed guest').join(', ')}
                 </td>
                 <td>{l.revokedAt ? <span className="tag">Revoked</span> : 'Active'}</td>
+                <td>
+                  {l.url ? (
+                    <CopyButton text={l.url} label="Copy link" />
+                  ) : l.revokedAt ? null : (
+                    <span className="muted" title="Created before links were stored. Create a new one.">
+                      Not available
+                    </span>
+                  )}
+                </td>
                 <td className="actions">
                   {!l.revokedAt && (
                     <button type="button" className="link" onClick={() => revoke(l)}>

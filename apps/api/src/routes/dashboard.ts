@@ -17,7 +17,7 @@ import {
 } from '@stagepin/shared/schemas';
 import { issueMemberToken, requireSession } from '../auth';
 import { listProjectCommentRows } from '../comments';
-import { nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
+import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, type Ctx } from '../http';
@@ -88,14 +88,18 @@ dashboardRoutes.post('/projects/:id/install-check', async (c) => {
 
 async function listLinks(env: Env, projectId: string): Promise<ReviewLinkDTO[]> {
   const [links, guests] = await env.DB.batch<Record<string, string | null>>([
-    env.DB.prepare('SELECT id, label, created_at, revoked_at FROM review_links WHERE project_id = ? ORDER BY created_at DESC').bind(projectId),
+    env.DB.prepare('SELECT id, label, created_at, revoked_at, url_enc FROM review_links WHERE project_id = ? ORDER BY created_at DESC').bind(projectId),
     env.DB.prepare('SELECT id, review_link_id, display_name, created_at FROM guests WHERE project_id = ? ORDER BY created_at').bind(projectId),
   ]);
-  return (links?.results ?? []).map((l) => ({
+  const rows = links?.results ?? [];
+  // Revoked links no longer work, so their URL is not shown.
+  const urls = await Promise.all(rows.map((l) => (l.revoked_at ? null : decryptText(l.url_enc, env.JWT_SECRET))));
+  return rows.map((l, i) => ({
     id: l.id ?? '',
     label: l.label ?? '',
     createdAt: l.created_at ?? '',
     revokedAt: l.revoked_at ?? null,
+    url: urls[i] ?? null,
     guests: (guests?.results ?? [])
       .filter((g) => g.review_link_id === l.id)
       .map((g) => ({ id: g.id ?? '', displayName: g.display_name ?? null, createdAt: g.created_at ?? '' })),
@@ -118,10 +122,12 @@ dashboardRoutes.post('/projects/:id/review-links', async (c) => {
   }
   const token = randomToken();
   const id = crypto.randomUUID();
-  await c.env.DB.prepare('INSERT INTO review_links (id, project_id, token_hash, label, created_by) VALUES (?, ?, ?, ?, ?)')
-    .bind(id, project.id, await sha256Hex(token), input.label, user.userId)
-    .run();
   target.searchParams.set('review', token);
+  await c.env.DB.prepare(
+    'INSERT INTO review_links (id, project_id, token_hash, label, created_by, url_enc) VALUES (?, ?, ?, ?, ?, ?)',
+  )
+    .bind(id, project.id, await sha256Hex(token), input.label, user.userId, await encryptText(target.toString(), c.env.JWT_SECRET))
+    .run();
   const link = (await listLinks(c.env, project.id)).find((l) => l.id === id);
   if (!link) throw new Error('Created link missing');
   return c.json<CreateReviewLinkResponse>({ link, token, url: target.toString() }, 201);

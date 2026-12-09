@@ -85,3 +85,39 @@ export function nowIso(): string {
 export function isoIn(ms: number): string {
   return new Date(Date.now() + ms).toISOString();
 }
+
+// ---- Reversible encryption for values the dashboard must show again (review links) ----
+
+const aesKeys = new Map<string, Promise<CryptoKey>>();
+
+function aesKey(secret: string): Promise<CryptoKey> {
+  let key = aesKeys.get(secret);
+  if (!key) {
+    // A separate key per purpose, derived from the signing secret.
+    key = crypto.subtle
+      .digest('SHA-256', encoder.encode(`stagepin:review-link-url:${secret}`))
+      .then((raw) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']));
+    aesKeys.set(secret, key);
+  }
+  return key;
+}
+
+/** AES-GCM; output is base64url(iv).base64url(ciphertext). */
+export async function encryptText(plain: string, secret: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(secret), encoder.encode(plain));
+  return `${base64url(iv)}.${base64url(new Uint8Array(data))}`;
+}
+
+/** Returns null for missing, malformed or tampered values, or a different secret. */
+export async function decryptText(value: string | null | undefined, secret: string): Promise<string | null> {
+  if (!value) return null;
+  const [iv, data] = value.split('.');
+  if (!iv || !data) return null;
+  try {
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64url(iv) }, await aesKey(secret), fromBase64url(data));
+    return new TextDecoder().decode(plain);
+  } catch {
+    return null;
+  }
+}

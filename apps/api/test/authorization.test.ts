@@ -122,12 +122,16 @@ describe('dashboard routes', () => {
     expect(res.body.error.code).toBe('validation');
   });
 
-  it('return the review token once and store only its hash', async () => {
+  it('keep the review link copyable for members, never in plain text in the database', async () => {
     const created = await createLink(alice, projectA.id);
     expect(created.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(new URL(created.url).searchParams.get('review')).toBe(created.token);
     const list = await dash('GET', `/projects/${projectA.id}/review-links`, alice);
-    expect(JSON.stringify(list.body)).not.toContain(created.token);
+    const listed = list.body.links.find((l: { id: string }) => l.id === created.link.id);
+    expect(listed.url).toBe(created.url);
+    // After revoking, the URL is no longer handed out.
+    const revoked = await dash('PATCH', `/projects/${projectA.id}/review-links/${created.link.id}`, alice, { revoked: true });
+    expect(revoked.body.links.find((l: { id: string }) => l.id === created.link.id).url).toBeNull();
   });
 
   it('refuse review links to pages outside the staging hosts', async () => {

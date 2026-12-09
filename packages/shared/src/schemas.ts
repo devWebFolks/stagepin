@@ -288,10 +288,12 @@ export type ReviewLinkDTO = {
   label: string;
   createdAt: string;
   revokedAt: string | null;
+  /** Full link to share; null when revoked or created before links were stored. */
+  url: string | null;
   guests: ReviewLinkGuestDTO[];
 };
 export type ReviewLinksResponse = { links: ReviewLinkDTO[] };
-/** The raw token and full URL are returned once, at creation. */
+/** The raw token is returned at creation; the URL can be read again from the list. */
 export type CreateReviewLinkResponse = { link: ReviewLinkDTO; token: string; url: string };
 
 // ---- Dashboard comments table ----
