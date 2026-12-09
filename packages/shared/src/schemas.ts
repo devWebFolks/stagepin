@@ -215,14 +215,36 @@ export type MeResponse = {
 
 // ---- Projects and review links ----
 
-/** Exact hostname, no scheme, port, path or wildcard. */
+/**
+ * Reduces whatever people paste (https://acme.webflow.io/about?x=1, acme.webflow.io:443,
+ * ACME.webflow.io/) to the bare hostname. Input that is not a URL is returned trimmed
+ * and lower-cased, so the hostname check below can reject it.
+ */
+export function normalizeHost(input: string): string {
+  const raw = input.trim().toLowerCase();
+  if (!raw) return raw;
+  try {
+    const host = new URL(raw.includes('://') ? raw : `http://${raw}`).hostname;
+    return host.replace(/\.$/, '');
+  } catch {
+    return raw;
+  }
+}
+
+/** Exact hostname, no scheme, port, path or wildcard; full URLs are reduced to their host. */
 export const HostnameSchema = z
   .string()
-  .trim()
-  .toLowerCase()
-  .min(1)
-  .max(253)
-  .regex(/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/, 'Use a bare hostname such as acme.webflow.io');
+  .transform(normalizeHost)
+  .pipe(
+    z
+      .string()
+      .min(1, 'Enter a site address such as acme.webflow.io')
+      .max(253)
+      .regex(
+        /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/,
+        'Enter a site address such as acme.webflow.io (no wildcards)',
+      ),
+  );
 
 export const AllowedHostsSchema = z.array(HostnameSchema).max(50);
 

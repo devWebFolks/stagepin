@@ -10,13 +10,15 @@ import type {
   ReviewLinkDTO,
   ReviewLinksResponse,
 } from '@stagepin/shared/schemas';
+import { normalizeHost } from '@stagepin/shared/schemas';
 import { api, RequestError, WIDGET_URL } from '../api';
 import { navigate } from '../router';
 
 export type Tab = 'setup' | 'links' | 'comments';
 
 function errorText(err: unknown, fallback: string): string {
-  return err instanceof RequestError ? err.message : fallback;
+  // Validation messages arrive as "field.path: message"; people need only the message.
+  return err instanceof RequestError ? err.message.replace(/^[\w.]+: /, '') : fallback;
 }
 
 function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
@@ -95,9 +97,9 @@ function Setup({ project, onChange }: { project: ProjectDTO; onChange: (p: Proje
 
   const add = async (e: FormEvent) => {
     e.preventDefault();
-    const host = newHost.trim().toLowerCase();
+    const host = normalizeHost(newHost);
     if (!host) return;
-    await save([...hosts, host]);
+    if (!hosts.includes(host)) await save([...hosts, host]);
     setNewHost('');
   };
 
@@ -131,7 +133,7 @@ function Setup({ project, onChange }: { project: ProjectDTO; onChange: (p: Proje
       <form onSubmit={add} className="inline">
         <label>
           Add staging host
-          <input value={newHost} placeholder="acme.webflow.io" onChange={(e) => setNewHost(e.target.value)} />
+          <input value={newHost} placeholder="acme.webflow.io or https://acme.webflow.io/" onChange={(e) => setNewHost(e.target.value)} />
         </label>
         <button type="submit">Add</button>
       </form>
