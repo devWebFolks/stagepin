@@ -1,0 +1,19 @@
+{
+  "name": "@stagepin/widget",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --env-file-if-exists=.env build.mjs",
+    "dev": "node --env-file-if-exists=.env build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "echo 'Widget logic is covered by packages/shared unit tests and e2e'"
+  },
+  "dependencies": {
+    "@stagepin/shared": "workspace:*",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

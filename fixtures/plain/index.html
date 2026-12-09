@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Plain fixture</title>
+  <style>
+    body { margin: 0; font: 16px/1.5 Georgia, serif; color: #222; }
+    header { display: flex; justify-content: space-between; align-items: center; padding: 16px 32px; border-bottom: 1px solid #ddd; }
+    header nav a { margin-left: 16px; color: inherit; }
+    .hero { display: grid; grid-template-columns: 1.2fr 1fr; gap: 48px; align-items: center; padding: 80px 32px; max-width: 1100px; margin: 0 auto; }
+    .hero h1 { font-size: 48px; line-height: 1.1; margin: 0 0 16px; }
+    .actions { display: flex; gap: 12px; }
+    .btn { font: inherit; padding: 12px 24px; border-radius: 6px; border: 2px solid #222; background: #fff; cursor: pointer; }
+    .btn.is-primary { background: #222; color: #fff; }
+    .art { aspect-ratio: 4 / 3; background: linear-gradient(135deg, #f4d03f, #16a085); border-radius: 12px; }
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 48px 32px 120px; max-width: 1100px; margin: 0 auto; list-style: none; }
+    .features li { border: 1px solid #ddd; border-radius: 8px; padding: 24px; }
+    @media (max-width: 767px) {
+      .hero { grid-template-columns: 1fr; padding: 40px 20px; }
+      .hero h1 { font-size: 34px; }
+      .art { order: -1; }
+      .actions { flex-direction: column; }
+      .features { grid-template-columns: 1fr; padding: 24px 20px 120px; }
+    }
+  </style>
+  <!-- In a real site this snippet goes into site-wide head code. -->
+  <script defer src="/review.js" data-project="proj_dev0000000000001"></script>
+</head>
+<body>
+  <header>
+    <strong>Acme</strong>
+    <nav><a href="#features">Features</a><a href="#pricing">Pricing</a></nav>
+  </header>
+  <main>
+    <section class="hero">
+      <div>
+        <h1>Ship client reviews in half the time</h1>
+        <p>A plain hand-coded page used to test pin anchoring across breakpoints.</p>
+        <div class="actions">
+          <button class="btn is-primary" type="button" id="get-started">Get started</button>
+          <button class="btn" type="button">Book a demo</button>
+        </div>
+        <p>Site clicks: <output id="clicks">0</output></p>
+      </div>
+      <div class="art" role="img" aria-label="Illustration"></div>
+    </section>
+    <ul class="features" id="features">
+      <li><h3>Pinned</h3><p>Comments stick to real elements.</p></li>
+      <li><h3>Responsive</h3><p>Pins follow elements across breakpoints.</p></li>
+      <li><h3>Honest</h3><p>Lost elements show as detached.</p></li>
+    </ul>
+  </main>
+  <script>
+    // Lets the e2e test prove that Comment mode swallows the site's own clicks.
+    document.querySelectorAll('.actions .btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var out = document.getElementById('clicks');
+        out.textContent = String(Number(out.textContent) + 1);
+      });
+    });
+  </script>
+</body>
+</html>

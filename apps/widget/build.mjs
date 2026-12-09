@@ -1,0 +1,42 @@
+import * as esbuild from 'esbuild';
+import { gzipSync } from 'node:zlib';
+import { readFileSync } from 'node:fs';
+
+const watch = process.argv.includes('--watch');
+const apiUrl = process.env.STAGEPIN_API_URL ?? 'http://localhost:8787';
+const devToken = process.env.STAGEPIN_DEV_TOKEN ?? '';
+const shadowMode = process.env.STAGEPIN_SHADOW_MODE === 'open' ? 'open' : 'closed';
+const BUDGET_BYTES = 45 * 1024;
+
+/** @type {esbuild.BuildOptions} */
+const options = {
+  entryPoints: ['src/main.tsx'],
+  outfile: 'dist/review.js',
+  bundle: true,
+  format: 'iife',
+  target: ['es2020', 'safari15'],
+  minify: !watch,
+  sourcemap: watch ? 'inline' : false,
+  jsx: 'automatic',
+  jsxImportSource: 'preact',
+  legalComments: 'none',
+  define: {
+    __API_URL__: JSON.stringify(apiUrl),
+    __DEV_TOKEN__: JSON.stringify(devToken),
+    __SHADOW_MODE__: JSON.stringify(shadowMode),
+  },
+  logLevel: 'info',
+};
+
+if (watch) {
+  const ctx = await esbuild.context(options);
+  await ctx.watch();
+} else {
+  await esbuild.build(options);
+  const gz = gzipSync(readFileSync('dist/review.js')).length;
+  console.log(`review.js gzip: ${(gz / 1024).toFixed(1)} KB (budget 45 KB)`);
+  if (gz > BUDGET_BYTES) {
+    console.error('Bundle exceeds the 45 KB gzip budget');
+    process.exit(1);
+  }
+}
