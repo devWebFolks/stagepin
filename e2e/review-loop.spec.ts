@@ -112,8 +112,8 @@ test('a member on desktop lands on the element, sees the context and screenshot,
   // The image is served through the authenticated API route as a blob.
   const shot = card.getByRole('img', { name: 'Screenshot attached to the comment' });
   expect(await shot.getAttribute('src')).toMatch(/^blob:/);
-  // The 3200 px paste was downscaled to 2560 px on the long edge before upload.
-  expect(await shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(2560);
+  // The 3200 px paste was downscaled to 2000 px on the long edge before upload.
+  expect(await shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(2000);
 
   await card.getByRole('button', { name: `Show comment ${pinNumber} on the page` }).click();
   await expect(page.getByRole('button', { name: 'Book a demo' })).toBeInViewport();

@@ -52,7 +52,10 @@ test('with the checkbox on, Post attaches a viewport screenshot', async () => {
   await page.mouse.wheel(0, 400);
   await openComposerOn('a[href="/work/case-4"]');
   await autoBox(page).check();
+  const uploaded = page.waitForRequest((r) => r.url().startsWith(`${API}/v1/uploads`) && r.method() === 'POST');
   const comment = await post('Screenshot taken for me');
+  // Screenshots are re-encoded as WebP before upload to keep storage small.
+  expect((await uploaded).headers()['content-type']).toBe('image/webp');
   expect(comment.hasScreenshot).toBe(true);
 
   await page.getByRole('button', { name: /Comments panel/ }).click();
