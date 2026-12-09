@@ -70,7 +70,7 @@ const DTO_SELECT = `
   SELECT projects.*, (
     SELECT COUNT(*) FROM comments
      WHERE comments.project_id = projects.id AND comments.parent_id IS NULL
-       AND comments.status = 'open' AND comments.deleted_at IS NULL
+       AND comments.status = 'open' AND comments.deleted_at IS NULL AND comments.archived_at IS NULL
   ) AS open_comments
   FROM projects`;
 

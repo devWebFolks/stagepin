@@ -214,3 +214,44 @@ test('the dashboard comments table lists root comments with their viewport', asy
   );
   await page.close();
 });
+
+test('a member resolves and archives a comment from the dashboard; archived comments leave the staging site', async () => {
+  const dash = await member.newPage();
+  await dash.goto(`${DASHBOARD}/projects`);
+  await dash.getByRole('link', { name: 'Plain fixture' }).click();
+  await dash.getByRole('tab', { name: 'Comments' }).click();
+  const row = dash.getByRole('row').filter({ hasText: '/plain/pricing.html' });
+  const number = Number(await row.getByRole('cell').first().innerText());
+
+  // Resolve and reopen, the same states the widget shows.
+  await row.getByRole('button', { name: `Resolve comment ${number}` }).click();
+  await expect(row).toContainText('Resolved');
+  await row.getByRole('button', { name: `Reopen comment ${number}` }).click();
+  await expect(row).toContainText('Open');
+
+  // The pin is on the staging page while the comment is live.
+  const site = await member.newPage();
+  await site.goto('/plain/pricing.html');
+  const pin = site.locator(`[data-pin-number="${number}"]`);
+  await expect(pin).toBeVisible();
+
+  // Archive: the row leaves the table (until "Show archived") and the site loses the pin and the card.
+  await row.getByRole('button', { name: `Archive comment ${number}` }).click();
+  await expect(row).toHaveCount(0);
+  await site.reload();
+  await expect(site.getByRole('toolbar', { name: 'Stagepin' })).toBeVisible();
+  await expect(pin).toHaveCount(0);
+  await site.getByRole('button', { name: /Comments panel/ }).click();
+  await site.getByRole('button', { name: 'All pages' }).click();
+  await expect(site.getByRole('article', { name: `Comment ${number}` })).toHaveCount(0);
+
+  // Restore from the archived list: the pin is back.
+  await dash.getByRole('checkbox', { name: /Show archived \(1\)/ }).check();
+  await expect(row).toContainText('Archived');
+  await row.getByRole('button', { name: `Restore comment ${number}` }).click();
+  await expect(row).not.toContainText('Archived');
+  await site.reload();
+  await expect(pin).toBeVisible();
+  await site.close();
+  await dash.close();
+});

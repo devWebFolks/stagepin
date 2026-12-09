@@ -34,6 +34,10 @@ export type Author = { userId: string } | { guestId: string };
 const COLUMNS = `id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
   author_name, body, status, resolved_at, anchor, context, screenshot_path, created_at`;
 
+// What the widget may see: not deleted, not archived, and not a reply of an archived thread.
+const LIVE = `deleted_at IS NULL AND archived_at IS NULL
+  AND (parent_id IS NULL OR parent_id NOT IN (SELECT id FROM comments WHERE archived_at IS NOT NULL))`;
+
 export function authorOf(principal: WidgetPrincipal): Author {
   return principal.kind === 'member' ? { userId: principal.userId } : { guestId: principal.guestId };
 }
@@ -98,7 +102,7 @@ function groupThreads(rows: CommentRow[], viewer: Author): CommentDTO[] {
 export async function listPageComments(env: Env, projectId: string, pagePath: string, viewer: Author): Promise<CommentDTO[]> {
   const { results } = await env.DB.prepare(
     `SELECT ${COLUMNS} FROM comments
-      WHERE project_id = ? AND page_path = ? AND deleted_at IS NULL
+      WHERE project_id = ? AND page_path = ? AND ${LIVE}
       ORDER BY created_at ASC`,
   )
     .bind(projectId, pagePath)
@@ -108,7 +112,7 @@ export async function listPageComments(env: Env, projectId: string, pagePath: st
 
 export async function listAllComments(env: Env, projectId: string, viewer: Author): Promise<CommentDTO[]> {
   const { results } = await env.DB.prepare(
-    `SELECT ${COLUMNS} FROM comments WHERE project_id = ? AND deleted_at IS NULL ORDER BY created_at ASC`,
+    `SELECT ${COLUMNS} FROM comments WHERE project_id = ? AND ${LIVE} ORDER BY created_at ASC`,
   )
     .bind(projectId)
     .all<CommentRow>();
@@ -120,7 +124,7 @@ export async function listPages(env: Env, projectId: string): Promise<PageCount[
     `SELECT page_path AS "pagePath", MAX(page_url) AS "pageUrl",
             SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open, COUNT(*) AS total
        FROM comments
-      WHERE project_id = ? AND parent_id IS NULL AND deleted_at IS NULL
+      WHERE project_id = ? AND parent_id IS NULL AND deleted_at IS NULL AND archived_at IS NULL
       GROUP BY page_path ORDER BY page_path`,
   )
     .bind(projectId)
@@ -128,9 +132,9 @@ export async function listPages(env: Env, projectId: string): Promise<PageCount[
   return results;
 }
 
-/** A live (not deleted) comment of the project. */
+/** A comment of the project that the widget may see (not deleted, not archived). */
 export async function findComment(env: Env, projectId: string, id: string): Promise<CommentRow | null> {
-  return env.DB.prepare(`SELECT ${COLUMNS} FROM comments WHERE id = ? AND project_id = ? AND deleted_at IS NULL`)
+  return env.DB.prepare(`SELECT ${COLUMNS} FROM comments WHERE id = ? AND project_id = ? AND ${LIVE}`)
     .bind(id, projectId)
     .first<CommentRow>();
 }
@@ -139,7 +143,7 @@ export async function findComment(env: Env, projectId: string, id: string): Prom
 export async function loadThread(env: Env, projectId: string, rootId: string, viewer: Author): Promise<CommentDTO | null> {
   const { results } = await env.DB.prepare(
     `SELECT ${COLUMNS} FROM comments
-      WHERE project_id = ? AND deleted_at IS NULL AND (id = ?2 OR parent_id = ?2)
+      WHERE project_id = ? AND ${LIVE} AND (id = ?2 OR parent_id = ?2)
       ORDER BY created_at ASC`,
   )
     .bind(projectId, rootId)
@@ -239,7 +243,7 @@ export async function recentWrites(env: Env, author: Author): Promise<number> {
 /** Root comments across pages for the dashboard table. */
 export async function listProjectCommentRows(env: Env, projectId: string): Promise<ProjectCommentRow[]> {
   const { results } = await env.DB.prepare(
-    `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.status, c.context, c.created_at,
+    `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.status, c.context, c.archived_at, c.created_at,
             (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL) AS replies
        FROM comments c
       WHERE c.project_id = ? AND c.parent_id IS NULL AND c.deleted_at IS NULL
@@ -254,6 +258,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       author_name: string;
       status: CommentStatus;
       context: string | null;
+      archived_at: string | null;
       created_at: string;
       replies: number;
     }>();
@@ -270,8 +275,44 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       browser: context?.browser ? browserLabel(context) : null,
       os: context?.os ? osLabel(context) : null,
       device: context ? deviceLabel(context) : null,
+      archivedAt: r.archived_at,
       replies: r.replies,
       createdAt: r.created_at,
     };
   });
+}
+
+/**
+ * Dashboard actions on a root comment: resolve or reopen (same effect as in the widget),
+ * archive or restore. Returns false when the project has no such root comment.
+ */
+export async function updateRootComment(
+  env: Env,
+  projectId: string,
+  id: string,
+  userId: string,
+  input: { status?: CommentStatus; archived?: boolean },
+): Promise<boolean> {
+  const row = await env.DB.prepare(
+    'SELECT status, archived_at FROM comments WHERE id = ? AND project_id = ? AND parent_id IS NULL AND deleted_at IS NULL',
+  )
+    .bind(id, projectId)
+    .first<{ status: CommentStatus; archived_at: string | null }>();
+  if (!row) return false;
+  const now = new Date().toISOString();
+  const statements = [];
+  if (input.status === 'resolved' && row.status !== 'resolved') {
+    statements.push(
+      env.DB.prepare("UPDATE comments SET status = 'resolved', resolved_by = ?, resolved_at = ? WHERE id = ?").bind(userId, now, id),
+    );
+  } else if (input.status === 'open' && row.status !== 'open') {
+    statements.push(env.DB.prepare("UPDATE comments SET status = 'open', resolved_by = NULL, resolved_at = NULL WHERE id = ?").bind(id));
+  }
+  if (input.archived === true && !row.archived_at) {
+    statements.push(env.DB.prepare('UPDATE comments SET archived_at = ? WHERE id = ?').bind(now, id));
+  } else if (input.archived === false && row.archived_at) {
+    statements.push(env.DB.prepare('UPDATE comments SET archived_at = NULL WHERE id = ?').bind(id));
+  }
+  if (statements.length > 0) await env.DB.batch(statements);
+  return true;
 }

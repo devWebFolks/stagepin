@@ -4,6 +4,7 @@ import type {
   CreateReviewLinkResponse,
   ProjectCommentRow,
   ProjectCommentsResponse,
+  UpdateProjectCommentInput,
   InstallCheckResponse,
   ProjectDTO,
   ProjectResponse,
@@ -295,6 +296,8 @@ function ReviewLinks({ project }: { project: ProjectDTO }) {
 function Comments({ project }: { project: ProjectDTO }) {
   const [rows, setRows] = useState<ProjectCommentRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
     api<ProjectCommentsResponse>('GET', `/projects/${project.id}/comments`)
@@ -302,46 +305,108 @@ function Comments({ project }: { project: ProjectDTO }) {
       .catch((err) => setError(errorText(err, 'Could not load comments')));
   }, [project.id]);
 
-  if (error) return <p className="error">{error}</p>;
-  if (rows === null) return <p className="muted">Loading…</p>;
+  const update = async (r: ProjectCommentRow, change: UpdateProjectCommentInput) => {
+    setBusy(r.id);
+    setError(null);
+    try {
+      const d = await api<ProjectCommentsResponse>('PATCH', `/projects/${project.id}/comments/${r.id}`, change);
+      setRows(d.comments);
+    } catch (err) {
+      setError(errorText(err, 'Could not update the comment'));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (rows === null) return error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>;
   if (rows.length === 0) return <p className="muted">No comments yet.</p>;
 
+  const archivedCount = rows.filter((r) => r.archivedAt).length;
+  const visible = rows.filter((r) => showArchived || !r.archivedAt);
   // Each row opens the staging page at the pin; the widget scrolls to it after boot.
+  // An archived comment has no pin on the site, so its row opens nothing.
   const href = (r: ProjectCommentRow) => `${r.pageUrl}#${BRAND.slug}-${r.number}`;
   return (
-    <table className="comments">
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>Page</th>
-          <th>Author</th>
-          <th>Status</th>
-          <th>Viewport</th>
-          <th>Browser</th>
-          <th>Device</th>
-          <th>Replies</th>
-          <th>Date</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.id} className="clickable" onClick={() => window.open(href(r), '_blank', 'noopener')}>
-            <td>
-              <a href={href(r)} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()}>
-                {r.number}
-              </a>
-            </td>
-            <td>{r.pagePath}</td>
-            <td>{r.authorName}</td>
-            <td>{r.status === 'open' ? 'Open' : <span className="tag">Resolved</span>}</td>
-            <td>{r.viewport ? `${r.viewport.w} × ${r.viewport.h}` : '—'}</td>
-            <td>{r.browser ?? '—'}</td>
-            <td>{[r.device, r.os].filter(Boolean).join(', ') || '—'}</td>
-            <td>{r.replies}</td>
-            <td>{new Date(r.createdAt).toLocaleString()}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <>
+      {error && <p className="error">{error}</p>}
+      {archivedCount > 0 && (
+        <label className="check">
+          <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Show archived (
+          {archivedCount})
+        </label>
+      )}
+      {visible.length === 0 ? (
+        <p className="muted">All comments are archived.</p>
+      ) : (
+        <table className="comments">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Page</th>
+              <th>Author</th>
+              <th>Status</th>
+              <th>Viewport</th>
+              <th>Browser</th>
+              <th>Device</th>
+              <th>Replies</th>
+              <th>Date</th>
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((r) => (
+              <tr
+                key={r.id}
+                className={r.archivedAt ? 'archived' : 'clickable'}
+                onClick={r.archivedAt ? undefined : () => window.open(href(r), '_blank', 'noopener')}
+              >
+                <td>
+                  {r.archivedAt ? (
+                    r.number
+                  ) : (
+                    <a href={href(r)} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()}>
+                      {r.number}
+                    </a>
+                  )}
+                </td>
+                <td>{r.pagePath}</td>
+                <td>{r.authorName}</td>
+                <td>
+                  {r.status === 'open' ? 'Open' : <span className="tag">Resolved</span>}
+                  {r.archivedAt && <span className="tag">Archived</span>}
+                </td>
+                <td>{r.viewport ? `${r.viewport.w} × ${r.viewport.h}` : '—'}</td>
+                <td>{r.browser ?? '—'}</td>
+                <td>{[r.device, r.os].filter(Boolean).join(', ') || '—'}</td>
+                <td>{r.replies}</td>
+                <td>{new Date(r.createdAt).toLocaleString()}</td>
+                <td className="actions" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={busy === r.id}
+                    aria-label={`${r.status === 'open' ? 'Resolve' : 'Reopen'} comment ${r.number}`}
+                    onClick={() => update(r, { status: r.status === 'open' ? 'resolved' : 'open' })}
+                  >
+                    {r.status === 'open' ? 'Resolve' : 'Reopen'}
+                  </button>
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={busy === r.id}
+                    aria-label={`${r.archivedAt ? 'Restore' : 'Archive'} comment ${r.number}`}
+                    onClick={() => update(r, { archived: !r.archivedAt })}
+                  >
+                    {r.archivedAt ? 'Restore' : 'Archive'}
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
   );
 }

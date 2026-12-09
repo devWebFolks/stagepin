@@ -55,3 +55,9 @@ tr.archived { color: var(--muted); }
 .notice { border: 1px solid var(--accent); border-radius: 8px; padding: 12px; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover { background: #f9fafb; }
+
+/* Comments table: archive toggle and archived rows. */
+label.check { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--muted); font-size: 14px; }
+tr.archived { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+

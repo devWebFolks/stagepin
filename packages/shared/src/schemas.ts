@@ -316,7 +316,15 @@ export type ProjectCommentRow = {
   browser: string | null;
   os: string | null;
   device: string | null;
+  /** Set when a member archived the thread; archived threads are hidden from the widget. */
+  archivedAt: string | null;
   replies: number;
   createdAt: string;
 };
+/** Dashboard: resolve or reopen, archive or restore a root comment. */
+export const UpdateProjectCommentSchema = z
+  .object({ status: z.enum(['open', 'resolved']).optional(), archived: z.boolean().optional() })
+  .refine((v) => v.status !== undefined || v.archived !== undefined, { message: 'Nothing to update' });
+export type UpdateProjectCommentInput = z.infer<typeof UpdateProjectCommentSchema>;
+
 export type ProjectCommentsResponse = { comments: ProjectCommentRow[] };

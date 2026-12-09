@@ -4,6 +4,7 @@ import {
   CreateReviewLinkSchema,
   InstallCheckRequestSchema,
   MemberTokenRequestSchema,
+  UpdateProjectCommentSchema,
   UpdateProjectSchema,
   UpdateReviewLinkSchema,
   type CreateReviewLinkResponse,
@@ -16,7 +17,7 @@ import {
   type ReviewLinksResponse,
 } from '@stagepin/shared/schemas';
 import { issueMemberToken, requireSession } from '../auth';
-import { listProjectCommentRows } from '../comments';
+import { listProjectCommentRows, updateRootComment } from '../comments';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
@@ -162,5 +163,14 @@ dashboardRoutes.post('/widget/member-token', async (c) => {
 dashboardRoutes.get('/projects/:id/comments', async (c) => {
   const user = await session(c);
   const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, project.id) });
+});
+
+dashboardRoutes.patch('/projects/:id/comments/:commentId', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  const input = parse(UpdateProjectCommentSchema, await readJson(c));
+  const found = await updateRootComment(c.env, project.id, param(c, 'commentId'), user.userId, input);
+  if (!found) throw new ApiFailure('validation', 'Comment not found');
   return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, project.id) });
 });
