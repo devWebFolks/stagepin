@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { API, DASHBOARD, DEV_EMAIL, expectPinOn, lastPinNumber, magicLinkFor, PROJECT_KEY, STAGING, center, widgetRoot } from './helpers';
+import { API, createReviewLink, DASHBOARD, DEV_EMAIL, expectPinOn, lastPinNumber, magicLinkFor, PROJECT_KEY, STAGING, center, widgetRoot } from './helpers';
 
 // M0 + M1 acceptance, run in order on one fresh database:
 // - a member signs in, sees the setup, creates a review link;
@@ -151,6 +151,41 @@ test('a revoked link returns link_revoked and the guest loses the widget', async
   expect(res.status()).toBe(401);
   expect((await res.json()).error.code).toBe('link_revoked');
   await guest.close();
+});
+
+// Production, or any host that is not in the project's staging hosts: the snippet may be
+// left in the page by mistake, and it must do nothing there, even when the visitor
+// arrives with a valid review link or asks for the sign-in prompt.
+test('on a host that is not a staging host the script changes nothing on the page', async ({ browser }) => {
+  const reviewUrl = new URL(await createReviewLink(member));
+  const reviewToken = reviewUrl.searchParams.get('review');
+  expect(reviewToken).toBeTruthy();
+
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  const apiPaths = new Set<string>();
+  const allowedOrigins: (string | undefined)[] = [];
+  page.on('request', (req) => {
+    if (req.url().startsWith(API)) apiPaths.add(new URL(req.url()).pathname);
+  });
+  page.on('response', (res) => {
+    if (res.url().startsWith(API)) allowedOrigins.push(res.headers()['access-control-allow-origin']);
+  });
+  // *.localhost resolves to this machine, and prod.localhost is not an allowed host.
+  const url = `http://prod.localhost:5174/plain/?review=${reviewToken}&stagepin=signin`;
+  await page.goto(url);
+  await page.waitForLoadState('networkidle');
+
+  await expect(widgetRoot(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign in to Stagepin' })).toHaveCount(0);
+  // The only thing sent is the boot check, and the API never opens CORS for this host,
+  // so the browser blocks it and the script stops there.
+  expect([...apiPaths]).toEqual(['/v1/widget/boot']);
+  expect(allowedOrigins.filter(Boolean)).toEqual([]);
+  // Nothing was touched: the URL is as it was and no session was stored.
+  expect(page.url()).toBe(url);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('stagepin')))).toEqual([]);
+  await context.close();
 });
 
 test('a host outside allowed_hosts is rejected', async ({ request }) => {
