@@ -1,4 +1,5 @@
 import type { Env } from './env';
+import { screenshotStore } from './storage';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const RETENTION_DAYS = 365;
@@ -14,7 +15,7 @@ function chunks<T>(items: T[], size: number): T[][] {
 
 async function deleteUploads(env: Env, keys: string[]): Promise<void> {
   for (const part of chunks(keys, MAX_PARAMS)) {
-    await env.SCREENSHOTS.delete(part);
+    await screenshotStore(env).delete(part);
     await env.DB.prepare(`DELETE FROM uploads WHERE object_key IN (${part.map(() => '?').join(',')})`)
       .bind(...part)
       .run();

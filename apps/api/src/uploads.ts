@@ -1,3 +1,4 @@
+import { screenshotStore } from './storage';
 import { SCREENSHOT_MAX_BYTES, SCREENSHOT_TYPES } from '@stagepin/shared/schemas';
 import type { Author } from './comments';
 import type { Env } from './env';
@@ -40,7 +41,7 @@ export async function storeUpload(env: Env, projectId: string, author: Author, b
   if (!type) throw new ApiFailure('validation', 'Only PNG, JPEG and WebP images are accepted');
 
   const key = `${projectId}/${crypto.randomUUID()}.${SCREENSHOT_TYPES[type]}`;
-  await env.SCREENSHOTS.put(key, body, { httpMetadata: { contentType: type } });
+  await screenshotStore(env).put(key, body, type);
   const [userId, guestId] = authorColumns(author);
   await env.DB.prepare(
     `INSERT INTO uploads (id, project_id, object_key, uploader_user_id, uploader_guest_id, content_type, size)

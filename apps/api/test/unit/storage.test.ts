@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { supabaseStore } from '../../src/storage';
+
+type Call = { url: string; init: RequestInit };
+
+function fakeFetch(respond: (call: Call) => Response) {
+  const calls: Call[] = [];
+  const fn = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const call = { url: String(input), init };
+    calls.push(call);
+    return respond(call);
+  }) as typeof fetch;
+  return { fn, calls };
+}
+
+const header = (call: Call, name: string) => new Headers(call.init.headers).get(name);
+
+describe('supabaseStore', () => {
+  it('uploads to the private bucket with the secret key only in apikey', async () => {
+    const { fn, calls } = fakeFetch(() => new Response('{}', { status: 200 }));
+    const store = supabaseStore('https://abc.supabase.co/', 'sb_secret_x', 'screenshots', fn);
+    await store.put('proj/a b.png', new ArrayBuffer(3), 'image/png');
+    expect(calls[0]!.url).toBe('https://abc.supabase.co/storage/v1/object/screenshots/proj/a%20b.png');
+    expect(calls[0]!.init.method).toBe('POST');
+    expect(header(calls[0]!, 'apikey')).toBe('sb_secret_x');
+    expect(header(calls[0]!, 'Authorization')).toBeNull();
+    expect(header(calls[0]!, 'x-upsert')).toBe('false');
+    expect(header(calls[0]!, 'Content-Type')).toBe('image/png');
+  });
+
+  it('sends a legacy service_role JWT as a bearer token too', async () => {
+    const { fn, calls } = fakeFetch(() => new Response('{}'));
+    await supabaseStore('https://abc.supabase.co', 'eyJhbGciOi.x.y', 'b', fn).put('k.png', new ArrayBuffer(1), 'image/png');
+    expect(header(calls[0]!, 'Authorization')).toBe('Bearer eyJhbGciOi.x.y');
+  });
+
+  it('returns null for a missing object and the body otherwise', async () => {
+    const missing = fakeFetch(() => new Response('{"error":"not_found"}', { status: 400 }));
+    expect(await supabaseStore('https://abc.supabase.co', 'k', 'b', missing.fn).get('x.png')).toBeNull();
+    const found = fakeFetch(() => new Response(new Uint8Array([1, 2]), { headers: { 'Content-Type': 'image/webp' } }));
+    const obj = await supabaseStore('https://abc.supabase.co', 'k', 'b', found.fn).get('x.webp');
+    expect(obj?.contentType).toBe('image/webp');
+  });
+
+  it('deletes keys in one request and fails loudly on errors', async () => {
+    const { fn, calls } = fakeFetch(() => new Response('[]'));
+    await supabaseStore('https://abc.supabase.co', 'k', 'b', fn).delete(['p/1.png', 'p/2.png']);
+    expect(calls[0]!.url).toBe('https://abc.supabase.co/storage/v1/object/b');
+    expect(calls[0]!.init.method).toBe('DELETE');
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ prefixes: ['p/1.png', 'p/2.png'] });
+    const failing = fakeFetch(() => new Response('no', { status: 500 }));
+    await expect(supabaseStore('https://abc.supabase.co', 'k', 'b', failing.fn).put('a.png', new ArrayBuffer(1), 'image/png')).rejects.toThrow();
+  });
+});

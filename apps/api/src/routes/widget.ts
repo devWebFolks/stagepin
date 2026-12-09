@@ -1,3 +1,4 @@
+import { screenshotStore } from '../storage';
 import { Hono } from 'hono';
 import {
   BootRequestSchema,
@@ -226,10 +227,10 @@ widgetRoutes.get('/comments/:id/screenshot', async (c) => {
   await authenticateWidget(c.env, c.req.header('Authorization'), project);
   const row = await findComment(c.env, project.id, c.req.param('id'));
   if (!row?.screenshot_path) throw new ApiFailure('validation', 'No screenshot');
-  const object = await c.env.SCREENSHOTS.get(row.screenshot_path);
+  const object = await screenshotStore(c.env).get(row.screenshot_path);
   if (!object) throw new ApiFailure('validation', 'No screenshot');
   return c.body(object.body, 200, {
-    'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream',
+    'Content-Type': object.contentType,
     'Cache-Control': 'private, max-age=3600',
     'X-Content-Type-Options': 'nosniff',
   });

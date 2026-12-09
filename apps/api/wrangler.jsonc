@@ -37,7 +37,8 @@
         // Overridden at deploy time with --var from STAGEPIN_ORIGIN.
         "API_URL": "https://stagepin.example.workers.dev",
         "DASHBOARD_URL": "https://stagepin.example.workers.dev",
-        "EMAIL_FROM": "Stagepin <onboarding@resend.dev>"
+        "EMAIL_FROM": "Stagepin <onboarding@resend.dev>",
+        "SUPABASE_BUCKET": "screenshots"
       },
       "d1_databases": [
         {
@@ -47,9 +48,8 @@
           "migrations_dir": "migrations"
         }
       ],
-      "r2_buckets": [
-        { "binding": "SCREENSHOTS", "bucket_name": "stagepin-screenshots" }
-      ],
+      // Screenshots live in a private Supabase Storage bucket (R2 needs a card on file).
+      // SUPABASE_URL comes from the deploy script; SUPABASE_SECRET_KEY is a wrangler secret.
       "triggers": { "crons": ["30 3 * * *"] },
       "assets": {
         "directory": "./public",

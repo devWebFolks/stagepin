@@ -1,7 +1,11 @@
 export type Env = {
   DB: D1Database;
-  /** Private bucket; images are served only through the authenticated API route. */
-  SCREENSHOTS: R2Bucket;
+  /** Private R2 bucket; images are served only through the authenticated API route. */
+  SCREENSHOTS?: R2Bucket;
+  /** Supabase Storage, used instead of R2 when both are set. The bucket must be private. */
+  SUPABASE_URL?: string;
+  SUPABASE_SECRET_KEY?: string;
+  SUPABASE_BUCKET?: string;
   ENVIRONMENT: string;
   /** Public URL of this API, used in magic links. */
   API_URL: string;
