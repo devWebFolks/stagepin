@@ -10,7 +10,8 @@
     "e2e": "playwright test",
     "dev:api": "pnpm --filter @stagepin/api dev",
     "dev:widget": "pnpm --filter @stagepin/widget dev",
-    "dev:fixtures": "node e2e/serve.mjs"
+    "dev:fixtures": "node e2e/serve.mjs",
+    "deploy:prod": "node scripts/deploy.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",

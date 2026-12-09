@@ -23,5 +23,39 @@
     { "binding": "SCREENSHOTS", "bucket_name": "screenshots" }
   ],
   // Daily retention job (spec section 8).
-  "triggers": { "crons": ["30 3 * * *"] }
+  "triggers": { "crons": ["30 3 * * *"] },
+
+  // Production: one Worker serves the API under /v1, the dashboard and review.js from
+  // the same origin, so the dashboard session cookie stays first-party.
+  // Deploy with `pnpm deploy:prod` from the repo root (scripts/deploy.mjs).
+  "env": {
+    "production": {
+      "name": "stagepin",
+      "workers_dev": true,
+      "vars": {
+        "ENVIRONMENT": "production",
+        // Overridden at deploy time with --var from STAGEPIN_ORIGIN.
+        "API_URL": "https://stagepin.example.workers.dev",
+        "DASHBOARD_URL": "https://stagepin.example.workers.dev",
+        "EMAIL_FROM": "Stagepin <onboarding@resend.dev>"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "stagepin",
+          "database_id": "fc911e7f-2d47-44b7-a097-234ef0df7739",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [
+        { "binding": "SCREENSHOTS", "bucket_name": "stagepin-screenshots" }
+      ],
+      "triggers": { "crons": ["30 3 * * *"] },
+      "assets": {
+        "directory": "./public",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/v1/*"]
+      }
+    }
+  }
 }
