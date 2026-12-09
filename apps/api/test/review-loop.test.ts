@@ -255,3 +255,30 @@ describe('retention', () => {
     expect(list.body.comments.map((x: { id: string }) => x.id)).toContain(c.id);
   });
 });
+
+describe('comment numbers', () => {
+  it('never repeat within a project, across review links, simultaneous posts and deletes', async () => {
+    // Guests A and B came through two different review links of the same project.
+    const before = await widget('GET', `/comments?projectKey=${project.publicKey}`, memberToken);
+    const taken: number[] = before.body.comments.map((x: { number: number }) => x.number);
+
+    // Twelve comments posted at the same moment through both links and by a member.
+    const tokens = [guestA, guestB, memberToken];
+    const posted = await Promise.all(Array.from({ length: 12 }, (_, i) => root(tokens[i % 3]!)));
+    const numbers = posted.map((c) => c.number);
+    expect(new Set(numbers).size).toBe(12);
+    expect(numbers.filter((n) => taken.includes(n))).toEqual([]);
+    const highest = Math.max(...numbers);
+    expect(Math.min(...numbers)).toBeGreaterThan(Math.max(0, ...taken));
+
+    // Deleting the newest comment does not free its number.
+    const newest = posted.find((c) => c.number === highest)!;
+    expect((await widget('DELETE', q(`/comments/${newest.id}`), memberToken)).status).toBeLessThan(300);
+    expect((await root(guestA)).number).toBe(highest + 1);
+
+    // Another project counts on its own.
+    const otherToken = (await dash('POST', '/widget/member-token', owner, { projectKey: other.publicKey, origin: STAGING })).body.token;
+    const first = await widget('POST', '/comments', otherToken, { projectKey: other.publicKey, pageUrl: `${STAGING}/p/`, body: 'Other', anchor, context });
+    expect(first.body.comment.number).toBeLessThan(highest);
+  });
+});

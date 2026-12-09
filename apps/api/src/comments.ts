@@ -167,16 +167,22 @@ export type NewRoot = {
   screenshotPath: string | null;
 };
 
-/** Inserts a root comment; the per-project number is assigned in the same statement. */
+/**
+ * Inserts a root comment. Its number comes from the project's counter, taken in the same
+ * statement: numbers are unique per project across all review links, never reused, and
+ * concurrent posts queue on the project row instead of colliding.
+ */
 export async function insertRoot(env: Env, input: NewRoot): Promise<CommentDTO> {
   const row = await env.DB.prepare(
-    `INSERT INTO comments (id, project_id, parent_id, number, page_url, page_path,
+    `WITH seq AS (UPDATE projects SET comment_seq = comment_seq + 1 WHERE id = ? RETURNING comment_seq)
+     INSERT INTO comments (id, project_id, parent_id, number, page_url, page_path,
                            author_user_id, author_guest_id, author_name, body, status, anchor, context, screenshot_path)
-     SELECT ?, ?, NULL, COALESCE(MAX(number), 0) + 1, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?
-       FROM comments WHERE project_id = ? AND parent_id IS NULL
+     SELECT ?, ?, NULL, seq.comment_seq, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?
+       FROM seq
      RETURNING ${COLUMNS}`,
   )
     .bind(
+      input.projectId,
       crypto.randomUUID(),
       input.projectId,
       input.pageUrl,
@@ -188,7 +194,6 @@ export async function insertRoot(env: Env, input: NewRoot): Promise<CommentDTO> 
       JSON.stringify(input.anchor),
       input.context === undefined ? null : JSON.stringify(input.context),
       input.screenshotPath,
-      input.projectId,
     )
     .first<CommentRow>();
   if (!row) throw new Error('Insert returned no row');
