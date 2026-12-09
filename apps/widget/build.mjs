@@ -41,12 +41,24 @@ const captureOptions = {
   outfile: join(dirname(options.outfile), 'review-capture.js'),
 };
 
+// HEIC decoder (libheif, about 3 MB). Loaded only for iPhone photos outside Safari.
+/** @type {esbuild.BuildOptions} */
+const heicOptions = {
+  ...options,
+  entryPoints: ['src/heic-page.ts'],
+  outfile: join(dirname(options.outfile), 'review-heic.js'),
+  logLevel: 'warning',
+};
+
 if (watch) {
   const ctx = await esbuild.context(options);
   const captureCtx = await esbuild.context(captureOptions);
+  await esbuild.build(heicOptions);
   await Promise.all([ctx.watch(), captureCtx.watch()]);
 } else {
-  await Promise.all([esbuild.build(options), esbuild.build(captureOptions)]);
+  await Promise.all([esbuild.build(options), esbuild.build(captureOptions), esbuild.build(heicOptions)]);
+  const heicGz = gzipSync(readFileSync(heicOptions.outfile)).length;
+  console.log(`review-heic.js gzip: ${(heicGz / 1024).toFixed(0)} KB (on demand, no budget)`);
   const captureGz = gzipSync(readFileSync(captureOptions.outfile)).length;
   console.log(`review-capture.js gzip: ${(captureGz / 1024).toFixed(1)} KB (budget 30 KB)`);
   if (captureGz > CAPTURE_BUDGET_BYTES) {

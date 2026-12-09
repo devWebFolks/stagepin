@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { API, center, DEV_EMAIL, signInDashboard, widgetSignIn } from './helpers';
 
@@ -77,6 +78,33 @@ test('with the checkbox on, Post attaches a viewport screenshot', async () => {
 test('the choice is remembered for the next comment', async () => {
   await openComposerOn('a[href="/work/case-5"]');
   await expect(autoBox(page)).toBeChecked();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Browse', exact: true }).click();
+});
+
+// "Add image" takes AVIF and iPhone HEIC files too. Both are converted to WebP in the
+// browser; Chromium cannot decode HEIC itself, so that one goes through review-heic.js.
+for (const [file, target] of [
+  ['photo.avif', 'a[href="/work/case-6"]'],
+  ['photo.heic', 'a[href="/work/case-1"]'],
+] as const) {
+  test(`an added ${file} is converted and attached`, async () => {
+    await openComposerOn(target);
+    await expect(page.getByRole('button', { name: 'Add image' })).toBeVisible();
+    await page.getByLabel('Image file').setInputFiles(fileURLToPath(new URL(`./assets/${file}`, import.meta.url)));
+    await expect(page.getByRole('img', { name: 'Image to attach' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Replace image' })).toBeVisible();
+    const uploaded = page.waitForRequest((r) => r.url().startsWith(`${API}/v1/uploads`) && r.method() === 'POST');
+    const comment = await post(`Photo ${file}`);
+    expect((await uploaded).headers()['content-type']).toBe('image/webp');
+    expect(comment.hasScreenshot).toBe(true);
+  });
+}
+
+test('a file that is not an image is refused with a message', async () => {
+  await openComposerOn('a[href="/work/case-3"]');
+  await page.getByLabel('Image file').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
+  await expect(page.getByRole('alert')).toContainText('PNG, JPEG, WebP, AVIF or HEIC');
   await page.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Browse', exact: true }).click();
 });

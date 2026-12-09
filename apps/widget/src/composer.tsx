@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { loadCapture } from './auto-capture';
 import { canCaptureTab, captureTab } from './capture-tab';
-import { ACCEPTED_TYPES, isAcceptedImage } from './image';
+import { ACCEPTED_TYPES, isAcceptedImage, isStorableImage, prepareScreenshot } from './image';
+import { SCREENSHOT_MAX_BYTES } from './limits';
 import { useFocusTrap } from './focus';
 import { errorMessage } from './util';
 
@@ -88,7 +89,15 @@ export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) 
   const attach = (file: File | null) => {
     if (!file) return;
     setError(null);
-    setImage(file);
+    if (!isAcceptedImage(file)) return setError('Use a PNG, JPEG, WebP, AVIF or HEIC image');
+    if (file.size > SCREENSHOT_MAX_BYTES) return setError('The image is larger than 5 MB');
+    if (isStorableImage(file)) return setImage(file);
+    // AVIF and HEIC are converted right away so that the preview works in every browser.
+    setBusy(true);
+    prepareScreenshot(file)
+      .then(setImage)
+      .catch((err) => setError(errorMessage(err, 'Could not read the image')))
+      .finally(() => setBusy(false));
   };
 
   const left = clamp(draft.x + 12, 8, window.innerWidth - Math.min(WIDTH, window.innerWidth - 16) - 8);
@@ -149,14 +158,14 @@ export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) 
       <textarea
         ref={textRef}
         aria-label="Comment"
-        placeholder="Leave a comment. Paste or drop a screenshot."
+        placeholder="Leave a comment. Paste or drop an image."
         maxLength={5000}
         value={body}
         onInput={(e) => setBody(e.currentTarget.value)}
       />
       {preview && (
         <div class="attach-preview">
-          <img src={preview} alt="Screenshot to attach" />
+          <img src={preview} alt="Image to attach" />
           <button type="button" class="btn" onClick={() => setImage(null)}>
             Remove
           </button>
@@ -165,10 +174,10 @@ export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) 
       <input
         ref={fileRef}
         type="file"
-        accept={ACCEPTED_TYPES.join(',')}
+        accept={`${ACCEPTED_TYPES.join(',')},.heic,.heif,.avif`}
         class="visually-hidden"
         tabIndex={-1}
-        aria-label="Screenshot file"
+        aria-label="Image file"
         onChange={(e) => {
           attach(e.currentTarget.files?.[0] ?? null);
           e.currentTarget.value = '';
@@ -195,7 +204,7 @@ export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) 
       )}
       <div class="row">
         <button type="button" class="btn" onClick={() => fileRef.current?.click()}>
-          {image ? 'Replace screenshot' : 'Attach screenshot'}
+          {image ? 'Replace image' : 'Add image'}
         </button>
         {__SCREENSHOT_SPIKE__ && canCaptureTab() && (
           <button

@@ -14,7 +14,7 @@ createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', 'http://localhost');
     let file;
-    if (url.pathname === '/review.js' || url.pathname === '/review-capture.js') {
+    if (/^\/review(-capture|-heic)?\.js$/.test(url.pathname)) {
       file = join(widgetDist, url.pathname.slice(1));
     } else {
       file = normalize(join(fixtures, decodeURIComponent(url.pathname)));

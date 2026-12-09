@@ -114,7 +114,7 @@ export async function commentOn(page: Page, target: Locator, body: string, opts:
   await page.getByRole('textbox', { name: 'Comment' }).fill(body);
   if (opts.screenshot) {
     await pasteScreenshot(page);
-    await expect(page.getByRole('img', { name: 'Screenshot to attach' })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Image to attach' })).toBeVisible();
   }
   const created = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments`) && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Post' }).click();

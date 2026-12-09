@@ -55,6 +55,7 @@ jobs:
           cp -r apps/dashboard/dist/. site/
           cp apps/widget/dist/review.js site/review.js
           cp apps/widget/dist/review-capture.js site/review-capture.js
+          cp apps/widget/dist/review-heic.js site/review-heic.js
           # GitHub Pages has no SPA routing: serve the app for unknown paths too.
           cp site/index.html site/404.html
           touch site/.nojekyll

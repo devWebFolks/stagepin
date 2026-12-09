@@ -58,7 +58,7 @@ test('a guest comments on a mobile viewport with a pasted screenshot', async () 
   await page.getByLabel('Your name').fill('Mia');
   await page.getByRole('textbox', { name: 'Comment' }).fill('Too close to the button above on mobile');
   await pasteScreenshot(page);
-  await expect(page.getByRole('img', { name: 'Screenshot to attach' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Image to attach' })).toBeVisible();
 
   const created = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments`) && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Post' }).tap();

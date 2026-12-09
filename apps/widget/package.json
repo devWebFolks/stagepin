@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@stagepin/shared": "workspace:*",
+    "heic-to": "^1.6.7",
     "modern-screenshot": "^4.7.0",
     "preact": "^11.3.0"
   },
