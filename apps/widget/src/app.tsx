@@ -101,8 +101,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   };
 
   const focusElement = (c: CommentDTO) => {
-    const el = resolved.get(c.id)?.element;
-    if (!el || !isRenderedElement(el)) return;
+    // An element that is not rendered right now (an inactive slide or tab, hidden at
+    // this breakpoint) still has a place on the page: go to its nearest visible ancestor.
+    let el: Element | null = resolved.get(c.id)?.element ?? null;
+    while (el && !isRenderedElement(el)) el = el.parentElement;
+    if (!el || el === document.body || el === document.documentElement) return;
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     setFlash({ el, key: Date.now() });
   };

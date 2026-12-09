@@ -274,7 +274,7 @@ function CommentCard({ comment: c, selected, status, showPage, isMember, needsNa
       ) : (
         <p class="body">{c.body}</p>
       )}
-      {status === 'hidden' && <span class="badge">Hidden at this viewport</span>}
+      {status === 'hidden' && <span class="badge" title="The element is on the page but not shown right now, for example in an inactive slide or at this screen size. Click the comment to go to its section.">Hidden right now</span>}
       {status === 'detached' && <span class="badge">Location not found</span>}
       {c.hasScreenshot && <Screenshot id={c.id} load={actions.screenshot} />}
 

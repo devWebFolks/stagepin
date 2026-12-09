@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { commentOn, DEV_EMAIL, expectPinOn, signInDashboard, widgetSignIn } from './helpers';
+import { commentOn, DEV_EMAIL, expectPinOn, signInDashboard, widgetRoot, widgetSignIn } from './helpers';
 
 // M3 acceptance on fixtures/webflow-cms: a comment on the third card's "Learn more"
 // survives reordering to position five; after the section is deleted it shows as
@@ -75,10 +75,22 @@ test('a card hidden at a breakpoint shows the hidden badge and no pin', async ()
   await page.addStyleTag({ content: '@media (max-width: 767px) { .work { display: none; } }' });
   await page.setViewportSize({ width: 390, height: 844 });
   const card = await openCard(cardPin);
-  await expect(card).toContainText('Hidden at this viewport');
+  await expect(card).toContainText('Hidden right now');
   await expect(page.locator(`[data-pin-number="${cardPin}"]`)).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(card).not.toContainText('Hidden at this viewport');
+  await expect(card).not.toContainText('Hidden right now');
+});
+
+test('clicking a card whose element is hidden goes to the nearest visible section', async () => {
+  await page.goto(PAGE);
+  // Like an inactive slide: the commented link is not rendered, its card still is.
+  await page.addStyleTag({ content: 'a[href="/work/case-3"] { display: none; }' });
+  const card = await openCard(cardPin);
+  await expect(card).toContainText('Hidden right now');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await card.getByRole('button', { name: `Show comment ${cardPin} on the page` }).click();
+  await expect(widgetRoot(page).locator('.outline.flash')).toBeVisible();
+  await expect(page.locator('.w-dyn-item', { hasText: 'Case study 3' })).toBeInViewport();
 });
 
 test('single-page navigation loads the comments of the new path', async () => {
