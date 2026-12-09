@@ -45,7 +45,7 @@ if (process.argv.includes('--init-secrets')) {
     { mode: 0o600 },
   );
   try {
-    supabase('secrets', 'set', '--env-file', envFile);
+    supabase('secrets', 'set', '--env-file', envFile, '--yes');
   } finally {
     rmSync(envFile, { force: true });
   }
@@ -54,6 +54,6 @@ if (process.argv.includes('--init-secrets')) {
 }
 
 run('pnpm', ['--filter', '@stagepin/api', 'build']);
-supabase('db', 'push', '--include-all');
-supabase('functions', 'deploy', 'api', '--use-api', '--no-verify-jwt');
+supabase('db', 'push', '--remote', '--include-all', '--yes');
+supabase('functions', 'deploy', 'api', '--use-api', '--no-verify-jwt', '--yes');
 console.log(`\nAPI: ${apiUrl}`);
