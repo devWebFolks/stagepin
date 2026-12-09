@@ -77,3 +77,38 @@ export async function lastPinNumber(page: Page): Promise<number> {
   const numbers = await page.locator('[data-pin-number]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-pin-number'))));
   return Math.max(...numbers);
 }
+
+/** Pastes a generated 3200 × 1800 PNG into the composer, as a clipboard paste would. */
+export async function pasteScreenshot(page: Page): Promise<void> {
+  await page.getByRole('textbox', { name: 'Comment' }).evaluate(async (textarea) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 3200;
+    canvas.height = 1800;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#e11d48';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), 'image/png'));
+    const data = new DataTransfer();
+    data.items.add(new File([blob], 'shot.png', { type: 'image/png' }));
+    textarea.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, composed: true }));
+  });
+}
+
+/** Comment mode, click the target, write, optionally paste a screenshot, post. Returns the number. */
+export async function commentOn(page: Page, target: Locator, body: string, opts: { screenshot?: boolean } = {}): Promise<number> {
+  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
+  await toolbar.getByRole('button', { name: 'Comment', exact: true }).click();
+  await target.scrollIntoViewIfNeeded();
+  const { x, y } = await center(target);
+  await page.mouse.click(x, y);
+  await page.getByRole('textbox', { name: 'Comment' }).fill(body);
+  if (opts.screenshot) {
+    await pasteScreenshot(page);
+    await expect(page.getByRole('img', { name: 'Screenshot to attach' })).toBeVisible();
+  }
+  const created = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments`) && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Post' }).click();
+  const number = (await (await created).json()).comment.number as number;
+  await toolbar.getByRole('button', { name: 'Browse', exact: true }).click();
+  return number;
+}

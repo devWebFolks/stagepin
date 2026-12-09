@@ -7,7 +7,7 @@ import { clearSession, loadSession, saveSession, tokenKind, type Session } from 
 import { openMemberSignIn } from './signin';
 import { STYLES } from './styles';
 
-const VERSION = '0.2.0-m2';
+const VERSION = '0.3.0-m3';
 const SESSION_ENDED: ReadonlySet<string> = new Set(['unauthorized', 'forbidden', 'link_revoked']);
 
 // document.currentScript is only available while the script first runs.
@@ -27,9 +27,33 @@ function stripParam(name: string): string | null {
   return value;
 }
 
+/**
+ * Calls back when the path changes without a page load: patched pushState and
+ * replaceState, plus popstate (spec section 6.1, step 5).
+ */
+function watchNavigation(onChange: () => void): void {
+  let last = location.pathname;
+  const check = () => {
+    if (location.pathname === last) return;
+    last = location.pathname;
+    onChange();
+  };
+  for (const method of ['pushState', 'replaceState'] as const) {
+    const original = history[method];
+    history[method] = function (this: History, ...args: Parameters<History['pushState']>) {
+      const result = original.apply(this, args);
+      check();
+      return result;
+    };
+  }
+  window.addEventListener('popstate', check);
+}
+
 class Widget {
   private mountPoint: HTMLElement | null = null;
   private host: HTMLElement | null = null;
+  private session: Session | null = null;
+  private navigation = 0;
 
   constructor(private readonly api: WidgetApi) {}
 
@@ -64,16 +88,33 @@ class Widget {
 
   showApp(session: Session, comments: CommentDTO[]) {
     const { host, mount } = this.ensureMount();
+    this.session = session;
     render(
       <App
+        // A new path remounts the app with that page's comments.
+        key={location.pathname}
         api={this.api}
         host={host}
         session={session}
         initialComments={comments}
-        onSessionChange={(next) => saveSession(this.api.projectKey, next)}
+        onSessionChange={(next) => {
+          this.session = next;
+          saveSession(this.api.projectKey, next);
+        }}
       />,
       mount,
     );
+  }
+
+  /** Single-page navigation: fetch the new path's comments. A later navigation wins. */
+  async onNavigate(): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    const ticket = ++this.navigation;
+    const comments = await this.loadComments(session);
+    if (ticket !== this.navigation) return;
+    if (comments) this.showApp(session, comments);
+    else if (this.mountPoint) render(null, this.mountPoint);
   }
 
   showSignIn() {
@@ -119,6 +160,10 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
     }
   }
   const wantsSignIn = stripParam(BRAND.slug) === 'signin';
+
+  watchNavigation(() => {
+    widget.onNavigate().catch(() => {});
+  });
 
   const session = loadSession(projectKey);
   const comments = session ? await widget.loadComments(session) : null;

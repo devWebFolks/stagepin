@@ -247,6 +247,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       {draft && (
         <Composer
           draft={draft}
+          host={host}
           needsName={needsName}
           onCancel={() => setDraft(null)}
           onSubmit={async ({ body, name, image }) => {

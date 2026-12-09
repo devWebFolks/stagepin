@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { canCaptureTab, captureTab } from './capture-tab';
 import { ACCEPTED_TYPES, isAcceptedImage } from './image';
+import { useFocusTrap } from './focus';
 import { errorMessage } from './util';
 
 export type ComposerDraft = { x: number; y: number; key: number };
 
 type Props = {
   draft: ComposerDraft;
+  host: HTMLElement;
   needsName: boolean;
   onCancel: () => void;
   onSubmit: (input: { body: string; name?: string; image: Blob | null }) => Promise<void>;
@@ -28,7 +31,7 @@ function firstImage(list: DataTransferItemList | FileList | null | undefined): F
 }
 
 /** Popover next to the click point: optional name, text, screenshot (paste, drop or pick). */
-export function Composer({ draft, needsName, onCancel, onSubmit }: Props) {
+export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) {
   const [name, setName] = useState('');
   const [body, setBody] = useState('');
   const [image, setImage] = useState<Blob | null>(null);
@@ -39,6 +42,8 @@ export function Composer({ draft, needsName, onCancel, onSubmit }: Props) {
   const textRef = useRef<HTMLTextAreaElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  useFocusTrap(formRef, { initial: false });
 
   useEffect(() => {
     (needsName ? nameRef.current : textRef.current)?.focus({ preventScroll: true });
@@ -79,6 +84,7 @@ export function Composer({ draft, needsName, onCancel, onSubmit }: Props) {
 
   return (
     <form
+      ref={formRef}
       class={`composer${dragging ? ' dragging' : ''}`}
       style={{ left: `${left}px`, top: `${top}px` }}
       aria-label="New comment"
@@ -151,6 +157,22 @@ export function Composer({ draft, needsName, onCancel, onSubmit }: Props) {
         <button type="button" class="btn" onClick={() => fileRef.current?.click()}>
           {image ? 'Replace screenshot' : 'Attach screenshot'}
         </button>
+        {__SCREENSHOT_SPIKE__ && canCaptureTab() && (
+          <button
+            type="button"
+            class="btn"
+            onClick={() => {
+              captureTab(host)
+                .then((blob) => {
+                  setError(null);
+                  setImage(blob);
+                })
+                .catch(() => setError('Tab capture was cancelled'));
+            }}
+          >
+            Capture tab
+          </button>
+        )}
         <span class="spacer" />
         <button type="button" class="btn" onClick={onCancel}>
           Cancel

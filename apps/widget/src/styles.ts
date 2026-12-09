@@ -19,7 +19,13 @@ export const STYLES = `
   color: var(--ink);
 }
 *, *::before, *::after { box-sizing: border-box; }
-button { font: inherit; color: inherit; cursor: pointer; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* 16 px inputs stop iOS Safari from zooming the page on focus. */
+@media (pointer: coarse) {
+  textarea, input { font-size: 16px; }
+  .pin { width: 32px; height: 32px; margin: -16px 0 0 -16px; line-height: 28px; }
+  .seg button, .tb { min-height: 36px; }
+}
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .capture {
@@ -27,7 +33,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   inset: 0;
   cursor: crosshair;
   background: transparent;
-  touch-action: auto;
+  /* Taps select; pans and pinch-zoom still move the page underneath. */
+  touch-action: pan-x pan-y pinch-zoom;
+  -webkit-tap-highlight-color: transparent;
 }
 .outline {
   position: fixed;

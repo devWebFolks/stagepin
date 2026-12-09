@@ -2,6 +2,7 @@
 declare const __API_URL__: string;
 declare const __DASHBOARD_URL__: string;
 declare const __SHADOW_MODE__: 'open' | 'closed';
+declare const __SCREENSHOT_SPIKE__: boolean;
 
 interface StagepinGlobal {
   version: string;

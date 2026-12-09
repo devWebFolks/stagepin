@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext } from '@playwright/test';
 import {
   API,
   center,
@@ -6,6 +6,7 @@ import {
   DASHBOARD,
   DEV_EMAIL,
   lastPinNumber,
+  pasteScreenshot,
   PROJECT_KEY,
   signInDashboard,
   STAGING,
@@ -42,22 +43,6 @@ test.afterAll(async () => {
   await guest.close();
   await member.close();
 });
-
-/** Pastes a generated PNG into the composer, as a clipboard paste would. */
-async function pasteScreenshot(page: Page) {
-  await page.getByRole('textbox', { name: 'Comment' }).evaluate(async (textarea) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 3200;
-    canvas.height = 1800;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#e11d48';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), 'image/png'));
-    const data = new DataTransfer();
-    data.items.add(new File([blob], 'shot.png', { type: 'image/png' }));
-    textarea.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, composed: true }));
-  });
-}
 
 test('a guest comments on a mobile viewport with a pasted screenshot', async () => {
   const page = await guest.newPage();

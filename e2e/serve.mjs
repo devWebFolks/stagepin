@@ -19,6 +19,8 @@ createServer(async (req, res) => {
     } else {
       file = normalize(join(fixtures, decodeURIComponent(url.pathname)));
       if (!file.startsWith(fixtures)) throw new Error('outside fixtures');
+      // The SPA fixture serves its shell for every route it owns.
+      if (url.pathname.startsWith('/spa/') && !(await stat(file).catch(() => null))) file = join(fixtures, 'spa');
       if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
     }
     const body = await readFile(file);

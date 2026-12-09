@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { viewportLabel } from '@stagepin/shared/context';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
+import { useFocusTrap } from './focus';
 import { errorMessage, relativeTime } from './util';
 
 export type Tab = 'active' | 'resolved';
@@ -34,8 +35,10 @@ type PanelProps = {
 
 export function Panel(props: PanelProps) {
   const { comments, tab, scope, counts, selectedId, onTab, onScope, onClose } = props;
+  const ref = useRef<HTMLElement>(null);
+  useFocusTrap(ref, { onEscape: onClose });
   return (
-    <aside class="panel" aria-label="Comments">
+    <aside ref={ref} class="panel" aria-label="Comments" tabIndex={-1}>
       <header>
         <div class="tabs" role="tablist" aria-label="Status">
           <button type="button" role="tab" aria-selected={tab === 'active'} onClick={() => onTab('active')}>

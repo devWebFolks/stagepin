@@ -3,7 +3,7 @@
 Embeddable review widget: comments pinned to real HTML elements on a staging site.
 The full MVP spec is in `Stagepin — MVP spec for Claude Code.md`. Work proceeds milestone by milestone (spec section 9).
 
-## Status: M2 — Review loop
+## Status: M3 — Hardening (MVP milestones complete)
 
 - `packages/shared` — anchor capture and resolution, Zod schemas for every route, `BRAND`.
 - `apps/api` — Cloudflare Worker (Hono, D1):
@@ -12,7 +12,8 @@ The full MVP spec is in `Stagepin — MVP spec for Claude Code.md`. Work proceed
   - dashboard: projects, staging hosts, install check, review links (token shown once, stored hashed), revoke, member widget token.
   - Widget tokens are HS256 JWTs: members 12 h, guests 30 days; every guest request checks the link is not revoked.
 - M2 adds: replies, resolve/reopen (members), edit (author), delete (author or member), device context, screenshot upload to a private R2 bucket served only through `GET /comments/:id/screenshot`, cross-page navigation (`page_url#stagepin-<n>`), the dashboard Comments table and the daily retention cron.
-- `apps/widget` — `review.js` (Preact, closed Shadow DOM, ~18 KB gzip): renders nothing without a session; `?review=` → guest session; name prompt on the first comment; `?stagepin=signin` or `__stagepin.signIn()` → dashboard popup for members.
+- M3 adds: candidate-search fallback in anchor resolution, detached and hidden states, `fixtures/webflow-cms` (switches `?order=`, `?remove=work`, `?redesign=1` stand in for a CMS republish), `fixtures/spa` with single-page navigation, focus traps in the panel and composer, mobile tap polish, a budget check for globals and host CSS, and the one-click screenshot spike (`docs/spike-one-click-screenshot.md`, flag `STAGEPIN_SCREENSHOT_SPIKE=1`).
+- `apps/widget` — `review.js` (Preact, closed Shadow DOM, ~19 KB gzip): renders nothing without a session; `?review=` → guest session; name prompt on the first comment; `?stagepin=signin` or `__stagepin.signIn()` → dashboard popup for members.
 - `apps/dashboard` — React + Vite: sign-in, projects, setup (hosts, snippet, install check), review links, `/widget-auth` popup.
 - `fixtures/plain`, `e2e/` (Playwright), `apps/api/test` (black-box authorization tests).
 

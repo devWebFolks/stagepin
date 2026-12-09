@@ -25,7 +25,7 @@ export type Anchor = {
 };
 
 export type ResolveStatus = 'matched' | 'hidden' | 'detached';
-export type ResolveMethod = 'reviewId' | 'selector' | 'none';
+export type ResolveMethod = 'reviewId' | 'selector' | 'candidate' | 'none';
 
 export type ResolveResult = {
   status: ResolveStatus;

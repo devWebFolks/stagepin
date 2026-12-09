@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SPA fixture</title>
+  <style>
+    body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+    nav { display: flex; gap: 16px; padding: 16px 32px; border-bottom: 1px solid #ddd; }
+    main { padding: 48px 32px; }
+    .btn { font: inherit; padding: 10px 20px; border-radius: 6px; border: 2px solid #222; background: #fff; }
+  </style>
+  <script defer src="/review.js" data-project="proj_dev0000000000001"></script>
+</head>
+<body>
+  <nav><a href="/spa/" data-route>Home</a><a href="/spa/about" data-route>About</a></nav>
+  <main id="view"></main>
+  <script>
+    // A tiny client-side router: links use history.pushState, Back uses popstate.
+    var views = {
+      '/spa/': '<h1>Home</h1><button class="btn" type="button" id="home-cta">Start here</button>',
+      '/spa/about': '<h1>About</h1><button class="btn" type="button" id="about-cta">Meet the team</button>',
+    };
+    function show() { document.getElementById('view').innerHTML = views[location.pathname] || views['/spa/']; }
+    document.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('a[data-route]');
+      if (!a) return;
+      e.preventDefault();
+      history.pushState({}, '', a.getAttribute('href'));
+      show();
+    });
+    window.addEventListener('popstate', show);
+    show();
+  </script>
+</body>
+</html>
