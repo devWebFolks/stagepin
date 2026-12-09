@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { browserLabel, deviceLabel, osLabel, viewportLabel } from '@stagepin/shared/context';
+import { browserLabel, contextBadge, deviceLabel, osLabel, viewportLabel } from '@stagepin/shared/context';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import { useFocusTrap } from './focus';
 import { errorMessage, relativeTime } from './util';
@@ -285,7 +285,7 @@ function CommentCard({ comment: c, selected, status, showPage, isMember, needsNa
           <span class={`num${c.status === 'resolved' ? ' resolved' : ''}`}>{c.number}</span>
           <span class="author">{c.authorName}</span>
           <span>{relativeTime(c.createdAt)}</span>
-          {c.context && <span class="badge neutral">{viewportLabel(c.context)}</span>}
+          {c.context && <span class="badge neutral">{contextBadge(c.context)}</span>}
         </span>
         {showPage && <span class="page">{c.pagePath}</span>}
       </button>

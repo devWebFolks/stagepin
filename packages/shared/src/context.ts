@@ -148,7 +148,8 @@ export function applyClientHints(parsed: ParsedUserAgent, hints: ClientHints | n
       const major = Number(raw.split('.')[0]);
       version = major >= 13 ? '11' : major > 0 ? '10' : undefined;
     } else if (raw) {
-      version = majorMinor(raw)?.replace(/\.0$/, '') || undefined;
+      // Up to three parts, without trailing zeros: 15.0.0 -> 15, 15.1.0 -> 15.1, 27.2.1 stays.
+      version = raw.replace(/_/g, '.').split('.').slice(0, 3).join('.').replace(/(\.0)+$/, '') || undefined;
     }
     const known = out.os?.name === platform ? out.os.version : undefined;
     const final = version ?? known;
@@ -176,6 +177,14 @@ export function osLabel(context: Pick<Context, 'os'>): string {
 /** `iPhone (mobile)`, `Pixel 8 (mobile)`, `Mac (desktop)`, or just `desktop`. */
 export function deviceLabel(context: Labelled): string {
   return context.deviceModel ? `${context.deviceModel} (${context.deviceType})` : context.deviceType;
+}
+
+/** Card badge such as `1420 × 786, Chrome, macOS 27.2.1`; parts that are unknown are left out. */
+export function contextBadge(context: Pick<Context, 'viewport' | 'browser' | 'os'>): string {
+  const parts = [viewportLabel(context)];
+  if (context.browser) parts.push(context.browser.name);
+  if (context.os) parts.push(osLabel(context));
+  return parts.join(', ');
 }
 
 /** Badge text such as `390 × 844`. */

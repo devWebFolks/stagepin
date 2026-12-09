@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyClientHints, breakpointFor, browserLabel, deviceLabel, osLabel, parseUserAgent, viewportLabel } from '../src/context';
+import { applyClientHints, breakpointFor, browserLabel, contextBadge, deviceLabel, osLabel, parseUserAgent, viewportLabel } from '../src/context';
 
 const UA = {
   chromeMac:
@@ -144,5 +144,11 @@ describe('labels', () => {
     expect(deviceLabel(ctx)).toBe('iPhone (mobile)');
     expect(deviceLabel(parseUserAgent(UA.firefoxWin))).toBe('desktop');
     expect(browserLabel({})).toBe('Unknown');
+  });
+
+  it('build the card badge from viewport, browser and OS', () => {
+    const mac = applyClientHints(parseUserAgent(UA.chromeMac), { platform: 'macOS', platformVersion: '27.2.1' });
+    expect(contextBadge({ viewport: { w: 1420, h: 786 }, ...mac })).toBe('1420 × 786, Chrome, macOS 27.2.1');
+    expect(contextBadge({ viewport: { w: 390, h: 844 } })).toBe('390 × 844');
   });
 });
