@@ -117,14 +117,41 @@ function Screenshot({ id, load }: { id: string; load: (id: string) => Promise<Bl
   if (failed) return <p class="muted small">Screenshot unavailable</p>;
   if (!url) return <div class="shot placeholder" aria-hidden="true" />;
   return (
-    <button
-      type="button"
-      class={`shot${large ? ' large' : ''}`}
-      aria-label={large ? 'Shrink screenshot' : 'Enlarge screenshot'}
-      onClick={() => setLarge((v) => !v)}
+    <>
+      <button type="button" class="shot" aria-label="Open screenshot full size" onClick={() => setLarge(true)}>
+        <img src={url} alt="Screenshot attached to the comment" />
+      </button>
+      {large && <Lightbox url={url} onClose={() => setLarge(false)} />}
+    </>
+  );
+}
+
+/** Full-screen view of a screenshot. Closes on Esc, the close button or a click outside the image. */
+function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useFocusTrap(ref, { onEscape: onClose });
+  return (
+    <div
+      ref={ref}
+      class="lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Screenshot"
+      tabIndex={-1}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <img src={url} alt="Screenshot attached to the comment" />
-    </button>
+      <img src={url} alt="Full-size screenshot" />
+      <div class="lightbox-bar">
+        <a class="btn" href={url} target="_blank" rel="noopener">
+          Open in new tab
+        </a>
+        <button type="button" class="btn" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>
   );
 }
 

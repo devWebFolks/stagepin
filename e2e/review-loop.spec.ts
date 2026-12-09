@@ -115,6 +115,16 @@ test('a member on desktop lands on the element, sees the context and screenshot,
   // The 3200 px paste was downscaled to 2000 px on the long edge before upload.
   expect(await shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(2000);
 
+  // Clicking the thumbnail opens it in a full-screen lightbox; Esc closes it, the panel stays.
+  await card.getByRole('button', { name: 'Open screenshot full size' }).click();
+  const lightbox = page.getByRole('dialog', { name: 'Screenshot' });
+  await expect(lightbox.getByRole('img', { name: 'Full-size screenshot' })).toBeVisible();
+  const big = await lightbox.getByRole('img').boundingBox();
+  expect(big!.width).toBeGreaterThan(900);
+  await page.keyboard.press('Escape');
+  await expect(lightbox).toHaveCount(0);
+  await expect(card).toBeVisible();
+
   await card.getByRole('button', { name: `Show comment ${pinNumber} on the page` }).click();
   await expect(page.getByRole('button', { name: 'Book a demo' })).toBeInViewport();
 

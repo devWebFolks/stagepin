@@ -243,7 +243,17 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .badge.neutral { background: #f3f4f6; color: var(--muted); }
 .shot { display: block; margin-top: 8px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #f9fafb; overflow: hidden; }
 .shot img { display: block; max-width: 100%; max-height: 120px; }
-.shot.large img { max-height: none; }
+.shot { cursor: zoom-in; }
+.lightbox {
+  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding: 56px 24px 24px; background: rgba(15, 23, 42, 0.86); cursor: zoom-out; z-index: 1000;
+}
+.lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5); background: #fff; cursor: default; }
+/* Lift the whole panel above the toolbar while the lightbox is open. */
+.panel:has(.lightbox) { z-index: 1; }
+.lightbox-bar { position: absolute; top: 12px; right: 16px; display: flex; gap: 8px; cursor: default; }
+.lightbox-bar .btn { text-decoration: none; color: inherit; }
+@media (max-width: 479px) { .lightbox { padding: 56px 8px 8px; } }
 .shot.placeholder { width: 120px; height: 72px; }
 .actions { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
 .link { border: 0; background: none; padding: 0; color: var(--accent); font-size: 12px; }

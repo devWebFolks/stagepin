@@ -1,5 +1,5 @@
 import type { RefObject } from 'preact';
-import { useEffect } from 'preact/hooks';
+import { useLayoutEffect } from 'preact/hooks';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
@@ -19,7 +19,9 @@ function focusables(container: HTMLElement): HTMLElement[] {
  * to the element that had it when the container closes (spec section 8, accessibility).
  */
 export function useFocusTrap(ref: RefObject<HTMLElement | null>, options: { initial?: boolean; onEscape?: () => void } = {}) {
-  useEffect(() => {
+  // Layout effect: the trap must be in place before the next key press, or Esc on a
+  // nested dialog (the screenshot lightbox) would reach the panel behind it.
+  useLayoutEffect(() => {
     const container = ref.current;
     if (!container) return;
     const root = container.getRootNode();
