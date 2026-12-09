@@ -69,7 +69,11 @@ test('a guest comments on a mobile viewport with a pasted screenshot', async () 
     touch: true,
     breakpoint: 'mobile-portrait',
     os: { name: 'iOS', version: '18.2' },
+    // Stored with every comment: browser, its version and the device.
+    browser: { name: 'Safari' },
+    deviceModel: 'iPhone',
   });
+  expect(body.comment.context.browser.version).toMatch(/^\d+(\.\d+)*$/);
   expect(body.comment.hasScreenshot).toBe(true);
   pinNumber = body.comment.number;
   await expect(page.locator(`[data-pin-number="${pinNumber}"]`)).toBeVisible();
@@ -200,6 +204,9 @@ test('the dashboard comments table lists root comments with their viewport', asy
   await page.getByRole('tab', { name: 'Comments' }).click();
   const row = page.getByRole('row').filter({ hasText: 'Mia' }).first();
   await expect(row).toContainText('390 × 844');
+  // Browser with its version, and the device with its OS.
+  await expect(row).toContainText(/Safari \d+/);
+  await expect(row).toContainText('iPhone (mobile), iOS 18.2');
   await expect(page.getByRole('row').filter({ hasText: '/plain/pricing.html' })).toHaveCount(1);
   await expect(page.getByRole('link', { name: String(pinNumber), exact: true })).toHaveAttribute(
     'href',

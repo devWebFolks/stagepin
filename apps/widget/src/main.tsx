@@ -3,6 +3,7 @@ import { BRAND } from '@stagepin/shared/brand';
 import type { CommentDTO } from '@stagepin/shared/schemas';
 import { WidgetApi, WidgetApiError } from './api';
 import { App, SignInPrompt } from './app';
+import { warmUpContext } from './context';
 import { clearSession, loadSession, saveSession, tokenKind, type Session } from './session';
 import { openMemberSignIn } from './signin';
 import { STYLES } from './styles';
@@ -141,6 +142,7 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
   const status = await api.boot();
   if (!status.enabled) return;
 
+  warmUpContext();
   const widget = new Widget(api);
   window.__stagepin = {
     version: VERSION,

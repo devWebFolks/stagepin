@@ -7,6 +7,7 @@ import {
   type PageCount,
   type ProjectCommentRow,
 } from '@stagepin/shared/schemas';
+import { browserLabel, deviceLabel, osLabel } from '@stagepin/shared/context';
 import type { Env, WidgetPrincipal } from './env';
 
 export type CommentRow = {
@@ -256,15 +257,21 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       created_at: string;
       replies: number;
     }>();
-  return results.map((r) => ({
-    id: r.id,
-    number: r.number,
-    pageUrl: r.page_url,
-    pagePath: r.page_path,
-    authorName: r.author_name,
-    status: r.status,
-    viewport: parseContext(r.context)?.viewport ?? null,
-    replies: r.replies,
-    createdAt: r.created_at,
-  }));
+  return results.map((r) => {
+    const context = parseContext(r.context);
+    return {
+      id: r.id,
+      number: r.number,
+      pageUrl: r.page_url,
+      pagePath: r.page_path,
+      authorName: r.author_name,
+      status: r.status,
+      viewport: context?.viewport ?? null,
+      browser: context?.browser ? browserLabel(context) : null,
+      os: context?.os ? osLabel(context) : null,
+      device: context ? deviceLabel(context) : null,
+      replies: r.replies,
+      createdAt: r.created_at,
+    };
+  });
 }

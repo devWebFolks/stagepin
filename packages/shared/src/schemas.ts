@@ -58,6 +58,7 @@ export const ContextSchema = z.object({
   browser: z.object({ name: z.string().max(60), version: z.string().max(60) }).optional(),
   os: z.object({ name: z.string().max(60), version: z.string().max(60).optional() }).optional(),
   deviceType: z.enum(['desktop', 'tablet', 'mobile']),
+  deviceModel: z.string().max(100).optional(),
   touch: z.boolean(),
   language: z.string().max(60),
   breakpoint: z.enum(['desktop', 'tablet', 'mobile-landscape', 'mobile-portrait']),
@@ -311,6 +312,10 @@ export type ProjectCommentRow = {
   authorName: string;
   status: CommentStatus;
   viewport: { w: number; h: number } | null;
+  /** Display labels from the stored context, such as `Chrome 131.0.6778.86`, `macOS 15.1`, `iPhone (mobile)`. */
+  browser: string | null;
+  os: string | null;
+  device: string | null;
   replies: number;
   createdAt: string;
 };

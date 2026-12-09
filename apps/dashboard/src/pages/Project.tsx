@@ -317,6 +317,8 @@ function Comments({ project }: { project: ProjectDTO }) {
           <th>Author</th>
           <th>Status</th>
           <th>Viewport</th>
+          <th>Browser</th>
+          <th>Device</th>
           <th>Replies</th>
           <th>Date</th>
         </tr>
@@ -333,6 +335,8 @@ function Comments({ project }: { project: ProjectDTO }) {
             <td>{r.authorName}</td>
             <td>{r.status === 'open' ? 'Open' : <span className="tag">Resolved</span>}</td>
             <td>{r.viewport ? `${r.viewport.w} × ${r.viewport.h}` : '—'}</td>
+            <td>{r.browser ?? '—'}</td>
+            <td>{[r.device, r.os].filter(Boolean).join(', ') || '—'}</td>
             <td>{r.replies}</td>
             <td>{new Date(r.createdAt).toLocaleString()}</td>
           </tr>

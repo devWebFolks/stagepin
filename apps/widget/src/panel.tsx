@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { viewportLabel } from '@stagepin/shared/context';
+import { browserLabel, deviceLabel, osLabel, viewportLabel } from '@stagepin/shared/context';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import { useFocusTrap } from './focus';
 import { errorMessage, relativeTime } from './util';
@@ -162,9 +162,9 @@ function Details({ comment }: { comment: CommentDTO }) {
     ['Viewport', viewportLabel(ctx)],
     ['Screen', `${ctx.screen.w} × ${ctx.screen.h} @${ctx.dpr}x`],
     ['Breakpoint', ctx.breakpoint],
-    ['Browser', ctx.browser ? `${ctx.browser.name} ${ctx.browser.version}` : 'Unknown'],
-    ['OS', ctx.os ? `${ctx.os.name}${ctx.os.version ? ` ${ctx.os.version}` : ''}` : 'Unknown'],
-    ['Device', `${ctx.deviceType}${ctx.touch ? ', touch' : ''}`],
+    ['Browser', browserLabel(ctx)],
+    ['OS', osLabel(ctx)],
+    ['Device', `${deviceLabel(ctx)}${ctx.touch ? ', touch' : ''}`],
     ['Scroll', `${ctx.scroll.x}, ${ctx.scroll.y}`],
     ['Language', ctx.language],
   ];

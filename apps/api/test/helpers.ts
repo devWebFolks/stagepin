@@ -97,6 +97,7 @@ export const context = {
   browser: { name: 'Safari', version: '18.2' },
   os: { name: 'iOS', version: '18.2' },
   deviceType: 'mobile',
+  deviceModel: 'iPhone',
   touch: true,
   language: 'en-US',
   breakpoint: 'mobile-portrait',

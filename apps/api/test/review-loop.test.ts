@@ -121,7 +121,13 @@ describe('comments', () => {
 
   it('the dashboard table lists root comments with their viewport', async () => {
     const res = await dash('GET', `/projects/${project.id}/comments`, owner);
-    expect(res.body.comments[0]).toMatchObject({ pagePath: '/p/', viewport: { w: 390, h: 844 } });
+    expect(res.body.comments[0]).toMatchObject({
+      pagePath: '/p/',
+      viewport: { w: 390, h: 844 },
+      browser: 'Safari 18.2',
+      os: 'iOS 18.2',
+      device: 'iPhone (mobile)',
+    });
     const stranger = await signIn('loop-stranger@example.com');
     expect((await dash('GET', `/projects/${project.id}/comments`, stranger)).status).toBe(403);
   });

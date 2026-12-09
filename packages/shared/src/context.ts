@@ -13,6 +13,8 @@ export type Context = {
   browser?: { name: string; version: string };
   os?: { name: string; version?: string };
   deviceType: DeviceType;
+  /** Device model where the browser reveals it: `iPhone`, `iPad`, `Mac`, `Pixel 8`, `SM-S918B`. */
+  deviceModel?: string;
   touch: boolean;
   language: string;
   breakpoint: Breakpoint;
@@ -30,6 +32,7 @@ export type ParsedUserAgent = {
   browser?: { name: string; version: string };
   os?: { name: string; version?: string };
   deviceType: DeviceType;
+  deviceModel?: string;
 };
 
 function match(ua: string, re: RegExp): string | undefined {
@@ -77,7 +80,102 @@ export function parseUserAgent(ua: string): ParsedUserAgent {
   if (/\biPad\b/.test(ua) || (/\bAndroid\b/.test(ua) && !/\bMobile\b/.test(ua))) result.deviceType = 'tablet';
   else if (/\b(iPhone|iPod)\b/.test(ua) || /\bMobile\b/.test(ua)) result.deviceType = 'mobile';
 
+  // Device model. Recent Chrome on Android hides it behind the placeholder "K".
+  const apple = match(ua, /\b(iPhone|iPad|iPod)\b/);
+  const androidModel = match(ua, /\bAndroid [\d.]+; ([^;)]+?)(?: Build\/[^;)]*)?\)/)?.trim();
+  if (apple) result.deviceModel = apple;
+  else if (androidModel && androidModel !== 'K' && !/^(wv|Mobile|Tablet)$/.test(androidModel)) result.deviceModel = androidModel;
+  else if (/\bMacintosh\b/.test(ua)) result.deviceModel = 'Mac';
+
   return result;
+}
+
+/** What `navigator.userAgentData.getHighEntropyValues` returns, as far as we use it. */
+export type ClientHints = {
+  platform?: string;
+  platformVersion?: string;
+  model?: string;
+  mobile?: boolean;
+  fullVersionList?: { brand: string; version: string }[];
+  brands?: { brand: string; version: string }[];
+};
+
+const HINT_BROWSERS: [brand: string, name: string][] = [
+  ['Microsoft Edge', 'Edge'],
+  ['Opera', 'Opera'],
+  ['Brave', 'Brave'],
+  ['Google Chrome', 'Chrome'],
+  ['Chromium', 'Chrome'],
+];
+
+const HINT_PLATFORMS: Record<string, string> = {
+  macOS: 'macOS',
+  Windows: 'Windows',
+  Android: 'Android',
+  iOS: 'iOS',
+  'Chrome OS': 'ChromeOS',
+  Linux: 'Linux',
+};
+
+/**
+ * Refines the User-Agent parse with client hints (Chromium browsers only). The frozen
+ * User-Agent string reports macOS as 10.15, Windows 11 as 10, the browser version as
+ * x.0.0.0 and the Android model as "K"; client hints carry the real values.
+ */
+export function applyClientHints(parsed: ParsedUserAgent, hints: ClientHints | null | undefined): ParsedUserAgent {
+  if (!hints) return parsed;
+  const out: ParsedUserAgent = { ...parsed };
+
+  const list = hints.fullVersionList?.length ? hints.fullVersionList : (hints.brands ?? []);
+  // Hints only exist in Chromium. A User-Agent that names Safari or Firefox is an
+  // emulated device (DevTools, tests), and there the emulated browser is the answer.
+  const chromium = !out.browser || !['Safari', 'Firefox'].includes(out.browser.name);
+  for (const [brand, name] of chromium ? HINT_BROWSERS : []) {
+    const hit = list.find((b) => b.brand === brand);
+    if (!hit) continue;
+    // A short hint (major only) must not replace a fuller version of the same browser.
+    const fuller = out.browser?.name === name && out.browser.version.length > hit.version.length && !/^\d+\.0\.0\.0$/.test(out.browser.version);
+    if (!fuller) out.browser = { name, version: hit.version };
+    break;
+  }
+
+  const platform = hints.platform ? HINT_PLATFORMS[hints.platform] : undefined;
+  if (platform) {
+    const raw = hints.platformVersion;
+    let version: string | undefined;
+    if (raw && platform === 'Windows') {
+      // Windows 11 reports platformVersion 13 and up; Windows 10 reports 1 to 10.
+      const major = Number(raw.split('.')[0]);
+      version = major >= 13 ? '11' : major > 0 ? '10' : undefined;
+    } else if (raw) {
+      version = majorMinor(raw)?.replace(/\.0$/, '') || undefined;
+    }
+    const known = out.os?.name === platform ? out.os.version : undefined;
+    const final = version ?? known;
+    out.os = final ? { name: platform, version: final } : { name: platform };
+  }
+
+  const model = hints.model?.trim();
+  if (model) out.deviceModel = model.slice(0, 100);
+  if (hints.mobile && out.deviceType === 'desktop') out.deviceType = 'mobile';
+  return out;
+}
+
+type Labelled = Pick<Context, 'browser' | 'os' | 'deviceType' | 'deviceModel'>;
+
+/** `Chrome 131.0.6778.86`, or `Unknown`. */
+export function browserLabel(context: Pick<Context, 'browser'>): string {
+  return context.browser ? `${context.browser.name} ${context.browser.version}` : 'Unknown';
+}
+
+/** `macOS 15.1`, or `Unknown`. */
+export function osLabel(context: Pick<Context, 'os'>): string {
+  return context.os ? `${context.os.name}${context.os.version ? ` ${context.os.version}` : ''}` : 'Unknown';
+}
+
+/** `iPhone (mobile)`, `Pixel 8 (mobile)`, `Mac (desktop)`, or just `desktop`. */
+export function deviceLabel(context: Labelled): string {
+  return context.deviceModel ? `${context.deviceModel} (${context.deviceType})` : context.deviceType;
 }
 
 /** Badge text such as `390 × 844`. */

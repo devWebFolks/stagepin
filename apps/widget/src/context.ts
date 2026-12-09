@@ -1,42 +1,41 @@
-import { breakpointFor, parseUserAgent, type Context } from '@stagepin/shared/context';
+import { applyClientHints, breakpointFor, parseUserAgent, type ClientHints, type Context } from '@stagepin/shared/context';
 
-// navigator.userAgentData is not in every TypeScript DOM lib yet.
-type UADataBrand = { brand: string; version: string };
-type UAData = { brands?: UADataBrand[]; mobile?: boolean; platform?: string };
+type UAData = ClientHints & { getHighEntropyValues?: (hints: string[]) => Promise<ClientHints> };
 
-const BRAND_NAMES: Record<string, string> = {
-  'Google Chrome': 'Chrome',
-  'Microsoft Edge': 'Edge',
-  Chromium: 'Chrome',
-};
+function uaData(): UAData | undefined {
+  return (navigator as Navigator & { userAgentData?: UAData }).userAgentData;
+}
 
-const PLATFORM_NAMES: Record<string, string> = {
-  macOS: 'macOS',
-  Windows: 'Windows',
-  Android: 'Android',
-  iOS: 'iOS',
-  'Chrome OS': 'ChromeOS',
-  Linux: 'Linux',
-};
+// Chromium only hands out the real browser version, OS version and device model through
+// an async call, and captureContext must stay synchronous. Ask once, early, and reuse it.
+let detailed: ClientHints | null = null;
+
+/** Starts the client-hints request. Safe to call many times; never throws. */
+export function warmUpContext(): void {
+  const data = uaData();
+  if (detailed || !data?.getHighEntropyValues) return;
+  data
+    .getHighEntropyValues(['fullVersionList', 'platformVersion', 'model'])
+    .then((values) => {
+      detailed = values;
+    })
+    .catch(() => {
+      // Denied by a permissions policy: the User-Agent parse is used as it is.
+    });
+}
 
 /** Device context at the moment a comment is written (spec section 6.6). */
 export function captureContext(): Context {
   const ua = navigator.userAgent;
-  const parsed = parseUserAgent(ua);
-  const uaData = (navigator as Navigator & { userAgentData?: UAData }).userAgentData;
+  const data = uaData();
+  const hints: ClientHints | null = detailed ?? (data ? { platform: data.platform, mobile: data.mobile, brands: data.brands } : null);
+  const parsed = applyClientHints(parseUserAgent(ua), hints);
 
-  let browser = parsed.browser;
-  let os = parsed.os;
-  let deviceType = parsed.deviceType;
-  if (uaData) {
-    const brands = uaData.brands ?? [];
-    const named = brands.find((b) => b.brand === 'Microsoft Edge' || b.brand === 'Google Chrome') ?? brands.find((b) => b.brand === 'Chromium');
-    const name = named ? BRAND_NAMES[named.brand] : undefined;
-    // Keep the fuller UA version when it agrees on the browser.
-    if (named && name) browser = browser?.name === name ? browser : { name, version: named.version };
-    const platform = uaData.platform ? PLATFORM_NAMES[uaData.platform] : undefined;
-    if (platform && os?.name !== platform) os = { name: platform };
-    if (uaData.mobile) deviceType = 'mobile';
+  // iPadOS Safari asks for desktop sites by default and then calls itself a Mac.
+  if (parsed.deviceModel === 'Mac' && navigator.maxTouchPoints > 1) {
+    parsed.deviceModel = 'iPad';
+    parsed.deviceType = 'tablet';
+    parsed.os = { name: 'iPadOS' };
   }
 
   const context: Context = {
@@ -45,12 +44,13 @@ export function captureContext(): Context {
     dpr: window.devicePixelRatio || 1,
     scroll: { x: Math.round(window.scrollX), y: Math.round(window.scrollY) },
     userAgent: ua.slice(0, 1000),
-    deviceType,
+    deviceType: parsed.deviceType,
     touch: navigator.maxTouchPoints > 0,
     language: navigator.language || 'und',
     breakpoint: breakpointFor(window.innerWidth),
   };
-  if (browser) context.browser = browser;
-  if (os) context.os = os;
+  if (parsed.browser) context.browser = parsed.browser;
+  if (parsed.os) context.os = parsed.os;
+  if (parsed.deviceModel) context.deviceModel = parsed.deviceModel;
   return context;
 }
