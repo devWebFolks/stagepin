@@ -266,16 +266,10 @@ export function App({ api, host, session: initialSession, initialComments, onSes
               ...(screenshotPath ? { screenshotPath } : {}),
             });
             if (autoScreenshot) {
-              // The screenshot is taken after the comment exists, so its own numbered pin
-              // can be drawn on it. A failed capture must not lose the comment.
+              // Screenshots carry no pins, only the outline of the commented element.
+              // A failed capture must not lose the comment.
               try {
-                const pins = pinned.flatMap((c) => {
-                  const p = placements.get(c.id);
-                  return p?.status === 'visible' ? [{ x: p.x, y: p.y, label: initial(c.authorName), resolved: c.status === 'resolved' }] : [];
-                });
-                const own = place(comment, draft.element);
-                if (own.status === 'visible') pins.push({ x: own.x, y: own.y, label: initial(comment.authorName), resolved: false });
-                const shot = await prepareScreenshot(await captureViewport(host, draft.element, pins));
+                const shot = await prepareScreenshot(await captureViewport(host, draft.element));
                 const res = await api.updateComment(comment.id, { screenshotPath: (await api.upload(shot)).screenshotPath });
                 if ('comment' in res) comment = res.comment;
               } catch (err) {
