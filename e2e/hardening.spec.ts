@@ -54,7 +54,11 @@ test('after the section is deleted the comment is detached, keeps its screenshot
   await expect(page.locator('.w-dyn-item')).toHaveCount(0);
   const card = await openCard(cardPin);
   await expect(card).toContainText('Location not found');
-  await expect(card.getByRole('img', { name: 'Screenshot attached to the comment' })).toBeVisible();
+  // Its thread still opens, without a pin to sit next to, and keeps the screenshot.
+  await card.getByRole('button', { name: `Show comment ${cardPin} on the page` }).click();
+  const thread = page.getByRole('dialog', { name: `Comment ${cardPin} thread` });
+  await expect(thread).toContainText('Location not found');
+  await expect(thread.getByRole('img', { name: 'Screenshot attached to the comment' })).toBeVisible();
   await expect(page.locator(`[data-pin-number="${cardPin}"]`)).toHaveCount(0);
 });
 

@@ -10,8 +10,7 @@ import {
   PROJECT_KEY,
   signInDashboard,
   STAGING,
-  widgetSignIn,
-} from './helpers';
+  widgetSignIn, openThread } from './helpers';
 
 // M2 acceptance: a guest comments on a mobile viewport with a pasted screenshot; a member
 // opens the same URL on desktop, clicks the card, lands on the element, sees `390 × 844`
@@ -87,7 +86,12 @@ test('a guest cannot resolve', async () => {
   await page.getByRole('button', { name: /Comments panel/ }).tap();
   const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
   await expect(card).toBeVisible();
-  await expect(card.getByRole('button', { name: 'Resolve' })).toHaveCount(0);
+  await expect(card.getByRole('button', { name: /Resolve/ })).toHaveCount(0);
+  // Neither the card nor the thread popover offers Resolve to a guest.
+  await card.getByRole('button', { name: `Show comment ${pinNumber} on the page` }).tap();
+  const thread = page.getByRole('dialog', { name: `Comment ${pinNumber} thread` });
+  await expect(thread).toContainText('Mia');
+  await expect(thread.getByRole('button', { name: 'Resolve' })).toHaveCount(0);
 
   const token = await page.evaluate((key) => JSON.parse(localStorage.getItem(`stagepin:session:${key}`) ?? '{}').token, PROJECT_KEY);
   const res = await page.request.get(`${API}/v1/comments?projectKey=${PROJECT_KEY}&path=/plain/`, {
@@ -112,37 +116,45 @@ test('a member on desktop lands on the element, sees the context and screenshot,
   const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
   await expect(card).toContainText('Mia');
   await expect(card).toContainText('390 × 844');
-  await expect(card.getByRole('img', { name: 'Screenshot attached to the comment' })).toBeVisible();
+  // The card is a compact summary; clicking it goes to the element and opens the thread.
+  await expect(card).toContainText(`#${pinNumber} · /plain/`);
+  await expect(card.getByRole('img')).toHaveCount(0);
+  await card.getByRole('button', { name: `Show comment ${pinNumber} on the page` }).click();
+  await expect(page.getByRole('button', { name: 'Book a demo' })).toBeInViewport();
+  await expect(card).toHaveClass(/selected/);
+  const thread = page.getByRole('dialog', { name: `Comment ${pinNumber} thread` });
+  await expect(thread).toContainText('Mia');
   // The image is served through the authenticated API route as a blob.
-  const shot = card.getByRole('img', { name: 'Screenshot attached to the comment' });
+  const shot = thread.getByRole('img', { name: 'Screenshot attached to the comment' });
+  await expect(shot).toBeVisible();
   expect(await shot.getAttribute('src')).toMatch(/^blob:/);
   // The 3200 px paste was downscaled to 2000 px on the long edge before upload.
   expect(await shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(2000);
 
-  // Clicking the thumbnail opens it in a full-screen lightbox; Esc closes it, the panel stays.
-  await card.getByRole('button', { name: 'Open screenshot full size' }).click();
+  // Clicking the thumbnail opens it in a full-screen lightbox; Esc closes it, the thread stays.
+  await thread.getByRole('button', { name: 'Open screenshot full size' }).click();
   const lightbox = page.getByRole('dialog', { name: 'Screenshot' });
   await expect(lightbox.getByRole('img', { name: 'Full-size screenshot' })).toBeVisible();
   const big = await lightbox.getByRole('img').boundingBox();
   expect(big!.width).toBeGreaterThan(900);
   await page.keyboard.press('Escape');
   await expect(lightbox).toHaveCount(0);
+  await expect(thread).toBeVisible();
   await expect(card).toBeVisible();
 
-  await card.getByRole('button', { name: `Show comment ${pinNumber} on the page` }).click();
-  await expect(page.getByRole('button', { name: 'Book a demo' })).toBeInViewport();
+  await thread.getByText('Details').click();
+  await expect(thread).toContainText('iOS 18.2');
+  await expect(thread).toContainText('mobile-portrait');
 
-  await card.getByText('Details').click();
-  await expect(card).toContainText('iOS 18.2');
-  await expect(card).toContainText('mobile-portrait');
-
-  await card.getByRole('button', { name: 'Resolve' }).click();
+  // Resolving closes the thread and takes the comment off the page.
+  await thread.getByRole('button', { name: 'Resolve', exact: true }).click();
+  await expect(thread).toHaveCount(0);
   await expect(page.getByRole('article', { name: `Comment ${pinNumber}` })).toHaveCount(0);
   await expect(page.locator(`[data-pin-number="${pinNumber}"]`)).toHaveCount(0);
 
   await page.getByRole('tab', { name: /Resolved/ }).click();
   const resolved = page.getByRole('article', { name: `Comment ${pinNumber}` });
-  await expect(resolved.getByRole('button', { name: 'Reopen' })).toBeVisible();
+  await expect(resolved.getByRole('button', { name: `Reopen comment ${pinNumber}` })).toBeVisible();
   await page.close();
 });
 
@@ -151,10 +163,22 @@ test('replies, edits and deletes in the panel', async () => {
   await page.goto('/plain/');
   await page.getByRole('button', { name: /Comments panel/ }).click();
   await page.getByRole('tab', { name: /Resolved/ }).click();
-  const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
+  // Replies live in the thread popover; the card only counts them.
+  const listCard = page.getByRole('article', { name: `Comment ${pinNumber}` });
+  await expect(listCard).not.toContainText('reply');
+  const card = await openThread(page, pinNumber);
   await card.getByRole('textbox', { name: `Reply to comment ${pinNumber}` }).fill('Fixed in the next publish');
   await card.getByRole('button', { name: 'Reply', exact: true }).click();
   await expect(card.locator('.reply')).toContainText('Fixed in the next publish');
+  await expect(listCard).toContainText('1 reply');
+  await expect(listCard).not.toContainText('Fixed in the next publish');
+  // Enter sends a reply too.
+  await card.getByRole('textbox', { name: `Reply to comment ${pinNumber}` }).fill('Second');
+  await page.keyboard.press('Enter');
+  await expect(listCard).toContainText('2 replies');
+  page.once('dialog', (d) => d.accept());
+  await card.locator('.reply').last().getByRole('button', { name: 'Delete' }).click();
+  await expect(listCard).toContainText('1 reply');
 
   await card.locator('.reply').getByRole('button', { name: 'Edit' }).click();
   await card.getByRole('textbox', { name: 'Edit comment' }).fill('Fixed in publish 42');
@@ -193,6 +217,7 @@ test('a card from another page navigates there and focuses the pin', async () =>
 
   await page.waitForURL(`**/plain/pricing.html#stagepin-${studioPin}`);
   await expect(page.getByRole('article', { name: `Comment ${studioPin}` })).toHaveClass(/selected/);
+  await expect(page.getByRole('dialog', { name: `Comment ${studioPin} thread` })).toBeVisible();
   await expect(page.locator(`[data-pin-number="${studioPin}"]`)).toBeVisible();
   await page.close();
 });

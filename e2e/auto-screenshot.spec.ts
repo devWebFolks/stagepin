@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { API, center, DEV_EMAIL, signInDashboard, widgetSignIn } from './helpers';
+import { API, center, DEV_EMAIL, signInDashboard, widgetSignIn, openThread } from './helpers';
 
 // The composer's "automatic screenshot" checkbox: on by default; when on, Post renders
 // the visible viewport (without the widget) and attaches it to the comment.
@@ -68,8 +68,8 @@ test('with the checkbox on, Post attaches a viewport screenshot', async () => {
   const comment = (await (await attached).json()).comment as { number: number; hasScreenshot: boolean };
   expect(comment.hasScreenshot).toBe(true);
 
-  await page.getByRole('button', { name: /Comments panel/ }).click();
-  const img = page.getByRole('article', { name: `Comment ${comment.number}` }).getByRole('img', { name: 'Screenshot attached to the comment' });
+  const thread = await openThread(page, comment.number);
+  const img = thread.getByRole('img', { name: 'Screenshot attached to the comment' });
   await expect(img).toBeVisible();
   const size = await img.evaluate(async (el: HTMLImageElement) => {
     await el.decode();
@@ -87,6 +87,7 @@ test('with the checkbox on, Post attaches a viewport screenshot', async () => {
   // Viewport aspect ratio (1280 × 800, scrollbar aside), not the full page height.
   expect(size.w / size.h).toBeGreaterThan(1.4);
   expect(size.w / size.h).toBeLessThan(1.7);
+  await thread.getByRole('button', { name: 'Close comment' }).click();
   await page.getByRole('button', { name: /Comments panel/ }).click();
 });
 

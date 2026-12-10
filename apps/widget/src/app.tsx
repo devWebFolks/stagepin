@@ -1,4 +1,4 @@
-import { initial } from './initial';
+import { avatarColor, initial } from './initial';
 import { useEffect, useState } from 'preact/hooks';
 import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
@@ -11,9 +11,12 @@ import { useFrameTick, useResolvedAnchors } from './hooks';
 import { prepareScreenshot } from './image';
 import { Panel, type CardActions, type PlacementStatus, type Scope, type Tab } from './panel';
 import type { Session } from './session';
+import { Thread } from './thread';
 import { currentPageUrl, PIN_HASH, pinHash } from './util';
 
 type Mode = 'browse' | 'comment';
+/** Keep in step with `.panel { width }` in styles.ts. */
+const PANEL_WIDTH = 300;
 type Draft = { anchor: Anchor; element: Element; x: number; y: number; key: number };
 type Placement = { status: 'visible'; x: number; y: number } | { status: 'hidden' | 'detached' };
 
@@ -87,7 +90,16 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const placements = new Map(comments.map((c) => [c.id, place(c, resolved.get(c.id)?.element)]));
   const openOnPage = comments.filter((c) => c.status === 'open');
   const showResolvedPins = panelOpen && tab === 'resolved' && scope === 'page';
-  const pinned = comments.filter((c) => c.status === 'open' || showResolvedPins);
+  const pinned = comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId);
+  // The thread popover belongs to a comment of this page; the composer takes its place.
+  const openComment = draft ? undefined : comments.find((c) => c.id === selectedId);
+  const openPlacement = openComment ? placements.get(openComment.id) : undefined;
+  // The name this person has commented under, for the avatar next to the reply field.
+  const myName =
+    session.displayName ||
+    comments.flatMap((c) => [c, ...c.replies]).find((m) => m.mine)?.authorName ||
+    'You';
+  const panelWidth = panelOpen && window.innerWidth >= 480 ? PANEL_WIDTH : 0;
 
   const source = scope === 'page' ? comments : (all ?? []);
   const listed = source.filter((c) => (tab === 'active' ? c.status === 'open' : c.status === 'resolved'));
@@ -176,6 +188,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     setStatus: async (c, status) => {
       const res = await api.updateComment(c.id, { status });
       if ('comment' in res) update((list) => replaceRoot(list, res.comment));
+      // Like Figma: a resolved comment leaves the canvas, so its popover closes.
+      if (status === 'resolved' && c.id === selectedId) setSelectedId(null);
     },
     editBody: async (id, body) => {
       const res = await api.updateComment(id, { body });
@@ -185,6 +199,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     remove: async (id) => {
       await api.deleteComment(id);
       update((list) => removeAny(list, id));
+      if (id === selectedId) setSelectedId(null);
     },
     reply: async (c, body, name) => {
       await ensureName(name);
@@ -212,6 +227,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
             const el = pickElement(host, e.clientX, e.clientY);
             if (!el) return;
             setHoverEl(null);
+            setSelectedId(null);
             setDraft({
               anchor: captureAnchor(el, { clientX: e.clientX, clientY: e.clientY }),
               element: el,
@@ -237,11 +253,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
               class={`pin${c.status === 'resolved' ? ' resolved' : ''}${c.id === selectedId ? ' selected' : ''}`}
               data-pin-number={c.number}
               aria-label={`Comment ${c.number} by ${c.authorName}`}
-              style={{ transform: `translate(${p.x}px, ${p.y}px)` }}
-              onClick={() => {
-                setScope('page');
-                openThread(c);
-              }}
+              style={{ transform: `translate(${p.x}px, ${p.y}px)`, background: avatarColor(c.authorName) }}
+              aria-expanded={c.id === selectedId}
+              onClick={() => setSelectedId(c.id === selectedId ? null : c.id)}
             >
               {initial(c.authorName)}
             </button>
@@ -289,7 +303,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           scope={scope}
           counts={counts}
           isMember={isMember}
-          needsName={needsName}
           selectedId={selectedId}
           statusOf={statusOf}
           actions={actions}
@@ -297,6 +310,21 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           onTab={setTab}
           onScope={setScope}
           onClose={() => setPanelOpen(false)}
+        />
+      )}
+
+      {openComment && (
+        <Thread
+          key={openComment.id}
+          comment={openComment}
+          pin={openPlacement?.status === 'visible' ? { x: openPlacement.x, y: openPlacement.y } : null}
+          status={openPlacement?.status ?? 'detached'}
+          rightEdge={window.innerWidth - panelWidth}
+          isMember={isMember}
+          needsName={needsName}
+          myName={myName}
+          actions={actions}
+          onClose={() => setSelectedId(null)}
         />
       )}
 

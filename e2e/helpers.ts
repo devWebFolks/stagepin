@@ -124,3 +124,13 @@ export async function commentOn(page: Page, target: Locator, body: string, opts:
   await toolbar.getByRole('button', { name: 'Browse', exact: true }).click();
   return number;
 }
+
+/** Opens the sidebar if needed, clicks the comment's card and returns its thread popover. */
+export async function openThread(page: Page, number: number): Promise<Locator> {
+  const panelButton = page.getByRole('button', { name: /Comments panel/ });
+  if ((await panelButton.getAttribute('aria-expanded')) !== 'true') await panelButton.click();
+  await page.getByRole('button', { name: `Show comment ${number} on the page` }).click();
+  const thread = page.getByRole('dialog', { name: `Comment ${number} thread` });
+  await expect(thread).toBeVisible();
+  return thread;
+}
