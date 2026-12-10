@@ -23,7 +23,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 /* 16 px inputs stop iOS Safari from zooming the page on focus. */
 @media (pointer: coarse) {
   textarea, input { font-size: 16px; }
-  .pin { width: 32px; height: 32px; margin: -16px 0 0 -16px; line-height: 28px; }
+  .pin { width: 36px; height: 36px; margin: -36px 0 0 0; line-height: 32px; font-size: 15px; }
   .seg button, .tb { min-height: 36px; }
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -52,16 +52,17 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   position: fixed;
   top: 0;
   left: 0;
-  width: 26px;
-  height: 26px;
-  margin: -13px 0 0 -13px;
+  /* A comment bubble: round, with a sharp bottom-left corner that sits on the commented spot. */
+  width: 30px;
+  height: 30px;
+  margin: -30px 0 0 0;
   border: 2px solid var(--surface);
-  border-radius: 50%;
+  border-radius: 50% 50% 50% 0;
   background: var(--accent);
   color: var(--accent-ink);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 22px;
+  line-height: 26px;
   text-align: center;
   padding: 0;
   pointer-events: auto;

@@ -27,11 +27,13 @@ export async function center(locator: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };
 }
 
-/** The pin's centre must sit inside the target element's box. */
+/** The pin is a bubble whose bottom-left tip marks the spot: the tip must sit inside the target's box. */
 export async function expectPinOn(page: Page, pin: Locator, target: Locator) {
   await expect(pin).toBeVisible();
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  const p = await center(pin);
+  const pinBox = (await center(pin)).box;
+  // One pixel inside the corner, so a tip exactly on the target's edge still counts.
+  const p = { x: pinBox.x + 1, y: pinBox.y + pinBox.height - 1 };
   const { box } = await center(target);
   expect(p.x).toBeGreaterThanOrEqual(box.x);
   expect(p.x).toBeLessThanOrEqual(box.x + box.width);

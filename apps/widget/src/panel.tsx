@@ -1,3 +1,4 @@
+import { initial } from './initial';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browserLabel, contextBadge, deviceLabel, osLabel, viewportLabel } from '@stagepin/shared/context';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
@@ -282,8 +283,12 @@ function CommentCard({ comment: c, selected, status, showPage, isMember, needsNa
     <article ref={ref} class={`card${selected ? ' selected' : ''}`} aria-label={`Comment ${c.number}`} data-comment-number={c.number}>
       <button type="button" class="select" onClick={() => actions.select(c)} aria-label={`Show comment ${c.number} on the page`}>
         <span class="meta">
-          <span class={`num${c.status === 'resolved' ? ' resolved' : ''}`}>{c.number}</span>
+          <span class={`num${c.status === 'resolved' ? ' resolved' : ''}`} aria-hidden="true">
+            {initial(c.authorName)}
+          </span>
           <span class="author">{c.authorName}</span>
+          {/* The pin shows the author's initial; the number is what the dashboard lists. */}
+          <span title={`Comment ${c.number}`}>#{c.number}</span>
           <span>{relativeTime(c.createdAt)}</span>
           {c.context && <span class="badge neutral">{contextBadge(c.context)}</span>}
         </span>

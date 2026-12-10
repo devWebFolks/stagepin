@@ -1,3 +1,4 @@
+import { initial } from './initial';
 import { useEffect, useState } from 'preact/hooks';
 import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
@@ -242,7 +243,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
                 openThread(c);
               }}
             >
-              {c.number}
+              {initial(c.authorName)}
             </button>
           );
         })}
@@ -270,10 +271,10 @@ export function App({ api, host, session: initialSession, initialComments, onSes
               try {
                 const pins = pinned.flatMap((c) => {
                   const p = placements.get(c.id);
-                  return p?.status === 'visible' ? [{ x: p.x, y: p.y, label: String(c.number), resolved: c.status === 'resolved' }] : [];
+                  return p?.status === 'visible' ? [{ x: p.x, y: p.y, label: initial(c.authorName), resolved: c.status === 'resolved' }] : [];
                 });
                 const own = place(comment, draft.element);
-                if (own.status === 'visible') pins.push({ x: own.x, y: own.y, label: String(comment.number), resolved: false });
+                if (own.status === 'visible') pins.push({ x: own.x, y: own.y, label: initial(comment.authorName), resolved: false });
                 const shot = await prepareScreenshot(await captureViewport(host, draft.element, pins));
                 const res = await api.updateComment(comment.id, { screenshotPath: (await api.upload(shot)).screenshotPath });
                 if ('comment' in res) comment = res.comment;

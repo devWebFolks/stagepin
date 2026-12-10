@@ -101,17 +101,19 @@ const captureViewport: CaptureViewport = async (exclude, mark, pins = []) => {
     const k = canvas.width / width;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `600 ${12 * k}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
+    ctx.font = `600 ${13 * k}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
     for (const pin of pins) {
       ctx.beginPath();
-      ctx.arc(pin.x * k, pin.y * k, 12 * k, 0, Math.PI * 2);
+      // The same bubble as the live pin: its sharp bottom-left corner is the commented spot.
+      const size = 30 * k;
+      ctx.roundRect(pin.x * k, pin.y * k - size, size, size, [size / 2, size / 2, size / 2, 0]);
       ctx.fillStyle = pin.resolved ? '#ffffff' : MARK_COLOR;
       ctx.fill();
       ctx.lineWidth = 2 * k;
       ctx.strokeStyle = pin.resolved ? MARK_COLOR : '#ffffff';
       ctx.stroke();
       ctx.fillStyle = pin.resolved ? MARK_COLOR : '#ffffff';
-      ctx.fillText(pin.label, pin.x * k, pin.y * k + 0.5 * k);
+      ctx.fillText(pin.label, pin.x * k + size / 2, pin.y * k - size / 2 + 0.5 * k);
     }
   }
   return new Promise<Blob>((resolve, reject) =>
