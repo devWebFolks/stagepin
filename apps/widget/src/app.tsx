@@ -80,7 +80,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const [tab, setTab] = useState<Tab>('active');
   const [scope, setScope] = useState<Scope>('page');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
 
   useFrameTick();
   const resolved = useResolvedAnchors(comments);
@@ -328,39 +327,27 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         />
       )}
 
-      {collapsed ? (
-        <button
-          type="button"
-          class="launcher"
-          aria-label={`Show ${BRAND.name} toolbar, ${openOnPage.length} open comments`}
-          onClick={() => setCollapsed(false)}
-        >
-          {openOnPage.length}
-        </button>
-      ) : (
-        <div class="toolbar" role="toolbar" aria-label={BRAND.name}>
-          <div class="seg" role="group" aria-label="Mode">
-            <button type="button" aria-pressed={mode === 'browse'} onClick={() => switchMode('browse')}>
-              Browse
-            </button>
-            <button type="button" aria-pressed={mode === 'comment'} onClick={() => switchMode('comment')}>
-              Comment
-            </button>
-          </div>
-          <button
-            type="button"
-            class="tb"
-            aria-label={`Comments panel, ${openOnPage.length} open`}
-            aria-expanded={panelOpen}
-            onClick={() => setPanelOpen((v) => !v)}
-          >
-            <span class="count">{openOnPage.length}</span>
+      <div class="toolbar" role="toolbar" aria-label={BRAND.name}>
+        <div class="seg" role="group" aria-label="Mode">
+          <button type="button" aria-pressed={mode === 'browse'} onClick={() => switchMode('browse')}>
+            Browse
           </button>
-          <button type="button" class="tb" aria-label="Collapse toolbar" onClick={() => setCollapsed(true)}>
-            ×
+          <button type="button" aria-pressed={mode === 'comment'} onClick={() => switchMode('comment')}>
+            Comment
           </button>
         </div>
-      )}
+        {/* The count of open comments sits on the corner of Comment; clicking it opens the list. */}
+        <button
+          type="button"
+          class={`tb-count${openOnPage.length === 0 ? ' none' : ''}`}
+          aria-label={`Comments panel, ${openOnPage.length} open`}
+          title="Show all comments"
+          aria-expanded={panelOpen}
+          onClick={() => setPanelOpen((v) => !v)}
+        >
+          {openOnPage.length > 99 ? '99+' : openOnPage.length}
+        </button>
+      </div>
     </>
   );
 }

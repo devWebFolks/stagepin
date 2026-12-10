@@ -24,7 +24,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 @media (pointer: coarse) {
   textarea, input { font-size: 16px; }
   .pin { width: 36px; height: 36px; margin: -36px 0 0 0; line-height: 32px; font-size: 15px; }
-  .seg button, .tb { min-height: 36px; }
+  .seg button { min-height: 36px; }
+  .tb-count { min-width: 24px; height: 24px; top: -10px; right: -8px; }
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -69,7 +70,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
-.toolbar, .launcher {
+.toolbar {
   position: fixed;
   bottom: 16px;
   left: 50%;
@@ -83,23 +84,33 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   border-radius: 999px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
 }
-.launcher { padding: 6px 14px; font-weight: 600; }
 .seg { display: flex; background: #f3f4f6; border-radius: 999px; padding: 2px; }
-.seg button, .tb {
+.seg button {
   border: 0;
   background: transparent;
   border-radius: 999px;
   padding: 6px 12px;
 }
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-.tb .count {
-  display: inline-block;
+/* A notification-style badge on the top right corner of Comment. */
+.tb-count {
+  position: absolute;
+  top: -6px;
+  right: -4px;
   min-width: 20px;
-  padding: 0 6px;
+  height: 20px;
+  padding: 0 5px;
+  border: 2px solid var(--surface);
   border-radius: 999px;
-  background: #f3f4f6;
-  font-weight: 600;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
 }
+.tb-count.none { background: #9ca3af; }
 
 .composer {
   position: fixed;
@@ -210,7 +221,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   color: var(--muted);
 }
 .tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-.tabs .count, .tb .count {
+.tabs .count {
   display: inline-block;
   min-width: 20px;
   padding: 0 6px;
