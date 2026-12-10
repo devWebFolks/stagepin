@@ -16,6 +16,10 @@ export type CardActions = {
   remove: (id: string) => Promise<void>;
   reply: (c: CommentDTO, body: string, name?: string) => Promise<void>;
   screenshot: (id: string) => Promise<Blob>;
+  /** Starts loading what a shareable link needs, so that copying can happen within the click. */
+  prepareLink: () => void;
+  /** A link that gives the widget to whoever opens it and lands on the comment. */
+  linkTo: (c: CommentDTO) => string;
 };
 
 type PanelProps = {

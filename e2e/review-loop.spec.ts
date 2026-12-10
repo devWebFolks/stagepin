@@ -280,3 +280,34 @@ test('a member resolves and archives a comment from the dashboard; archived comm
   await site.close();
   await dash.close();
 });
+
+test('Copy link on a comment gives a link that opens the widget on that comment for a colleague', async ({ browser }) => {
+  await member.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: STAGING });
+  const page = await member.newPage();
+  await page.goto('/plain/pricing.html');
+  const number = await lastPinNumber(page);
+  const thread = await openThread(page, number);
+  await thread.getByRole('button', { name: 'More actions' }).click();
+  const shared = page.waitForResponse((r) => r.url().includes('/v1/share-token'));
+  await shared;
+  await thread.getByRole('menuitem', { name: 'Copy link' }).click();
+  await expect(thread).toContainText('Link copied');
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(new URL(link).searchParams.get('review')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(new URL(link).hash).toBe(`#stagepin-${number}`);
+
+  // A colleague with no session: the widget appears, the thread is open, the token leaves the URL.
+  const fresh = await browser.newContext();
+  const theirs = await fresh.newPage();
+  await theirs.goto(link);
+  await expect(theirs.getByRole('dialog', { name: `Comment ${number} thread` })).toBeVisible();
+  expect(new URL(theirs.url()).searchParams.get('review')).toBeNull();
+  await fresh.close();
+
+  // The member opening the same link stays a member instead of turning into a guest.
+  await page.goto(link);
+  const again = page.getByRole('dialog', { name: `Comment ${number} thread` });
+  await expect(again).toBeVisible();
+  await expect(again.getByRole('button', { name: 'Resolve', exact: true })).toBeVisible();
+  await page.close();
+});

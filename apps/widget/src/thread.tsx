@@ -4,7 +4,7 @@ import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import type { CardActions, PlacementStatus } from './panel';
-import { errorMessage, pinHash, relativeTime } from './util';
+import { errorMessage, relativeTime } from './util';
 
 const WIDTH = 360;
 const PIN = 30;
@@ -266,7 +266,12 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, needsName
       <header>
         <span class="title">Comment</span>
         <span class="thread-tools">
-          <button type="button" class="tool" aria-label="More actions" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
+          <button type="button" class="tool" aria-label="More actions" aria-haspopup="menu" aria-expanded={menu} onClick={() => {
+              // Copy link needs the share token; fetch it before the click that copies.
+              actions.prepareLink();
+              setMenu((v) => !v);
+            }}
+          >
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
               <circle cx="3" cy="8" r="1.4" />
               <circle cx="8" cy="8" r="1.4" />
@@ -312,7 +317,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, needsName
                 role="menuitem"
                 onClick={() => {
                   void navigator.clipboard
-                    ?.writeText(c.pageUrl + pinHash(c.number))
+                    ?.writeText(actions.linkTo(c))
                     .then(() => setCopied(true))
                     .catch(() => undefined);
                   setMenu(false);

@@ -1,5 +1,5 @@
 import { avatarColor, initial } from './initial';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
@@ -80,6 +80,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const [tab, setTab] = useState<Tab>('active');
   const [scope, setScope] = useState<Scope>('page');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  // Review token for shareable comment links: undefined until asked for, null when there is none.
+  const shareToken = useRef<string | null | undefined>(undefined);
 
   useFrameTick();
   const resolved = useResolvedAnchors(comments);
@@ -206,6 +209,23 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       update((list) => upsertReply(list, reply));
     },
     screenshot: (id) => api.screenshot(id),
+    prepareLink: () => {
+      if (shareToken.current !== undefined) return;
+      shareToken.current = null;
+      api
+        .shareToken()
+        .then((token) => {
+          shareToken.current = token;
+        })
+        .catch(() => {
+          // Without a token the link still points at the comment for people who have access.
+        });
+    },
+    linkTo: (c) => {
+      const url = new URL(c.pageUrl);
+      if (shareToken.current) url.searchParams.set('review', shareToken.current);
+      return url.toString() + pinHash(c.number);
+    },
   };
 
   const statusOf = (c: CommentDTO): PlacementStatus =>

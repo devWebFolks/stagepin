@@ -256,6 +256,41 @@ describe('retention', () => {
   });
 });
 
+describe('share token for comment links', () => {
+  const share = (token: string | undefined) => widget('POST', q('/share-token'), token);
+  const opens = async (reviewToken: string) =>
+    (await widget('POST', '/guest/session', undefined, { projectKey: project.publicKey, reviewToken })).status;
+
+  it('a guest shares the review link they came through', async () => {
+    const link = await dash('POST', `/projects/${project.id}/review-links`, owner, { label: 'Round 9', targetUrl: `${STAGING}/p/` });
+    const session = await widget('POST', '/guest/session', undefined, { projectKey: project.publicKey, reviewToken: link.body.token });
+    const res = await share(session.body.token);
+    expect(res.body.reviewToken).toBe(link.body.token);
+  });
+
+  it('a member gets one "Comment links" review link, made on first use and replaced after a revoke', async () => {
+    const first = await share(memberToken);
+    expect(first.status).toBe(201);
+    expect(first.body.reviewToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(await opens(first.body.reviewToken)).toBe(201);
+    // The same link is reused, and the dashboard lists it so it can be revoked.
+    expect((await share(memberToken)).body.reviewToken).toBe(first.body.reviewToken);
+    const links = (await dash('GET', `/projects/${project.id}/review-links`, owner)).body.links as { id: string; label: string }[];
+    const mine = links.filter((l) => l.label === 'Comment links');
+    expect(mine).toHaveLength(1);
+
+    await dash('PATCH', `/projects/${project.id}/review-links/${mine[0]!.id}`, owner, { revoked: true });
+    expect(await opens(first.body.reviewToken)).toBeGreaterThanOrEqual(400);
+    const next = await share(memberToken);
+    expect(next.body.reviewToken).not.toBe(first.body.reviewToken);
+    expect(await opens(next.body.reviewToken)).toBe(201);
+  });
+
+  it('needs a widget session', async () => {
+    expect((await share(undefined)).status).toBe(401);
+  });
+});
+
 describe('comment numbers', () => {
   it('never repeat within a project, across review links, simultaneous posts and deletes', async () => {
     // Guests A and B came through two different review links of the same project.

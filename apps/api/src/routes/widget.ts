@@ -18,6 +18,8 @@ import {
   type GuestSessionResponse,
   type ListCommentsResponse,
   type ListPagesResponse,
+  SHARE_LINK_LABEL,
+  type ShareTokenResponse,
 } from '@stagepin/shared/schemas';
 import { z } from 'zod';
 import { authenticateWidget, authorName, issueGuestToken } from '../auth';
@@ -34,7 +36,7 @@ import {
   recentWrites,
   replyDto,
 } from '../comments';
-import { nowIso, sha256Hex } from '../crypto';
+import { decryptText, encryptText, nowIso, randomToken, sha256Hex } from '../crypto';
 import { recentUploads, requireOwnUpload, storeUpload, UPLOADS_PER_MINUTE } from '../uploads';
 import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
@@ -87,6 +89,47 @@ widgetRoutes.patch('/guest/me', async (c) => {
     .bind(input.displayName, input.email ?? null, principal.guestId)
     .run();
   return c.json<GuestMeResponse>({ guestId: principal.guestId, displayName: input.displayName, email: input.email ?? null });
+});
+
+/**
+ * The review token for "Copy link" on a comment, so the person who opens the link gets
+ * the widget and lands on the comment. A guest shares the link they came through, which
+ * gives nobody more access than the guest already has. A member shares the project's
+ * "Comment links" review link, created on first use; revoking it in the dashboard turns
+ * every copied comment link off without touching the links sent to clients.
+ */
+widgetRoutes.post('/share-token', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  const tokenOf = async (urlEnc: string | null | undefined) => {
+    const url = await decryptText(urlEnc, c.env.JWT_SECRET);
+    return url ? new URL(url).searchParams.get('review') : null;
+  };
+
+  if (principal.kind === 'guest') {
+    const link = await c.env.DB.prepare('SELECT url_enc FROM review_links WHERE id = ? AND project_id = ? AND revoked_at IS NULL')
+      .bind(principal.reviewLinkId, project.id)
+      .first<{ url_enc: string | null }>();
+    return c.json<ShareTokenResponse>({ reviewToken: await tokenOf(link?.url_enc) });
+  }
+
+  const existing = await c.env.DB.prepare(
+    `SELECT url_enc FROM review_links
+      WHERE project_id = ? AND label = ? AND revoked_at IS NULL AND url_enc IS NOT NULL
+      ORDER BY created_at DESC LIMIT 1`,
+  )
+    .bind(project.id, SHARE_LINK_LABEL)
+    .first<{ url_enc: string }>();
+  const known = await tokenOf(existing?.url_enc);
+  if (known) return c.json<ShareTokenResponse>({ reviewToken: known });
+
+  const token = randomToken();
+  const target = new URL(`https://${project.allowedHosts[0]}/`);
+  target.searchParams.set('review', token);
+  await c.env.DB.prepare('INSERT INTO review_links (id, project_id, token_hash, label, created_by, url_enc) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), project.id, await sha256Hex(token), SHARE_LINK_LABEL, principal.userId, await encryptText(target.toString(), c.env.JWT_SECRET))
+    .run();
+  return c.json<ShareTokenResponse>({ reviewToken: token }, 201);
 });
 
 const projectKeyQuery = (c: Ctx) => parse(ProjectKeySchema, c.req.query('projectKey'));

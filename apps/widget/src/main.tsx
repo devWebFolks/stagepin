@@ -151,24 +151,28 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
     },
   };
 
-  // A review link is exchanged for a guest session, then removed from the URL.
+  // The review token leaves the URL either way. Someone who already has a working session
+  // (a member, or a guest who has given their name) keeps it when they open a review or
+  // comment link; only without one is the token exchanged for a new guest session.
   const reviewToken = stripParam('review');
-  if (reviewToken) {
-    try {
-      const { token } = await api.guestSession(reviewToken);
-      saveSession(projectKey, { token, kind: 'guest' });
-    } catch {
-      // Revoked or unknown link: fall through to any stored session.
-    }
-  }
   const wantsSignIn = stripParam(BRAND.slug) === 'signin';
 
   watchNavigation(() => {
     widget.onNavigate().catch(() => {});
   });
 
-  const session = loadSession(projectKey);
-  const comments = session ? await widget.loadComments(session) : null;
+  let session = loadSession(projectKey);
+  let comments = session ? await widget.loadComments(session) : null;
+  if (!comments && reviewToken) {
+    try {
+      const { token } = await api.guestSession(reviewToken);
+      session = { token, kind: 'guest' };
+      saveSession(projectKey, session);
+      comments = await widget.loadComments(session);
+    } catch {
+      // Revoked or unknown link: nothing to show.
+    }
+  }
   if (session && comments) {
     widget.showApp(session, comments);
   } else if (wantsSignIn) {

@@ -73,6 +73,12 @@ export class WidgetApi {
     return this.request('POST', '/guest/session', { projectKey: this.projectKey, reviewToken });
   }
 
+  /** Review token for shareable comment links; null when the API cannot give one. */
+  async shareToken(): Promise<string | null> {
+    const res = await this.request<{ reviewToken: string | null }>('POST', this.withKey('/share-token'));
+    return res.reviewToken;
+  }
+
   updateGuest(displayName: string): Promise<GuestMeResponse> {
     return this.request('PATCH', '/guest/me', { projectKey: this.projectKey, displayName });
   }

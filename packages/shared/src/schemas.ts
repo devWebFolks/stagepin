@@ -188,6 +188,10 @@ export const GuestSessionRequestSchema = z.object({
   reviewToken: ReviewTokenSchema,
 });
 export type GuestSessionResponse = { token: string; guestId: string };
+/** The review token to put into a shareable comment link; null when none can be given. */
+export type ShareTokenResponse = { reviewToken: string | null };
+/** Label of the review link that carries comment links copied by members. */
+export const SHARE_LINK_LABEL = 'Comment links';
 
 export const GuestMeRequestSchema = z.object({
   displayName: z.string().trim().min(1).max(60),
