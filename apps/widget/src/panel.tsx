@@ -1,9 +1,8 @@
-import { useEffect, useRef } from 'preact/hooks';
-import { contextBadge } from '@stagepin/shared/context';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CommentDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
-import { relativeTime } from './util';
+import { exactTime, relativeTime } from './util';
 
 export type Tab = 'active' | 'resolved';
 export type Scope = 'page' | 'all';
@@ -11,6 +10,8 @@ export type PlacementStatus = 'visible' | 'hidden' | 'detached' | 'elsewhere';
 
 export type CardActions = {
   select: (c: CommentDTO) => void;
+  /** Outlines the comment's element on the page while its card is pointed at or focused. */
+  highlight: (c: CommentDTO | null) => void;
   setStatus: (c: CommentDTO, status: 'open' | 'resolved') => Promise<void>;
   editBody: (id: string, body: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
@@ -52,30 +53,32 @@ export function Panel(props: PanelProps) {
             Resolved <span class="count">{counts.resolved}</span>
           </button>
         </div>
+        <select
+          class="pages"
+          aria-label="Pages"
+          value={scope}
+          onChange={(e) => onScope(e.currentTarget.value === 'all' ? 'all' : 'page')}
+        >
+          <option value="page">This page</option>
+          <option value="all">All pages</option>
+        </select>
         <button type="button" class="btn icon" aria-label="Close comments panel" title="Hide comments" onClick={onClose}>
           ×
         </button>
       </header>
-      <div class="scope" role="group" aria-label="Pages">
-        <button type="button" aria-pressed={scope === 'page'} onClick={() => onScope('page')}>
-          This page
-        </button>
-        <button type="button" aria-pressed={scope === 'all'} onClick={() => onScope('all')}>
-          All pages
-        </button>
-      </div>
       {props.loading ? (
         <p class="empty">Loading…</p>
       ) : comments.length === 0 ? (
         <p class="empty">{tab === 'active' ? 'No open comments.' : 'No resolved comments.'}</p>
       ) : (
-        <ol>
+        <ol onKeyDown={stepCards}>
           {comments.map((c) => (
             <li key={c.id}>
               <CommentCard
                 comment={c}
                 selected={c.id === selectedId}
                 status={props.statusOf(c)}
+                showPage={scope === 'all'}
                 isMember={props.isMember}
                 actions={props.actions}
               />
@@ -91,43 +94,88 @@ type CardProps = {
   comment: CommentDTO;
   selected: boolean;
   status: PlacementStatus;
+  /** In the list of all pages each card names its page. */
+  showPage: boolean;
   isMember: boolean;
   actions: CardActions;
 };
 
-/** People in the thread, the author first, each once. */
-function participants(c: CommentDTO): string[] {
-  return [...new Set([c.authorName, ...c.replies.map((r) => r.authorName)])];
+/** Up and down arrows move between the cards. */
+function stepCards(e: KeyboardEvent) {
+  const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+  const list = e.currentTarget;
+  if (step === 0 || !(list instanceof HTMLElement) || !(e.target instanceof Element)) return;
+  const cards = Array.from(list.querySelectorAll<HTMLElement>('.select'));
+  const at = cards.findIndex((card) => card.closest('li')?.contains(e.target as Element));
+  const next = cards[at + step];
+  if (at < 0 || !next) return;
+  e.preventDefault();
+  next.focus();
+}
+
+/** The comment's screenshot in small, loaded when the card scrolls into view. */
+function Thumb({ id, load }: { id: string; load: (id: string) => Promise<Blob> }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ref.current) return;
+    let alive = true;
+    let objectUrl: string | null = null;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      observer.disconnect();
+      load(id)
+        .then((blob) => {
+          if (!alive) return;
+          objectUrl = URL.createObjectURL(blob);
+          setUrl(objectUrl);
+        })
+        .catch(() => undefined); // the empty frame stays
+    });
+    observer.observe(ref.current);
+    return () => {
+      alive = false;
+      observer.disconnect();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [id]);
+  return (
+    <span ref={ref} class="thumb-shot" title="Has a screenshot">
+      {url && <img src={url} alt="" />}
+    </span>
+  );
 }
 
 /**
- * A compact list entry: who, where, when, on what device, and up to three lines of the
- * comment. Clicking it goes to the comment and opens its thread next to the pin.
+ * A compact list entry: who and when, then up to three lines of the comment, then its
+ * screenshot and replies. Clicking it goes to the comment and opens its thread.
  */
-function CommentCard({ comment: c, selected, status, isMember, actions }: CardProps) {
+function CommentCard({ comment: c, selected, status, showPage, isMember, actions }: CardProps) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest' });
   }, [selected]);
 
-  const people = participants(c);
   const replies = c.replies.length;
   return (
     <article ref={ref} class={`card${selected ? ' selected' : ''}`} aria-label={`Comment ${c.number}`} data-comment-number={c.number}>
-      <button type="button" class="select" onClick={() => actions.select(c)} aria-label={`Show comment ${c.number} on the page`}>
-        <span class="avatars">
-          {people.slice(0, 3).map((name) => (
-            <Avatar key={name} name={name} />
-          ))}
-          {people.length > 3 && <span class="more">+{people.length - 3}</span>}
-        </span>
-        <span class="where">
-          #{c.number} · {c.pagePath}
-        </span>
+      <button
+        type="button"
+        class="select"
+        onClick={() => actions.select(c)}
+        onMouseEnter={() => actions.highlight(c)}
+        onMouseLeave={() => actions.highlight(null)}
+        onFocus={() => actions.highlight(c)}
+        onBlur={() => actions.highlight(null)}
+        aria-label={`Show comment ${c.number} on the page`}
+      >
         <span class="who">
-          <span class="author">{c.authorName}</span> <span class="time">{relativeTime(c.createdAt)}</span>
+          <Avatar name={c.authorName} />
+          <span class="author">{c.authorName}</span>
+          <span class="time" title={exactTime(c.createdAt)}>
+            {relativeTime(c.createdAt)}
+          </span>
         </span>
-        {c.context && <span class="device">{contextBadge(c.context)}</span>}
         <span class="excerpt">{c.body}</span>
         {status === 'hidden' && (
           <span class="badge" title="The element is on the page but not shown right now, for example in an inactive slide or at this screen size. Click the comment to go to its section.">
@@ -135,12 +183,14 @@ function CommentCard({ comment: c, selected, status, isMember, actions }: CardPr
           </span>
         )}
         {status === 'detached' && <span class="badge">Location not found</span>}
-        {(replies > 0 || c.hasScreenshot) && (
-          <span class="foot">
+        <span class="foot">
+          {c.hasScreenshot && <Thumb id={c.id} load={actions.screenshot} />}
+          <span class="meta">
+            <span>#{c.number}</span>
+            {showPage && <span class="where">{c.pagePath}</span>}
             {replies > 0 && <span class="replies-link">{replies === 1 ? '1 reply' : `${replies} replies`}</span>}
-            {c.hasScreenshot && <span class="has-shot">Screenshot</span>}
           </span>
-        )}
+        </span>
       </button>
       {isMember && (
         <button

@@ -12,6 +12,7 @@ type ProjectRow = {
   public_key: string;
   allowed_hosts: string;
   archived_at: string | null;
+  widget_seen_at: string | null;
   created_at: string;
 };
 
@@ -64,6 +65,16 @@ export async function requireWidgetProject(env: Env, projectKey: string, origin:
   return project;
 }
 
+/** How stale "last seen" may get: every page view starts the widget, most need no write. */
+const SEEN_EVERY_MS = 5 * 60 * 1000;
+
+/** Records that the snippet is live on a staging host. */
+export async function markWidgetSeen(env: Env, projectId: string, now = Date.now()): Promise<void> {
+  await env.DB.prepare('UPDATE projects SET widget_seen_at = ? WHERE id = ? AND (widget_seen_at IS NULL OR widget_seen_at < ?)')
+    .bind(new Date(now).toISOString(), projectId, new Date(now - SEEN_EVERY_MS).toISOString())
+    .run();
+}
+
 // ---- Dashboard ----
 
 const DTO_SELECT = `
@@ -71,10 +82,17 @@ const DTO_SELECT = `
     SELECT COUNT(*) FROM comments
      WHERE comments.project_id = projects.id AND comments.parent_id IS NULL
        AND comments.status = 'open' AND comments.deleted_at IS NULL AND comments.archived_at IS NULL
-  ) AS open_comments
+  ) AS open_comments, (
+    SELECT MAX(created_at) FROM comments WHERE comments.project_id = projects.id AND comments.deleted_at IS NULL
+  ) AS last_comment_at, (
+    SELECT MAX(created_at) FROM comments
+     WHERE comments.project_id = projects.id AND comments.deleted_at IS NULL AND comments.author_guest_id IS NOT NULL
+  ) AS last_guest_comment_at
   FROM projects`;
 
-function toDto(row: ProjectRow & { open_comments: number }): ProjectDTO {
+type DashboardRow = ProjectRow & { open_comments: number; last_comment_at: string | null; last_guest_comment_at: string | null };
+
+function toDto(row: DashboardRow): ProjectDTO {
   return {
     id: row.id,
     name: row.name,
@@ -82,6 +100,9 @@ function toDto(row: ProjectRow & { open_comments: number }): ProjectDTO {
     allowedHosts: HostsSchema.parse(JSON.parse(row.allowed_hosts)),
     archivedAt: row.archived_at,
     openComments: row.open_comments,
+    widgetSeenAt: row.widget_seen_at,
+    lastCommentAt: row.last_comment_at,
+    lastGuestCommentAt: row.last_guest_comment_at,
     createdAt: row.created_at,
   };
 }
@@ -89,7 +110,7 @@ function toDto(row: ProjectRow & { open_comments: number }): ProjectDTO {
 export async function listWorkspaceProjects(env: Env, workspaceId: string): Promise<ProjectDTO[]> {
   const { results } = await env.DB.prepare(`${DTO_SELECT} WHERE workspace_id = ? ORDER BY archived_at IS NOT NULL, created_at DESC`)
     .bind(workspaceId)
-    .all<ProjectRow & { open_comments: number }>();
+    .all<DashboardRow>();
   return results.map(toDto);
 }
 
@@ -97,7 +118,7 @@ export async function listWorkspaceProjects(env: Env, workspaceId: string): Prom
 export async function requireWorkspaceProject(env: Env, workspaceId: string, projectId: string): Promise<ProjectDTO> {
   const row = await env.DB.prepare(`${DTO_SELECT} WHERE id = ? AND workspace_id = ?`)
     .bind(projectId, workspaceId)
-    .first<ProjectRow & { open_comments: number }>();
+    .first<DashboardRow>();
   if (!row) throw new ApiFailure('forbidden', 'No access to this project');
   return toDto(row);
 }

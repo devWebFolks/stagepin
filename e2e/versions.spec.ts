@@ -14,6 +14,8 @@ let done = 0;
 
 test.beforeAll(async ({ browser }) => {
   member = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  // A step that gets stuck says so itself, before the whole test times out.
+  member.setDefaultTimeout(8000);
   await signInDashboard(member, DEV_EMAIL);
 });
 
@@ -33,7 +35,6 @@ test('the dashboard reads a comment in a sheet and starts a new version that kee
   const dash = await member.newPage();
   await dash.goto(`${DASHBOARD}/projects`);
   await dash.getByRole('link', { name: 'Plain fixture' }).click();
-  await dash.getByRole('tab', { name: 'Comments' }).click();
 
   // The sheet: whole text, screenshot, and the way to the pin on the site.
   await dash.getByRole('row', { name: `Open comment ${kept}` }).click();
@@ -44,27 +45,49 @@ test('the dashboard reads a comment in a sheet and starts a new version that kee
   await dash.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
 
-  // A new version takes the open thread and leaves the resolved one behind.
-  await dash.getByRole('button', { name: 'New version' }).click();
-  const dialog = dash.getByRole('dialog', { name: 'Start a new version' });
-  await dialog.getByRole('textbox', { name: /Name/ }).fill('Round 2');
+  // Several at once, with a way back.
+  const list = dash.getByRole('row', { name: /Open comment/ });
+  await expect(list.first()).toBeVisible();
+  const total = await list.count();
+  await dash.getByRole('checkbox', { name: 'Select all comments' }).check();
+  await dash.getByRole('toolbar', { name: 'Selected comments' }).getByRole('button', { name: `Resolve ${total}` }).click();
+  await expect(dash.getByText('No open comments here')).toBeVisible();
+  await expect(dash.getByRole('toolbar', { name: 'Selected comments' })).toHaveCount(0);
+  await dash.getByRole('button', { name: 'Undo' }).click();
+  await expect(list).toHaveCount(total);
+
+  // Filters stay in the address.
+  const status = (name: string) => dash.getByRole('group', { name: 'Status' }).getByRole('button', { name });
+  await status('Resolved').click();
+  await expect(dash).toHaveURL(/[?&]status=resolved/);
+  await dash.reload();
+  await expect(status('Resolved')).toHaveAttribute('aria-pressed', 'true');
+  await expect(dash.getByRole('row', { name: `Open comment ${done}` })).toBeVisible();
+  await status('Open').click();
+
+  // A new round takes the open thread and leaves the resolved one behind.
+  await dash.getByRole('button', { name: 'Round: Round 1' }).click();
+  await dash.getByRole('menuitem', { name: 'Start next round…' }).click();
+  const dialog = dash.getByRole('dialog', { name: 'Start the next round' });
+  await expect(dialog).toContainText('to Round 2');
   await dialog.getByRole('button', { name: 'Start Round 2' }).click();
   await expect(dash.getByText('Round 2 started')).toBeVisible();
-  await expect(dash.getByRole('combobox', { name: 'Version' })).toContainText('Round 2 (current)');
+  await expect(dash.getByRole('button', { name: 'Round: Round 2' })).toBeVisible();
   await expect(dash.getByRole('row', { name: `Open comment ${kept}` })).toBeVisible();
   await expect(dash.getByRole('row', { name: `Open comment ${done}` })).toHaveCount(0);
 
-  await dash.getByRole('combobox', { name: 'Version' }).click();
-  await dash.getByRole('option', { name: 'Version 1' }).click();
+  await dash.getByRole('button', { name: 'Round: Round 2' }).click();
+  await dash.getByRole('menuitemradio', { name: /Round 1/ }).click();
+  await status('Resolved').click();
   await dash.getByRole('row', { name: `Open comment ${done}` }).click();
   const oldSheet = dash.getByRole('dialog', { name: `Comment #${done}` });
-  await expect(oldSheet).toContainText('Version 1');
+  await expect(oldSheet).toContainText('Round 1');
   const href = await oldSheet.getByRole('link', { name: 'Open on page' }).getAttribute('href');
   expect(new URL(href ?? '').searchParams.get('stagepin-version')).toBe('1');
 
   // The widget opens the earlier version read only, on that comment.
   await site.goto(href ?? '');
-  await expect(site.getByRole('status').filter({ hasText: 'Viewing Version 1, read only' })).toBeVisible();
+  await expect(site.getByRole('status').filter({ hasText: 'Viewing Round 1, read only' })).toBeVisible();
   const oldThread = site.getByRole('dialog', { name: `Comment ${done} thread` });
   await expect(oldThread).toBeVisible();
   await expect(oldThread.getByRole('textbox', { name: `Reply to comment ${done}` })).toHaveCount(0);
@@ -74,7 +97,7 @@ test('the dashboard reads a comment in a sheet and starts a new version that kee
   await site.getByRole('button', { name: 'Back to current' }).click();
   await expect(site.locator(`[data-pin-number="${kept}"]`)).toBeVisible();
   await expect(site.locator(`[data-pin-number="${done}"]`)).toHaveCount(0);
-  await expect(site.getByRole('combobox', { name: 'Version' })).toHaveValue('2');
+  await expect(site.getByRole('combobox', { name: 'Round' })).toHaveValue('2');
   await site.close();
   await dash.close();
 });
@@ -86,6 +109,6 @@ test('a guest sees only the current version', async ({ browser }) => {
   await page.goto(reviewUrl);
   await commentMode(page);
   await expect(page.locator(`[data-pin-number="${kept}"]`)).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Version' })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Round' })).toHaveCount(0);
   await guest.close();
 });

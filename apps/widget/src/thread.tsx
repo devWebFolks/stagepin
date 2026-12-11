@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { browserLabel, contextBadge, deviceLabel, osLabel, viewportLabel } from '@stagepin/shared/context';
+import { browserLabel, deviceLabel, osLabel, viewportLabel } from '@stagepin/shared/context';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import type { CardActions, PlacementStatus } from './panel';
-import { errorMessage, relativeTime } from './util';
+import { errorMessage, exactTime, relativeTime } from './util';
 
 const WIDTH = 360;
 const PIN = 30;
@@ -136,7 +136,9 @@ function Reply({ reply, isMember, readOnly, actions }: { reply: CommentReplyDTO;
       <div class="msg-main">
         <span class="msg-head">
           <span class="author">{reply.authorName}</span>
-          <span class="time">{relativeTime(reply.createdAt)}</span>
+          <span class="time" title={exactTime(reply.createdAt)}>
+            {relativeTime(reply.createdAt)}
+          </span>
         </span>
         {editing ? (
           <EditableBody
@@ -181,7 +183,7 @@ type ThreadProps = {
   /** Right edge the popover must stay inside (the viewport, minus the open sidebar). */
   rightEdge: number;
   isMember: boolean;
-  /** A thread of an earlier version: no replies, edits or status changes. */
+  /** A thread of an earlier round: no replies, edits or status changes. */
   readOnly?: boolean;
   needsName: boolean;
   myName: string;
@@ -266,7 +268,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
       style={{ left: `${left}px`, top: `${top}px`, width: `${width}px` }}
     >
       <header>
-        <span class="title">Comment</span>
+        <span class="title">Comment #{c.number}</span>
         <span class="thread-tools">
           <button type="button" class="tool" aria-label="More actions" aria-haspopup="menu" aria-expanded={menu} onClick={() => {
               // Copy link needs the share token; fetch it before the click that copies.
@@ -352,11 +354,9 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
             <div class="msg-main">
               <span class="msg-head">
                 <span class="author">{c.authorName}</span>
-                <span class="time">{relativeTime(c.createdAt)}</span>
-              </span>
-              <span class="sub">
-                #{c.number}
-                {c.context ? ` · ${contextBadge(c.context)}` : ''}
+                <span class="time" title={exactTime(c.createdAt)}>
+                  {relativeTime(c.createdAt)}
+                </span>
               </span>
               {editing ? (
                 <EditableBody

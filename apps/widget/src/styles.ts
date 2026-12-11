@@ -129,6 +129,20 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23666' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M4.5 6.5L8 10l3.5-3.5'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
 }
+/* Which pages the list covers, beside the status tabs. */
+.pages {
+  min-height: 28px; padding: 0 2px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
+}
+.pages:hover { background: #f3f4f6; }
+/* First run: next to the cursor once it moves, above the switch until then and on touch. */
+.hint {
+  position: fixed; bottom: 84px; left: 50%; transform: translateX(-50%);
+  padding: 8px 12px; border-radius: 8px; background: var(--ink); color: var(--surface);
+  font-size: 13px; font-weight: 500; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+.hint.following { top: 0; left: 0; bottom: auto; }
 .old-version {
   position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px);
@@ -251,7 +265,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   top: 0;
   right: 0;
   bottom: 0;
-  width: 300px;
+  width: 340px;
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -266,15 +280,16 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px 0;
+  gap: 4px;
+  padding: 8px 8px 0;
   border-bottom: 1px solid var(--line);
 }
-.tabs { display: flex; gap: 4px; }
+.tabs { display: flex; gap: 2px; margin-right: auto; }
 .tabs button {
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  padding: 8px 10px;
+  padding: 8px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -288,9 +303,6 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   font-weight: 600;
   text-align: center;
 }
-.scope { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.scope button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 10px; font-size: 12px; }
-.scope button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 .panel ol { list-style: none; margin: 0; padding: 8px; overflow-y: auto; flex: 1; }
 .card { position: relative; border-radius: 8px; }
 .card:hover { background: #f9fafb; }
@@ -299,7 +311,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: 6px;
   width: 100%;
   text-align: left;
   border: 0;
@@ -309,9 +321,9 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   line-height: 1.45;
 }
 .card .select > span { max-width: 100%; }
-.avatars { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
-.avatars .more { color: var(--muted); font-size: 12px; }
-.where, .device { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who { display: flex; align-items: center; gap: 8px; width: 100%; padding-right: 28px; }
+.who .author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who .time { flex: none; font-size: 12px; }
 .excerpt {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -321,10 +333,15 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   white-space: pre-wrap;
   word-break: break-word;
   color: var(--ink);
+  font-size: 14px;
 }
-.foot { display: flex; gap: 12px; margin-top: 4px; font-size: 12px; }
+.foot { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
+.meta { display: flex; gap: 10px; min-width: 0; }
+.meta > span { flex: none; }
+.meta .where { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumb-shot { flex: none; width: 64px; height: 40px; border: 1px solid var(--line); border-radius: 6px; background: #f3f4f6; overflow: hidden; }
+.thumb-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .replies-link { color: var(--accent); font-weight: 500; }
-.has-shot { color: var(--muted); }
 /* Resolve sits in the card's top right corner, shown for the hovered or selected card. */
 .card .resolve { position: absolute; top: 10px; right: 10px; opacity: 0; }
 .card:hover .resolve, .card.selected .resolve, .card .resolve:focus-visible, .card .resolve.on { opacity: 1; }
@@ -375,7 +392,6 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .msg + .msg { margin-top: 14px; }
 .msg-main { flex: 1; min-width: 0; }
 .msg-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-height: 24px; line-height: 24px; }
-.sub { display: block; color: var(--muted); font-size: 12px; }
 .body { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; }
 .shot { display: block; margin-top: 8px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #f9fafb; overflow: hidden; cursor: zoom-in; }
 .shot img { display: block; max-width: 100%; max-height: 140px; }

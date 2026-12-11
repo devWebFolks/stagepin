@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { API, createReviewLink, DASHBOARD, DEV_EMAIL, expectPinOn, lastPinNumber, magicLinkFor, PROJECT_KEY, STAGING, center, widgetRoot, pickMode, commentMode, showPanel } from './helpers';
+import { API, createReviewLink, DASHBOARD, DEV_EMAIL, expectPinOn, lastPinNumber, magicLinkFor, PROJECT_KEY, STAGING, center, widgetRoot, pickMode, commentMode, showPanel, modeSwitch } from './helpers';
 
 // M0 + M1 acceptance, run in order on one fresh database:
 // - a member signs in, sees the setup, creates a review link;
@@ -35,19 +35,63 @@ test('member signs in, sees the setup and creates a review link', async () => {
   await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
   await page.getByRole('link', { name: 'Plain fixture' }).click();
 
+  await page.getByRole('tab', { name: 'Settings' }).click();
   await expect(page.getByTestId('snippet')).toContainText(`data-project="${PROJECT_KEY}"`);
   await expect(page.getByTestId('hosts')).toContainText('localhost');
   await page.getByLabel('Staging page URL').fill(`${STAGING}/plain/`);
   await page.getByRole('button', { name: 'Check' }).click();
-  await expect(page.getByText('The snippet is installed.')).toBeVisible();
+  await expect(page.getByText(/^Installed, last seen/)).toBeVisible();
 
-  await page.getByRole('tab', { name: 'Sharing' }).click();
+  // Open site goes to staging with the team's sign-in.
+  await page.getByRole('button', { name: 'Open site' }).click();
+  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', 'https://localhost/?stagepin=signin');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Share' }).click();
   // The project's link is made on first visit.
   await expect(page.getByTestId('main-link')).toHaveValue(/[?&]review=[A-Za-z0-9_-]{43}/);
   // The link opens the first staging host's home page; the fixture is served on a port and path.
   const token = new URL(await page.getByTestId('main-link').inputValue()).searchParams.get('review');
   reviewUrl = `${STAGING}/plain/?review=${token}`;
   expect(new URL(reviewUrl).searchParams.get('review')).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  await page.close();
+});
+
+test('a new project shows the steps until the widget starts on its staging host', async () => {
+  const page = await member.newPage();
+  await page.goto(`${DASHBOARD}/projects`);
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.getByLabel('Project name').fill('Fresh site');
+  await page.getByRole('button', { name: 'Create project' }).click();
+
+  await expect(page.getByRole('heading', { name: '3 steps to the first comment' })).toBeVisible();
+  await expect(page.getByText('Not installed yet')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Get the link' })).toBeDisabled();
+  await page.getByLabel('Add staging host').fill('https://localhost/');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByTestId('hosts')).toContainText('localhost');
+  await expect(page.getByText(/Waiting for the widget/)).toBeVisible();
+
+  // The widget's own start is enough; nobody presses Check.
+  const key = /data-project="([^"]+)"/.exec(await page.getByTestId('snippet').innerText())?.[1];
+  const boot = await page.request.post(`${API}/v1/widget/boot`, { headers: { Origin: STAGING }, data: { projectKey: key } });
+  expect(boot.status()).toBe(200);
+  await expect(page.getByText(/^Installed, last seen/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('No comments yet')).toBeVisible();
+  await expect(page.getByTestId('snippet')).toHaveCount(0);
+
+  // The old address of the Sharing tab opens the same thing.
+  await page.goto(`${page.url()}/links`);
+  await expect(page.getByTestId('main-link')).toHaveValue(/[?&]review=/);
+
+  // Archive and restore from Settings.
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Archive project' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Archive project' }).click();
+  await expect(page.getByText('Archived, the widget is off')).toBeVisible();
+  await page.getByRole('button', { name: 'Restore project' }).click();
+  await expect(page.getByText(/^Installed, last seen/)).toBeVisible();
   await page.close();
 });
 
@@ -60,6 +104,11 @@ test('a guest comments after entering only a name; the pin survives reload and 3
   // The review token is removed from the address bar.
   expect(new URL(page.url()).searchParams.has('review')).toBe(false);
 
+  // A guest who has just arrived can comment at once, with one hint on how.
+  const hint = page.getByText('Click anything to leave a comment');
+  await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'true');
+  await expect(hint).toBeVisible();
+
   await pickMode(page);
   const target = page.locator('#get-started');
   const { box } = await center(target);
@@ -71,12 +120,28 @@ test('a guest comments after entering only a name; the pin survives reload and 3
   await page.getByRole('button', { name: 'Post' }).click();
   await expect(page.locator('.composer')).toHaveCount(0);
 
+  // After the first comment the hint is gone for good.
+  await expect(hint).toHaveCount(0);
+
   danaPin = await lastPinNumber(page);
   const pin = page.locator(`[data-pin-number="${danaPin}"]`);
   await expectPinOn(page, pin, target);
 
   await page.reload();
   await expectPinOn(page, pin, target);
+  await expect(hint).toHaveCount(0);
+
+  // The pin sits on the corner: the middle of the button, with its label, stays free.
+  const pinBox = (await center(pin)).box;
+  const button = await center(target);
+  expect(pinBox.x).toBeGreaterThan(button.x);
+  expect(pinBox.y).toBeLessThan(button.box.y);
+
+  // C turns Comment mode off and on.
+  await page.keyboard.press('c');
+  await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'false');
+  await page.keyboard.press('c');
+  await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'true');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await target.scrollIntoViewIfNeeded();
@@ -132,7 +197,7 @@ test('a reset link returns link_revoked and the guest loses the widget', async (
   const page = await member.newPage();
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
-  await page.getByRole('tab', { name: 'Sharing' }).click();
+  await page.getByRole('button', { name: 'Share' }).click();
   await expect(page.getByText(/Dana \(\d+\)/)).toBeVisible();
   await page.getByRole('button', { name: 'Reset link' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Reset link' }).click();

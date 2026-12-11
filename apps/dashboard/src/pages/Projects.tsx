@@ -22,6 +22,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatDateTime, formatRelative } from '@/lib/format';
+import { isInstalled } from '@/lib/install';
+import { hasNews } from '@/lib/seen';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 /** Create and rename share one dialog: a single name field. */
@@ -113,6 +116,8 @@ export function Projects() {
               <TableRow className="hover:bg-transparent">
                 <TableHead className="pl-4">Name</TableHead>
                 <TableHead>Staging hosts</TableHead>
+                <TableHead>Widget</TableHead>
+                <TableHead>Last activity</TableHead>
                 <TableHead className="text-right">Open comments</TableHead>
                 <TableHead className="w-12 pr-4">
                   <span className="sr-only">Actions</span>
@@ -133,6 +138,12 @@ export function Projects() {
                     >
                       {p.name}
                     </a>
+                    {!p.archivedAt && hasNews(p) && (
+                      <Badge variant="outline" className="ml-2">
+                        <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
+                        New
+                      </Badge>
+                    )}
                     {p.archivedAt && (
                       <Badge variant="secondary" className="ml-2">
                         Archived
@@ -152,8 +163,14 @@ export function Projects() {
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {p.openComments > 0 ? <Badge>{p.openComments}</Badge> : <span className="text-muted-foreground">0</span>}
+                  <TableCell className="text-muted-foreground" title={p.widgetSeenAt ? `Last seen ${formatDateTime(p.widgetSeenAt)}` : undefined}>
+                    {isInstalled(p) ? 'Installed' : 'Not installed'}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground" title={p.lastCommentAt ? formatDateTime(p.lastCommentAt) : undefined}>
+                    {p.lastCommentAt ? formatRelative(p.lastCommentAt) : 'No comments yet'}
+                  </TableCell>
+                  <TableCell className={`text-right tabular-nums ${p.openComments > 0 ? 'font-medium' : 'text-muted-foreground'}`}>
+                    {p.openComments}
                   </TableCell>
                   <TableCell className="pr-4 text-right">
                     <DropdownMenu>

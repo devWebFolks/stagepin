@@ -280,6 +280,11 @@ export type ProjectDTO = {
   allowedHosts: string[];
   archivedAt: string | null;
   openComments: number;
+  /** When the widget last started on a staging host; null until it is installed. */
+  widgetSeenAt: string | null;
+  /** Newest comment or reply by anyone, and by a guest. */
+  lastCommentAt: string | null;
+  lastGuestCommentAt: string | null;
   createdAt: string;
 };
 export type ProjectsResponse = { projects: ProjectDTO[] };
@@ -326,6 +331,11 @@ export type VersionDTO = {
   open: number;
   total: number;
 };
+/** "Round 4" after "Round 3", whatever the version's own number is; otherwise the next number. */
+export function nextRoundName(current: { number: number; name: string }): string {
+  const named = /^Round (\d{1,6})$/i.exec(current.name)?.[1];
+  return `Round ${(named ? Number(named) : current.number) + 1}`;
+}
 export type VersionsResponse = { versions: VersionDTO[] };
 export const CreateVersionSchema = z.object({ name: z.string().trim().max(60).optional() });
 
@@ -352,6 +362,7 @@ export type ProjectCommentRow = {
   /** Set when a member archived the thread; archived threads are hidden from the widget. */
   archivedAt: string | null;
   replies: number;
+  hasScreenshot: boolean;
   createdAt: string;
   /** The version (review round) the thread belongs to. */
   versionNumber?: number;
@@ -362,6 +373,14 @@ export type ProjectThreadResponse = { comment: CommentDTO };
 /** Dashboard: resolve or reopen, archive or restore a root comment. */
 export const UpdateProjectCommentSchema = z
   .object({ status: z.enum(['open', 'resolved']).optional(), archived: z.boolean().optional() })
+  .refine((v) => v.status !== undefined || v.archived !== undefined, { message: 'Nothing to update' });
+/** The same change for several comments. */
+export const UpdateProjectCommentsSchema = z
+  .object({
+    ids: z.array(z.uuid()).min(1).max(200),
+    status: z.enum(['open', 'resolved']).optional(),
+    archived: z.boolean().optional(),
+  })
   .refine((v) => v.status !== undefined || v.archived !== undefined, { message: 'Nothing to update' });
 export type UpdateProjectCommentInput = z.infer<typeof UpdateProjectCommentSchema>;
 

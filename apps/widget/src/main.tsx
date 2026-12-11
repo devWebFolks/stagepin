@@ -4,6 +4,7 @@ import type { CommentDTO, WidgetVersionsResponse } from '@stagepin/shared/schema
 import { WidgetApi, WidgetApiError } from './api';
 import { App, SignInPrompt } from './app';
 import { warmUpContext } from './context';
+import { hintDone } from './onboarding';
 import { clearSession, loadSession, saveSession, tokenKind, type Session } from './session';
 import { openMemberSignIn } from './signin';
 import { STYLES } from './styles';
@@ -58,6 +59,8 @@ class Widget {
   /** Members only: the project's versions, and the one on screen (null: the current one). */
   private versions: WidgetVersionsResponse | null = null;
   private viewing: number | null = null;
+  /** Set when a review link has just started a guest session. */
+  firstRun = false;
 
   constructor(private readonly api: WidgetApi) {}
 
@@ -130,6 +133,7 @@ class Widget {
           this.showVersion(n).catch(() => {});
         }}
         initialComments={comments}
+        firstRun={this.firstRun}
         onSessionChange={(next) => {
           this.session = next;
           saveSession(this.api.projectKey, next);
@@ -137,6 +141,7 @@ class Widget {
       />,
       mount,
     );
+    this.firstRun = false;
   }
 
   /** Single-page navigation: fetch the new path's comments. A later navigation wins. */
@@ -203,13 +208,18 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
     try {
       const { token } = await api.guestSession(reviewToken);
       session = { token, kind: 'guest' };
+      widget.firstRun = !hintDone();
       saveSession(projectKey, session);
       comments = await widget.loadComments(session);
     } catch {
       // Revoked or unknown link: nothing to show.
     }
   }
-  if (session && comments) {
+  // "Open site" in the dashboard asks for the team's own session, also where the review
+  // link was tried before; a reload brings the guest session back.
+  if (wantsSignIn && session?.kind !== 'member') {
+    widget.showSignIn();
+  } else if (session && comments) {
     widget.showApp(session, comments);
   } else if (wantsSignIn) {
     widget.showSignIn();

@@ -9,7 +9,7 @@ import {
   type ReviewLinkGuestDTO,
   type ReviewLinksResponse,
 } from '@stagepin/shared/schemas';
-import { api, RequestError } from '../api';
+import { api } from '../api';
 import { CopyButton } from '@/components/copy-button';
 import { ErrorText } from '@/components/page';
 import {
@@ -23,15 +23,13 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { PopoverDescription, PopoverHeader, PopoverTitle } from '@/components/ui/popover';
+import { Skeleton } from '@/components/ui/skeleton';
+import { errorText } from '@/lib/errors';
 
-/** Label of the link made for a project when its Sharing tab is first opened. */
+/** Label of the link made for a project when its Share popover is first opened. */
 const MAIN_LABEL = 'Project link';
-
-function errorText(err: unknown, fallback: string): string {
-  return err instanceof RequestError ? err.message.replace(/^[\w.]+: /, '') : fallback;
-}
 
 /**
  * The link to send: the oldest link that still works, leaving out the one the widget makes
@@ -68,6 +66,7 @@ function People({ guests }: { guests: ReviewLinkGuestDTO[] }) {
   return <>{people.map((p) => (p.count === null ? p.name : `${p.name} (${p.count})`)).join(', ')}</>;
 }
 
+/** What the Share popover holds: the client link, its reset, and who has commented through it. */
 export function Sharing({ project }: { project: ProjectDTO }) {
   const [links, setLinks] = useState<ReviewLinkDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -117,46 +116,44 @@ export function Sharing({ project }: { project: ProjectDTO }) {
   const main = links ? mainLink(links) : undefined;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>Share with your client</h2>
-        </CardTitle>
-        <CardDescription>
-          Anyone with this link sees the staging site and can comment after entering their name. No account needed. They always
-          see the current version.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {links === null ? (
-          !error && <div className="h-9 animate-pulse rounded-lg bg-muted" />
-        ) : main?.url ? (
-          <>
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                readOnly
-                aria-label="Link to share"
-                data-testid="main-link"
-                value={main.url}
-                className="min-w-64 flex-1 font-mono text-xs"
-                onFocus={(e) => e.currentTarget.select()}
-              />
-              <CopyButton text={main.url} label="Copy link" />
-              <Button type="button" variant="ghost" disabled={resetting} onClick={() => setConfirmReset(true)}>
-                <RotateCcwIcon data-icon="inline-start" />
-                Reset link
-              </Button>
-            </div>
-            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <UsersIcon className="size-4" aria-hidden="true" />
+    <>
+      <PopoverHeader>
+        <PopoverTitle>Share with your client</PopoverTitle>
+        <PopoverDescription>
+          Anyone with this link can comment on the staging site after entering their name. No account needed. They always see the
+          current round.
+        </PopoverDescription>
+      </PopoverHeader>
+      {links === null ? (
+        !error && <Skeleton className="h-8 w-full" />
+      ) : main?.url ? (
+        <>
+          <Input
+            readOnly
+            aria-label="Link to share"
+            data-testid="main-link"
+            value={main.url}
+            className="font-mono text-xs"
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CopyButton text={main.url} label="Copy link" variant="default" />
+            <Button type="button" variant="ghost" size="sm" disabled={resetting} onClick={() => setConfirmReset(true)}>
+              <RotateCcwIcon data-icon="inline-start" />
+              Reset link
+            </Button>
+          </div>
+          <p className="flex items-start gap-1.5 border-t pt-3 text-muted-foreground">
+            <UsersIcon className="mt-0.5 size-4 flex-none" aria-hidden="true" />
+            <span className="max-h-24 overflow-y-auto">
               <People guests={links.flatMap((l) => l.guests)} />
-            </p>
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">Add a staging host on the Setup tab first, then the link appears here.</p>
-        )}
-        {error && <ErrorText>{error}</ErrorText>}
-      </CardContent>
+            </span>
+          </p>
+        </>
+      ) : (
+        <p className="text-muted-foreground">Add a staging host in Settings first, then the link appears here.</p>
+      )}
+      {error && <ErrorText>{error}</ErrorText>}
 
       <AlertDialog open={confirmReset} onOpenChange={setConfirmReset}>
         <AlertDialogContent>
@@ -175,6 +172,6 @@ export function Sharing({ project }: { project: ProjectDTO }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </>
   );
 }

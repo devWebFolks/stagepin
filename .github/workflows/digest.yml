@@ -1,0 +1,23 @@
+# Asks the API to email the team what guests wrote since the last run.
+# Off until the repository variable STAGEPIN_NOTIFICATIONS is "on"; the API needs a working
+# RESEND_API_KEY and STAGEPIN_EMAIL_FROM first. Uses the same cron secret as Retention.
+name: Comment digest
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  run:
+    if: vars.STAGEPIN_NOTIFICATIONS == 'on'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the digest endpoint
+        env:
+          API_URL: ${{ vars.STAGEPIN_API_URL }}
+          CRON_SECRET: ${{ secrets.STAGEPIN_CRON_SECRET }}
+        run: |
+          curl --fail-with-body -sS -X POST "$API_URL/v1/internal/digest" -H "X-Cron-Secret: $CRON_SECRET"

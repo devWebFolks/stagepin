@@ -4,6 +4,7 @@ import {
   CreateVersionSchema,
   CreateReviewLinkSchema,
   InstallCheckRequestSchema,
+  UpdateProjectCommentsSchema,
   MemberTokenRequestSchema,
   UpdateProjectCommentSchema,
   UpdateProjectSchema,
@@ -27,7 +28,7 @@ import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256
 import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, type Ctx } from '../http';
-import { findProjectByKey, listWorkspaceProjects, requireWorkspaceProject } from '../projects';
+import { findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireWorkspaceProject } from '../projects';
 
 export const dashboardRoutes = new Hono<AppEnv>();
 
@@ -88,6 +89,7 @@ dashboardRoutes.post('/projects/:id/install-check', async (c) => {
     return c.json<InstallCheckResponse>({ installed: false, reason: 'The page could not be reached' });
   }
   const hasKey = new RegExp(`data-project=["']${project.publicKey}["']`).test(html);
+  if (hasKey) await markWidgetSeen(c.env, project.id);
   return c.json<InstallCheckResponse>(
     hasKey ? { installed: true } : { installed: false, reason: 'The embed snippet was not found on that page' },
   );
@@ -173,6 +175,16 @@ dashboardRoutes.post('/widget/member-token', async (c) => {
 dashboardRoutes.get('/projects/:id/comments', async (c) => {
   const user = await session(c);
   const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, project.id) });
+});
+
+// The same change on several comments at once, for "Resolve 5" in the inbox.
+dashboardRoutes.patch('/projects/:id/comments', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  const { ids, ...input } = parse(UpdateProjectCommentsSchema, await readJson(c));
+  // A comment deleted in the widget meanwhile is skipped; the list in the reply shows it gone.
+  for (const id of new Set(ids)) await updateRootComment(c.env, project.id, id, user.userId, input);
   return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, project.id) });
 });
 

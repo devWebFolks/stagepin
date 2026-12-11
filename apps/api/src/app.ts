@@ -1,6 +1,7 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { AppEnv } from './env';
 import { sha256Hex } from './crypto';
+import { runDigest } from './digest';
 import { runRetention } from './retention';
 import { ApiFailure, errorBody } from './errors';
 import { dashboardOrigin, setCors } from './http';
@@ -46,16 +47,29 @@ app.use('/projects', dashboardOnly);
 app.use('/projects/*', dashboardOnly);
 app.use('/widget/member-token', dashboardOnly);
 
-// Daily retention job (spec section 8), called by pg_cron through pg_net with a shared secret.
-app.post('/internal/retention', async (c) => {
+/** Scheduled jobs are called by GitHub Actions with a shared secret. */
+const cronOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
   const given = c.req.header('X-Cron-Secret') ?? '';
   const expected = c.env.CRON_SECRET ?? '';
   // Compare digests so the check does not leak the secret through timing.
   if (!expected || (await sha256Hex(given)) !== (await sha256Hex(expected))) {
     throw new ApiFailure('unauthorized', 'Bad cron secret');
   }
+  await next();
+};
+app.use('/internal/*', cronOnly);
+
+// Daily retention job (spec section 8).
+app.post('/internal/retention', async (c) => {
   const result = await runRetention(c.env);
   console.log(`[retention] threads=${result.threads} orphans=${result.orphans}`);
+  return c.json(result);
+});
+
+// Emails the team what guests wrote since the last run.
+app.post('/internal/digest', async (c) => {
+  const result = await runDigest(c.env);
+  console.log(`[digest] sent=${result.sent} failed=${result.failed}`);
   return c.json(result);
 });
 

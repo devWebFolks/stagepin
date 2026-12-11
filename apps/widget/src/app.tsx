@@ -10,6 +10,7 @@ import { captureContext } from './context';
 import { useFrameTick, useResolvedAnchors } from './hooks';
 import { prepareScreenshot } from './image';
 import { Panel, type CardActions, type PlacementStatus, type Scope, type Tab } from './panel';
+import { finishHint, hintDone } from './onboarding';
 import type { Session } from './session';
 import { Thread } from './thread';
 import { currentPageUrl, PIN_HASH, pinHash } from './util';
@@ -39,7 +40,13 @@ function storeMode(mode: Mode) {
 
 const wideEnoughForSidebar = () => window.innerWidth >= SHEET_BREAKPOINT;
 /** Keep in step with `.panel { width }` in styles.ts. */
-const PANEL_WIDTH = 300;
+const PANEL_WIDTH = 340;
+/** Text up to this tall gets its pin on the corner, so the bubble does not cover the words. */
+const CORNER_MAX_HEIGHT = 240;
+/** How far the pin's tip sits inside that corner, and how far apart pins on one element are. */
+const CORNER_INSET = 6;
+const PIN_STEP = 24;
+const PIN_SIZE = 30;
 type Draft = { anchor: Anchor; element: Element; x: number; y: number; key: number };
 type Placement = { status: 'visible'; x: number; y: number } | { status: 'hidden' | 'detached' };
 
@@ -54,6 +61,8 @@ type Props = {
   /** The earlier version on screen, or null for the current one. */
   viewing: number | null;
   onVersion: (number: number) => void;
+  /** A guest who has just arrived by the review link: start in Comment mode. */
+  firstRun: boolean;
 };
 
 function rectStyle(el: Element) {
@@ -71,10 +80,27 @@ function pickElement(host: HTMLElement, x: number, y: number): Element | null {
   return null;
 }
 
-function place(comment: CommentDTO, element: Element | undefined): Placement {
+/** Media and large blocks keep the pin on the clicked spot: there the exact place matters. */
+function pinsToCorner(comment: CommentDTO, rect: DOMRect): boolean {
+  return comment.anchor.text !== '' && rect.height <= CORNER_MAX_HEIGHT;
+}
+
+/**
+ * Where the comment's pin tip goes in the viewport: the top right corner of the element,
+ * or the clicked spot. `taken` counts the pins already on each element's corner.
+ */
+function place(comment: CommentDTO, element: Element | undefined, taken: Map<Element, number>): Placement {
   if (!element) return { status: 'detached' };
   if (!isRenderedElement(element)) return { status: 'hidden' };
   const r = element.getBoundingClientRect();
+  if (pinsToCorner(comment, r)) {
+    const index = taken.get(element) ?? 0;
+    taken.set(element, index + 1);
+    // Kept on the screen next to the right edge, and below the top edge of the document.
+    const x = Math.min(r.right - CORNER_INSET, document.documentElement.clientWidth - PIN_SIZE - 4) - index * PIN_STEP;
+    const y = Math.max(r.top + CORNER_INSET, PIN_SIZE + 2 - window.scrollY);
+    return { status: 'visible', x: Math.max(x, r.left), y };
+  }
   return { status: 'visible', x: r.left + comment.anchor.offset.x * r.width, y: r.top + comment.anchor.offset.y * r.height };
 }
 
@@ -96,18 +122,26 @@ function removeAny(list: CommentDTO[], id: string): CommentDTO[] {
   return list.filter((c) => c.id !== id).map((c) => (c.replies.some((r) => r.id === id) ? { ...c, replies: c.replies.filter((r) => r.id !== id) } : c));
 }
 
-export function App({ api, host, session: initialSession, initialComments, onSessionChange, versions, viewing, onVersion }: Props) {
-  // An earlier version is a record of a past round: it can be read, not changed.
+export function App({ api, host, session: initialSession, initialComments, onSessionChange, versions, viewing, onVersion, firstRun }: Props) {
+  // An earlier round is a record of a past round: it can be read, not changed.
   const readOnly = viewing !== null;
-  const viewingName = versions?.versions.find((v) => v.number === viewing)?.name ?? `Version ${viewing}`;
+  const viewingName = versions?.versions.find((v) => v.number === viewing)?.name ?? `Round ${viewing}`;
   const [session, setSession] = useState(initialSession);
   const [comments, setComments] = useState(initialComments);
   const [all, setAll] = useState<CommentDTO[] | null>(null);
-  const [mode, setMode] = useState<Mode>(storedMode);
+  const [mode, setMode] = useState<Mode>(() => {
+    if (firstRun) storeMode('comment');
+    return storedMode();
+  });
+  const [hint, setHint] = useState(() => initialSession.kind === 'guest' && !hintDone());
+  const hintRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [hoverEl, setHoverEl] = useState<Element | null>(null);
+  const [highlighted, setHighlighted] = useState<string | null>(null);
   const [flash, setFlash] = useState<{ el: Element; key: number } | null>(null);
-  const [panelOpen, setPanelOpen] = useState(() => storedMode() === 'comment' && wideEnoughForSidebar());
+  const [panelOpen, setPanelOpen] = useState(
+    () => storedMode() === 'comment' && wideEnoughForSidebar() && !(firstRun && initialComments.length === 0),
+  );
   // What is left in an earlier version was resolved in it, so that list opens first.
   const [tab, setTab] = useState<Tab>(readOnly ? 'resolved' : 'active');
   const [scope, setScope] = useState<Scope>('page');
@@ -121,7 +155,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const isMember = session.kind === 'member';
   const needsName = session.kind === 'guest' && !session.displayName;
 
-  const placements = new Map(comments.map((c) => [c.id, place(c, resolved.get(c.id)?.element)]));
   const openOnPage = comments.filter((c) => c.status === 'open');
   const showResolvedPins = panelOpen && tab === 'resolved' && scope === 'page';
   // Outside Comment mode the page is shown clean: no pins, no sidebar, only the switch.
@@ -131,6 +164,10 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     : readOnly
       ? comments
       : comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId);
+  const taken = new Map<Element, number>();
+  const placed = (c: CommentDTO) => [c.id, place(c, resolved.get(c.id)?.element, taken)] as const;
+  // Pins on the page first, so comments without one leave no gap in a row of pins.
+  const placements = new Map([...pinned.map(placed), ...comments.filter((c) => !pinned.includes(c)).map(placed)]);
   // The thread popover belongs to a comment of this page; the composer takes its place.
   const openComment = draft ? undefined : comments.find((c) => c.id === selectedId);
   const openPlacement = openComment ? placements.get(openComment.id) : undefined;
@@ -143,6 +180,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
 
   const source = scope === 'page' ? comments : (all ?? []);
   const listed = source.filter((c) => (tab === 'active' ? c.status === 'open' : c.status === 'resolved'));
+  // Only for a card that is still in the list: it may have been resolved away under the pointer.
+  const highlightedEl = panelOpen && highlighted && listed.some((c) => c.id === highlighted) ? resolved.get(highlighted)?.element : undefined;
   const counts = {
     active: source.filter((c) => c.status === 'open').length,
     resolved: source.filter((c) => c.status === 'resolved').length,
@@ -169,6 +208,23 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     setPanelOpen(true);
     setTab(c.status === 'open' ? 'active' : 'resolved');
     setSelectedId(c.id);
+  };
+
+  // Screenshots are shown in the list and in the thread: each is fetched once.
+  const shots = useRef(new Map<string, Promise<Blob>>());
+  const screenshot = (id: string) => {
+    const known = shots.current.get(id);
+    if (known) return known;
+    const loading = api.screenshot(id);
+    shots.current.set(id, loading);
+    loading.catch(() => shots.current.delete(id));
+    return loading;
+  };
+
+  const endHint = () => {
+    if (!hint) return;
+    finishHint();
+    setHint(false);
   };
 
   // Closing the sidebar hands focus to its handle, so the keyboard can bring it back.
@@ -205,7 +261,22 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [mode, draft]);
+  }, [mode, draft, hint]);
+
+  // C turns Comment mode on and off, as in Figma, unless someone is typing. Read through
+  // a ref, so quick presses always act on the mode that is on screen.
+  const onShortcut = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  onShortcut.current = (e) => {
+    if (e.key.toLowerCase() !== 'c' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || draft) return;
+    const from = e.composedPath()[0];
+    if (from instanceof HTMLElement && (from.isContentEditable || from.closest('input, textarea, select'))) return;
+    switchMode(commenting ? 'browse' : 'comment');
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => onShortcut.current(e);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // "All pages" fetches comments across pages each time it is opened.
   useEffect(() => {
@@ -233,7 +304,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     setMode(next);
     storeMode(next);
     setHoverEl(null);
+    setHighlighted(null);
     if (next === 'browse') {
+      endHint();
       setDraft(null);
       setSelectedId(null);
       setPanelOpen(false);
@@ -249,6 +322,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       if (c.pagePath === location.pathname) focusElement(c);
       else location.assign(c.pageUrl + pinHash(c.number));
     },
+    highlight: (c) => setHighlighted(c?.id ?? null),
     setStatus: async (c, status) => {
       const res = await api.updateComment(c.id, { status });
       if ('comment' in res) update((list) => replaceRoot(list, res.comment));
@@ -270,7 +344,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       const { reply } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, body, context: captureContext() });
       update((list) => upsertReply(list, reply));
     },
-    screenshot: (id) => api.screenshot(id),
+    screenshot,
     prepareLink: () => {
       if (shareToken.current !== undefined) return;
       shareToken.current = null;
@@ -300,8 +374,15 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           class="capture"
           aria-hidden="true"
           onPointerMove={(e) => {
-            if (e.pointerType === 'mouse') setHoverEl(pickElement(host, e.clientX, e.clientY));
+            if (e.pointerType !== 'mouse') return;
+            // Moved directly: the hint follows the cursor without a render per move.
+            if (hintRef.current) {
+              hintRef.current.classList.add('following');
+              hintRef.current.style.transform = `translate(${e.clientX + 20}px, ${e.clientY + 12}px)`;
+            }
+            setHoverEl(pickElement(host, e.clientX, e.clientY));
           }}
+          onPointerLeave={() => setHoverEl(null)}
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -321,6 +402,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       )}
       {hoverEl && !draft && <div class="outline" style={rectStyle(hoverEl)} />}
       {draft && <div class="outline" style={rectStyle(draft.element)} />}
+      {highlightedEl && isRenderedElement(highlightedEl) && !draft && <div class="outline" style={rectStyle(highlightedEl)} />}
       {flash && <div key={flash.key} class="outline flash" style={rectStyle(flash.el)} />}
 
       <div class="pins">
@@ -343,6 +425,12 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           );
         })}
       </div>
+
+      {hint && commenting && !readOnly && !draft && !openComment && (
+        <div ref={hintRef} class="hint" role="status">
+          Click anything to leave a comment
+        </div>
+      )}
 
       {draft && (
         <Composer
@@ -372,6 +460,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
               }
             }
             update((list) => [...list, comment]);
+            endHint();
             setDraft(null);
           }}
         />
@@ -442,8 +531,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         {versions && versions.versions.length > 1 && (
           <select
             class="version-select"
-            aria-label="Version"
-            title="Earlier versions are read only"
+            aria-label="Round"
+            title="Earlier rounds are read only"
             value={String(viewing ?? versions.current)}
             onChange={(e) => {
               // Looking back means looking at the pins, so the mode comes on with it.
@@ -464,7 +553,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           role="switch"
           aria-checked={commenting}
           aria-label="Comment mode"
-          title={commenting ? 'Turn off to browse the page' : 'Turn on to see and leave comments'}
+          title={commenting ? 'Turn off to browse the page (C)' : 'Turn on to see and leave comments (C)'}
           onClick={() => switchMode(commenting ? 'browse' : 'comment')}
         >
           <span class="mode-icon">

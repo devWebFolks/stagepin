@@ -1,58 +1,90 @@
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
   ChevronDownIcon,
-  ChevronUpIcon,
   CircleCheckIcon,
-  ExternalLinkIcon,
-  ImageIcon,
   LayersIcon,
   MessageSquareIcon,
   PlusIcon,
   RotateCcwIcon,
+  SearchXIcon,
+  Share2Icon,
+  XIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BRAND } from '@stagepin/shared/brand';
 import type {
-  CommentDTO,
   ProjectCommentRow,
   ProjectCommentsResponse,
   ProjectDTO,
-  ProjectThreadResponse,
   UpdateProjectCommentInput,
   VersionDTO,
   VersionsResponse,
 } from '@stagepin/shared/schemas';
-import { api, apiBlob, RequestError } from '../api';
+import { api } from '../api';
+import { EnvironmentLine, StatusBadges, Thumbnail } from './comment-parts';
+import { CommentSheet } from './comment-sheet';
+import { NextRoundDialog } from './next-round-dialog';
 import { EmptyState, ErrorText, TableSkeleton } from '@/components/page';
 import { RowAction } from '@/components/row-action';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatDateTime, formatDay, formatRelative, formatTime, initials } from '@/lib/format';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { errorText } from '@/lib/errors';
+import { formatDateTime, formatRelative } from '@/lib/format';
+import { markSeen } from '@/lib/seen';
 
-function errorText(err: unknown, fallback: string): string {
-  return err instanceof RequestError ? err.message.replace(/^[\w.]+: /, '') : fallback;
+const STATUSES = ['open', 'resolved', 'archived'] as const;
+type Status = (typeof STATUSES)[number];
+const STATUS_LABELS: Record<Status, string> = { open: 'Open', resolved: 'Resolved', archived: 'Archived' };
+
+/** Empty page and author mean all of them. Round: the current one, all, or one by number. */
+type Filters = { status: Status; page: string; author: string; round: string };
+const DEFAULTS: Filters = { status: 'open', page: '', author: '', round: 'current' };
+const ALL = 'all';
+/** The most comments the API changes in one request. */
+const BULK_LIMIT = 200;
+
+// Filters live in the address, so going back or sharing the page keeps them.
+function readFilters(): Filters {
+  const params = new URLSearchParams(location.search);
+  const status = params.get('status') as Status;
+  return {
+    status: STATUSES.includes(status) ? status : DEFAULTS.status,
+    page: params.get('page') ?? '',
+    author: params.get('author') ?? '',
+    round: params.get('round') ?? DEFAULTS.round,
+  };
 }
 
-/** Version filter: the current version, one earlier version by number, or all of them. */
-type Filter = 'current' | 'all' | `${number}`;
+function writeFilters(filters: Filters) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== DEFAULTS[key as keyof Filters]) params.set(key, value);
+  }
+  const query = params.toString();
+  history.replaceState(history.state, '', `${location.pathname}${query ? `?${query}` : ''}`);
+}
+
+const statusOf = (r: ProjectCommentRow): Status => (r.archivedAt ? 'archived' : r.status);
+const plural = (n: number) => `${n} ${n === 1 ? 'comment' : 'comments'}`;
 
 /**
- * The staging page at the comment's pin. A comment of an earlier version opens that
- * version in the widget, read only.
+ * The staging page at the comment's pin. A comment of an earlier round opens that
+ * round in the widget, read only.
  */
 function pinUrl(r: ProjectCommentRow, current: number | undefined): string {
   const url = new URL(r.pageUrl);
@@ -63,117 +95,174 @@ function pinUrl(r: ProjectCommentRow, current: number | undefined): string {
   return url.toString();
 }
 
-export function Comments({ project }: { project: ProjectDTO }) {
+export function Comments({ project, onShare }: { project: ProjectDTO; onShare: () => void }) {
   const [rows, setRows] = useState<ProjectCommentRow[] | null>(null);
   const [versions, setVersions] = useState<VersionDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>('current');
-  const [showArchived, setShowArchived] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
+  const [filters, setFilters] = useState<Filters>(readFilters);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [busy, setBusy] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [newVersion, setNewVersion] = useState(false);
+  const [nextRound, setNextRound] = useState(false);
+  // Where the open comment was in the list, for stepping on after it was resolved out of it.
+  const lastIndex = useRef(0);
 
   const loadRows = () =>
     api<ProjectCommentsResponse>('GET', `/projects/${project.id}/comments`)
-      .then((d) => setRows(d.comments))
+      .then((d) => {
+        setRows(d.comments);
+        markSeen(project.id);
+      })
       .catch((err) => setError(errorText(err, 'Could not load comments')));
+  const loadVersions = () => api<VersionsResponse>('GET', `/projects/${project.id}/versions`).then((d) => setVersions(d.versions));
 
   useEffect(() => {
     void loadRows();
-    api<VersionsResponse>('GET', `/projects/${project.id}/versions`)
-      .then((d) => setVersions(d.versions))
-      .catch(() => setVersions([]));
+    loadVersions().catch(() => setVersions([]));
   }, [project.id]);
 
-  const update = async (r: ProjectCommentRow, change: UpdateProjectCommentInput) => {
-    setBusy(r.id);
+  const filter = (change: Partial<Filters>) => {
+    const next = { ...filters, ...change };
+    setFilters(next);
+    writeFilters(next);
+    setSelected(new Set());
+  };
+
+  const update = async (ids: string[], change: UpdateProjectCommentInput): Promise<boolean> => {
+    setBusy(true);
     setError(null);
     try {
-      const d = await api<ProjectCommentsResponse>('PATCH', `/projects/${project.id}/comments/${r.id}`, change);
-      setRows(d.comments);
-      // Reopening a thread of an earlier version brings it into the current one.
-      if (change.status === 'open' && versions?.length) {
-        void api<VersionsResponse>('GET', `/projects/${project.id}/versions`).then((v) => setVersions(v.versions));
+      for (let i = 0; i < ids.length; i += BULK_LIMIT) {
+        const body = { ids: ids.slice(i, i + BULK_LIMIT), ...change };
+        setRows((await api<ProjectCommentsResponse>('PATCH', `/projects/${project.id}/comments`, body)).comments);
       }
+      setSelected(new Set());
+      // The number of open comments per round changed with it.
+      void loadVersions().catch(() => undefined);
+      return true;
     } catch (err) {
-      setError(errorText(err, 'Could not update the comment'));
+      setError(errorText(err, 'Could not update the comments'));
+      return false;
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
+  };
+
+  /** Applies a change and says what happened, with a way back. */
+  const act = async (targets: ProjectCommentRow[], change: UpdateProjectCommentInput) => {
+    const [first] = targets;
+    if (!first || !(await update(targets.map((r) => r.id), change))) return;
+    const what = targets.length === 1 ? `Comment #${first.number}` : plural(targets.length);
+    const done =
+      change.status === 'resolved' ? 'resolved' : change.status === 'open' ? 'reopened' : change.archived ? 'archived' : 'restored';
+    // Reopening moves a comment into the current round, which cannot be taken back.
+    const undo: UpdateProjectCommentInput | null =
+      change.status === 'open' ? null : change.status === 'resolved' ? { status: 'open' } : { archived: !change.archived };
+    toast.success(
+      `${what} ${done}`,
+      undo ? { action: { label: 'Undo', onClick: () => void update(targets.map((r) => r.id), undo) } } : undefined,
+    );
   };
 
   if (rows === null || versions === null) return error ? <ErrorText>{error}</ErrorText> : <TableSkeleton />;
   if (rows.length === 0) {
     return (
       <EmptyState icon={<MessageSquareIcon />} title="No comments yet">
-        Comments left on the staging site show up here, across all pages.
+        <p>The widget is on the site. Send the link to your client, or open the site and leave the first comment.</p>
+        {!project.archivedAt && (
+          <Button variant="outline" className="mt-4" onClick={onShare}>
+            <Share2Icon data-icon="inline-start" />
+            Get the link
+          </Button>
+        )}
       </EmptyState>
     );
   }
 
   const current = versions[0];
-  const inFilter = (r: ProjectCommentRow) =>
-    filter === 'all' ||
-    // Rows from an API without versions count as the current version.
-    (r.versionNumber ?? current?.number) === (filter === 'current' ? current?.number : Number(filter));
-  const inVersion = rows.filter(inFilter);
-  const archivedCount = inVersion.filter((r) => r.archivedAt).length;
-  const visible = inVersion.filter((r) => showArchived || !r.archivedAt);
+  const round = filters.round === 'current' ? current : versions.find((v) => String(v.number) === filters.round);
+  const inRound = rows.filter((r) => filters.round === ALL || r.versionNumber === round?.number);
+  const matches = inRound.filter(
+    (r) => (!filters.page || r.pagePath === filters.page) && (!filters.author || r.authorName === filters.author),
+  );
+  const visible = matches.filter((r) => statusOf(r) === filters.status);
+  const chosen = visible.filter((r) => selected.has(r.id));
+  const narrowed = filters.page !== '' || filters.author !== '';
+
   const openRow = rows.find((r) => r.id === openId) ?? null;
   const openIndex = openRow ? visible.findIndex((r) => r.id === openRow.id) : -1;
-  const filterItems = [
-    ...(current ? [{ value: 'current', label: `${current.name} (current)` }] : []),
-    ...versions.slice(1).map((v) => ({ value: String(v.number), label: v.name })),
-    { value: 'all', label: 'All versions' },
-  ];
+  if (openIndex >= 0) lastIndex.current = openIndex;
+  const previous = visible[(openIndex >= 0 ? openIndex : lastIndex.current) - 1]?.id ?? null;
+  const next = visible[openIndex >= 0 ? openIndex + 1 : lastIndex.current]?.id ?? null;
+
+  const toggle = (id: string, on: boolean) => {
+    const ids = new Set(selected);
+    if (on) ids.add(id);
+    else ids.delete(id);
+    setSelected(ids);
+  };
 
   return (
     <div className="flex flex-col gap-4">
       {error && <ErrorText>{error}</ErrorText>}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <Select items={filterItems} value={filter} onValueChange={(value) => value && setFilter(value as Filter)}>
-          <SelectTrigger aria-label="Version" className="min-w-48">
-            <LayersIcon className="text-muted-foreground" />
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {filterItems.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {archivedCount > 0 && (
-          <Label className="w-fit font-normal text-muted-foreground">
-            <Checkbox checked={showArchived} onCheckedChange={(checked) => setShowArchived(checked === true)} />
-            Show archived ({archivedCount})
-          </Label>
-        )}
+      <div className="flex flex-wrap items-center gap-2">
+        <ToggleGroup
+          aria-label="Status"
+          variant="outline"
+          spacing={0}
+          value={[filters.status]}
+          // Pressing the active one again would clear it; one status is always on.
+          onValueChange={([value]) => value && filter({ status: value as Status })}
+        >
+          {STATUSES.map((status) => (
+            <ToggleGroupItem key={status} value={status}>
+              {STATUS_LABELS[status]}
+              <span className="font-normal text-muted-foreground tabular-nums">{matches.filter((r) => statusOf(r) === status).length}</span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <FilterSelect label="Page" all="All pages" values={inRound.map((r) => r.pagePath)} value={filters.page} onChange={(page) => filter({ page })} />
+        <FilterSelect label="Author" all="All authors" values={inRound.map((r) => r.authorName)} value={filters.author} onChange={(author) => filter({ author })} />
         {current && (
-          <span className="ml-auto text-sm text-muted-foreground">Clients see only the current version.</span>
-        )}
-        {current && (
-          <Button variant="outline" onClick={() => setNewVersion(true)}>
-            <PlusIcon data-icon="inline-start" />
-            New version
-          </Button>
+          <RoundMenu
+            versions={versions}
+            value={filters.round}
+            label={filters.round === ALL ? 'All rounds' : (round?.name ?? 'Round')}
+            onChange={(value) => filter({ round: value })}
+            onNext={() => setNextRound(true)}
+          />
         )}
       </div>
 
       {visible.length === 0 ? (
-        <EmptyState icon={<ArchiveIcon />} title={inVersion.length ? 'All comments here are archived.' : 'No comments in this version yet.'} />
+        <EmptyState
+          icon={narrowed ? <SearchXIcon /> : filters.status === 'open' ? <CircleCheckIcon /> : <ArchiveIcon />}
+          title={narrowed ? 'No comments match these filters' : `No ${filters.status} comments here`}
+        >
+          {narrowed && (
+            <Button variant="outline" className="mt-2" onClick={() => filter({ page: '', author: '' })}>
+              Clear filters
+            </Button>
+          )}
+        </EmptyState>
       ) : (
         <Card className="overflow-hidden py-0">
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="w-12 pl-4">#</TableHead>
-                <TableHead className="min-w-64">Comment</TableHead>
+                <TableHead className="w-10 pl-4">
+                  <Checkbox
+                    aria-label="Select all comments"
+                    checked={chosen.length === visible.length}
+                    indeterminate={chosen.length > 0 && chosen.length < visible.length}
+                    onCheckedChange={(on) => setSelected(new Set(on ? visible.map((r) => r.id) : []))}
+                  />
+                </TableHead>
+                <TableHead className="w-10">#</TableHead>
+                <TableHead className="min-w-72">Comment</TableHead>
                 <TableHead>Author</TableHead>
-                <TableHead>Status</TableHead>
-                {filter === 'all' && <TableHead>Version</TableHead>}
-                <TableHead>Environment</TableHead>
+                {filters.status === 'archived' && <TableHead>Status</TableHead>}
+                {filters.round === ALL && <TableHead>Round</TableHead>}
                 <TableHead>Date</TableHead>
                 <TableHead className="pr-4">
                   <span className="sr-only">Actions</span>
@@ -186,8 +275,8 @@ export function Comments({ project }: { project: ProjectDTO }) {
                   key={r.id}
                   tabIndex={0}
                   aria-label={`Open comment ${r.number}`}
-                  data-state={r.id === openId ? 'selected' : undefined}
-                  className={`cursor-pointer align-top outline-none focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset ${r.archivedAt ? 'text-muted-foreground' : ''}`}
+                  data-state={r.id === openId || selected.has(r.id) ? 'selected' : undefined}
+                  className="cursor-pointer outline-none focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
                   onClick={() => setOpenId(r.id)}
                   onKeyDown={(e: KeyboardEvent) => {
                     if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
@@ -195,47 +284,60 @@ export function Comments({ project }: { project: ProjectDTO }) {
                     setOpenId(r.id);
                   }}
                 >
-                  <TableCell className="pl-4 font-medium tabular-nums">{r.number}</TableCell>
-                  <TableCell className="max-w-96 whitespace-normal">
-                    {r.body && <p className="line-clamp-2 break-words">{r.body}</p>}
-                    <p className="mt-0.5 flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                      <span className="truncate">{r.pagePath}</span>
-                      {r.replies > 0 && (
-                        <span className="flex-none font-sans">
-                          · {r.replies} {r.replies === 1 ? 'reply' : 'replies'}
-                        </span>
-                      )}
-                    </p>
+                  <TableCell className="pl-4" onClick={(e) => e.stopPropagation()}>
+                    <Checkbox
+                      aria-label={`Select comment ${r.number}`}
+                      checked={selected.has(r.id)}
+                      onCheckedChange={(on) => toggle(r.id, on === true)}
+                    />
+                  </TableCell>
+                  <TableCell className="text-muted-foreground tabular-nums">{r.number}</TableCell>
+                  <TableCell className="max-w-xl whitespace-normal">
+                    <div className="flex items-center gap-3">
+                      <Thumbnail projectId={project.id} row={r} />
+                      <div className="min-w-0 flex-1">
+                        <p className="line-clamp-2 break-words">{r.body}</p>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+                          <span className="truncate font-mono">{r.pagePath}</span>
+                          <EnvironmentLine row={r} />
+                          {r.replies > 0 && (
+                            <span>
+                              {r.replies} {r.replies === 1 ? 'reply' : 'replies'}
+                            </span>
+                          )}
+                        </p>
+                      </div>
+                    </div>
                   </TableCell>
                   <TableCell>{r.authorName}</TableCell>
-                  <TableCell>
-                    <StatusBadges row={r} />
-                  </TableCell>
-                  {filter === 'all' && <TableCell className="text-muted-foreground">{r.versionName ?? '—'}</TableCell>}
-                  <TableCell className="text-xs text-muted-foreground">
-                    <Environment row={r} />
-                  </TableCell>
+                  {filters.status === 'archived' && (
+                    <TableCell>
+                      <StatusBadges row={r} />
+                    </TableCell>
+                  )}
+                  {filters.round === ALL && <TableCell className="text-muted-foreground">{r.versionName ?? '—'}</TableCell>}
                   <TableCell className="text-muted-foreground" title={formatDateTime(r.createdAt)}>
-                    <p className="text-foreground">{formatRelative(r.createdAt)}</p>
-                    <p className="text-xs tabular-nums">
-                      {formatDay(r.createdAt)}, {formatTime(r.createdAt)}
-                    </p>
+                    {formatRelative(r.createdAt)}
                   </TableCell>
                   <TableCell className="pr-4" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                    <div className="flex justify-end gap-1">
-                      <RowAction
-                        label={`${r.status === 'open' ? 'Resolve' : 'Reopen'} comment ${r.number}`}
-                        hint={r.status === 'open' ? 'Resolve' : 'Reopen'}
-                        disabled={busy === r.id}
-                        onClick={() => update(r, { status: r.status === 'open' ? 'resolved' : 'open' })}
-                      >
-                        {r.status === 'open' ? <CircleCheckIcon /> : <RotateCcwIcon />}
-                      </RowAction>
+                    <div className="flex items-center justify-end gap-1">
+                      {!r.archivedAt && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`${r.status === 'open' ? 'Resolve' : 'Reopen'} comment ${r.number}`}
+                          disabled={busy}
+                          onClick={() => act([r], { status: r.status === 'open' ? 'resolved' : 'open' })}
+                        >
+                          {r.status === 'open' ? <CircleCheckIcon data-icon="inline-start" /> : <RotateCcwIcon data-icon="inline-start" />}
+                          {r.status === 'open' ? 'Resolve' : 'Reopen'}
+                        </Button>
+                      )}
                       <RowAction
                         label={`${r.archivedAt ? 'Restore' : 'Archive'} comment ${r.number}`}
                         hint={r.archivedAt ? 'Restore' : 'Archive'}
-                        disabled={busy === r.id}
-                        onClick={() => update(r, { archived: !r.archivedAt })}
+                        disabled={busy}
+                        onClick={() => act([r], { archived: !r.archivedAt })}
                       >
                         {r.archivedAt ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
                       </RowAction>
@@ -248,32 +350,56 @@ export function Comments({ project }: { project: ProjectDTO }) {
         </Card>
       )}
 
+      {chosen.length > 0 && (
+        // Over the page rather than in it, so the list does not move under the pointer.
+        <div
+          role="toolbar"
+          aria-label="Selected comments"
+          className="fixed bottom-6 left-1/2 z-20 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-xl border bg-popover p-2 pl-4 text-sm text-popover-foreground shadow-lg"
+        >
+          <span className="mr-2 tabular-nums" role="status">
+            {chosen.length} selected
+          </span>
+          {filters.status !== 'archived' && (
+            <Button size="sm" disabled={busy} onClick={() => act(chosen, { status: filters.status === 'open' ? 'resolved' : 'open' })}>
+              {filters.status === 'open' ? <CircleCheckIcon data-icon="inline-start" /> : <RotateCcwIcon data-icon="inline-start" />}
+              {filters.status === 'open' ? 'Resolve' : 'Reopen'} {chosen.length}
+            </Button>
+          )}
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => act(chosen, { archived: filters.status !== 'archived' })}>
+            {filters.status === 'archived' ? <ArchiveRestoreIcon data-icon="inline-start" /> : <ArchiveIcon data-icon="inline-start" />}
+            {filters.status === 'archived' ? 'Restore' : 'Archive'} {chosen.length}
+          </Button>
+          <RowAction label="Clear selection" hint="Clear selection" disabled={busy} onClick={() => setSelected(new Set())}>
+            <XIcon />
+          </RowAction>
+        </div>
+      )}
+
       <CommentSheet
         projectId={project.id}
         row={openRow}
         url={openRow ? pinUrl(openRow, current?.number) : ''}
-        position={openIndex >= 0 ? { index: openIndex, total: visible.length } : null}
-        busy={openRow !== null && busy === openRow.id}
-        onStep={(step) => {
-          const next = visible[openIndex + step];
-          if (next) setOpenId(next.id);
-        }}
-        onUpdate={(change) => openRow && update(openRow, change)}
+        previous={previous}
+        next={next}
+        busy={busy}
+        onOpen={setOpenId}
+        onUpdate={(change) => openRow && act([openRow], change)}
         onClose={() => setOpenId(null)}
       />
 
       {current && (
-        <NewVersionDialog
-          open={newVersion}
+        <NextRoundDialog
+          open={nextRound}
           projectId={project.id}
           current={current}
-          onOpenChange={setNewVersion}
-          onCreated={(next) => {
-            setVersions(next);
-            setFilter('current');
-            setNewVersion(false);
+          onOpenChange={setNextRound}
+          onCreated={(list) => {
+            setVersions(list);
+            filter({ round: 'current' });
+            setNextRound(false);
             void loadRows();
-            toast.success(`${next[0]?.name ?? 'New version'} started`);
+            toast.success(`${list[0]?.name ?? 'Next round'} started`);
           }}
         />
       )}
@@ -281,263 +407,60 @@ export function Comments({ project }: { project: ProjectDTO }) {
   );
 }
 
-function StatusBadges({ row }: { row: ProjectCommentRow }) {
+type FilterSelectProps = { label: string; all: string; values: string[]; value: string; onChange: (value: string) => void };
+
+/** One value or all of them. Left out while there is nothing to choose between. */
+function FilterSelect({ label, all, values, value, onChange }: FilterSelectProps) {
+  const options = [...new Set(value ? [...values, value] : values)].sort((a, b) => a.localeCompare(b));
+  if (options.length < 2 && !value) return null;
+  // Names come from people, so the "all" item is told apart by its position, not its text.
+  const items = [{ value: '', label: all }, ...options.map((o) => ({ value: o, label: o }))];
   return (
-    <span className="flex flex-wrap gap-1">
-      {row.status === 'open' ? <Badge>Open</Badge> : <Badge variant="secondary">Resolved</Badge>}
-      {row.archivedAt && <Badge variant="outline">Archived</Badge>}
-    </span>
+    <Select items={items} value={value} onValueChange={(next) => onChange(next ?? '')}>
+      <SelectTrigger aria-label={label} className="max-w-56">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
-function Environment({ row: r }: { row: ProjectCommentRow }) {
-  if (!r.browser && !r.device && !r.os && !r.viewport) return <>—</>;
+type RoundMenuProps = { versions: VersionDTO[]; value: string; label: string; onChange: (value: string) => void; onNext: () => void };
+
+function RoundMenu({ versions, value, label, onChange, onNext }: RoundMenuProps) {
   return (
-    <>
-      <p className="text-foreground">{r.browser ?? 'Unknown browser'}</p>
-      <p>{[r.device, r.os].filter(Boolean).join(', ')}</p>
-      {r.viewport && (
-        <p className="tabular-nums">
-          {r.viewport.w} × {r.viewport.h}
-        </p>
-      )}
-    </>
-  );
-}
-
-type SheetProps = {
-  projectId: string;
-  row: ProjectCommentRow | null;
-  url: string;
-  position: { index: number; total: number } | null;
-  busy: boolean;
-  onStep: (step: -1 | 1) => void;
-  onUpdate: (change: UpdateProjectCommentInput) => void;
-  onClose: () => void;
-};
-
-/**
- * Reading a comment without leaving the dashboard: the whole text, the screenshot, the
- * replies and the actions. Up and down arrows step through the list.
- */
-function CommentSheet({ projectId, row, url, position, busy, onStep, onUpdate, onClose }: SheetProps) {
-  const [thread, setThread] = useState<CommentDTO | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [shot, setShot] = useState<string | null>(null);
-  const rowId = row?.id;
-
-  useEffect(() => {
-    if (!rowId) return;
-    let alive = true;
-    setThread(null);
-    setError(null);
-    setShot(null);
-    let objectUrl: string | null = null;
-    api<ProjectThreadResponse>('GET', `/projects/${projectId}/comments/${rowId}`)
-      .then(async ({ comment }) => {
-        if (!alive) return;
-        setThread(comment);
-        if (!comment.hasScreenshot) return;
-        const blob = await apiBlob(`/projects/${projectId}/comments/${rowId}/screenshot`);
-        if (!alive) return;
-        objectUrl = URL.createObjectURL(blob);
-        setShot(objectUrl);
-      })
-      .catch((err) => alive && setError(errorText(err, 'Could not load the comment')));
-    return () => {
-      alive = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [projectId, rowId]);
-
-  const canStep = (step: -1 | 1) => position !== null && position.index + step >= 0 && position.index + step < position.total;
-  const onKeyDown = (e: KeyboardEvent) => {
-    const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable="true"]');
-    if (typing || e.altKey || e.metaKey || e.ctrlKey) return;
-    const step = e.key === 'ArrowDown' || e.key === 'j' ? 1 : e.key === 'ArrowUp' || e.key === 'k' ? -1 : 0;
-    if (step === 0 || !canStep(step)) return;
-    e.preventDefault();
-    onStep(step);
-  };
-
-  return (
-    <Sheet open={row !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="w-full gap-0 data-[side=right]:sm:max-w-lg" onKeyDown={onKeyDown}>
-        {row && (
-          <>
-            <SheetHeader className="border-b pr-12">
-              <div className="flex items-center gap-2">
-                <SheetTitle className="text-base">Comment #{row.number}</SheetTitle>
-                <StatusBadges row={row} />
-                <span className="ml-auto flex items-center">
-                  <Button variant="ghost" size="icon-sm" aria-label="Previous comment" title="Previous (↑)" disabled={!canStep(-1)} onClick={() => onStep(-1)}>
-                    <ChevronUpIcon />
-                  </Button>
-                  <Button variant="ghost" size="icon-sm" aria-label="Next comment" title="Next (↓)" disabled={!canStep(1)} onClick={() => onStep(1)}>
-                    <ChevronDownIcon />
-                  </Button>
-                </span>
-              </div>
-              <SheetDescription className="truncate font-mono text-xs">{row.pagePath}</SheetDescription>
-            </SheetHeader>
-
-            <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4">
-              <Message name={row.authorName} at={row.createdAt} body={thread?.body ?? row.body ?? ''} />
-
-              {error && <ErrorText>{error}</ErrorText>}
-              {thread?.hasScreenshot &&
-                (shot ? (
-                  <a href={shot} target="_blank" rel="noopener" className="group block overflow-hidden rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-                    <img src={shot} alt={`Screenshot attached to comment ${row.number}`} className="w-full transition-opacity group-hover:opacity-90" />
-                  </a>
-                ) : (
-                  <Skeleton className="flex aspect-video w-full items-center justify-center text-muted-foreground">
-                    <ImageIcon />
-                  </Skeleton>
-                ))}
-
-              <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
-                <dt className="text-muted-foreground">Page</dt>
-                <dd className="truncate font-mono text-xs leading-5">{row.pageUrl}</dd>
-                <dt className="text-muted-foreground">Version</dt>
-                <dd>{row.versionName ?? '—'}</dd>
-                <dt className="text-muted-foreground">Environment</dt>
-                <dd className="text-xs text-muted-foreground">
-                  <Environment row={row} />
-                </dd>
-              </dl>
-
-              {thread === null && !error ? (
-                <Skeleton className="h-16 w-full" />
-              ) : (
-                thread &&
-                thread.replies.length > 0 && (
-                  <section className="flex flex-col gap-4">
-                    <Separator />
-                    <h3 className="text-sm font-medium">
-                      {thread.replies.length} {thread.replies.length === 1 ? 'reply' : 'replies'}
-                    </h3>
-                    {thread.replies.map((r) => (
-                      <Message key={r.id} name={r.authorName} at={r.createdAt} body={r.body} />
-                    ))}
-                  </section>
-                )
-              )}
-            </div>
-
-            <SheetFooter className="flex-row flex-wrap border-t">
-              <Button
-                disabled={busy}
-                onClick={() => onUpdate({ status: row.status === 'open' ? 'resolved' : 'open' })}
-              >
-                {row.status === 'open' ? <CircleCheckIcon data-icon="inline-start" /> : <RotateCcwIcon data-icon="inline-start" />}
-                {row.status === 'open' ? 'Resolve' : 'Reopen'}
-              </Button>
-              <Button variant="outline" disabled={busy} onClick={() => onUpdate({ archived: !row.archivedAt })}>
-                {row.archivedAt ? <ArchiveRestoreIcon data-icon="inline-start" /> : <ArchiveIcon data-icon="inline-start" />}
-                {row.archivedAt ? 'Restore' : 'Archive'}
-              </Button>
-              {!row.archivedAt && (
-                <a href={url} target="_blank" rel="noopener" className={cn(buttonVariants({ variant: 'ghost' }), 'ml-auto')}>
-                  Open on page
-                  <ExternalLinkIcon data-icon="inline-end" />
-                </a>
-              )}
-            </SheetFooter>
-          </>
-        )}
-      </SheetContent>
-    </Sheet>
-  );
-}
-
-function Message({ name, at, body }: { name: string; at: string; body: string }) {
-  return (
-    <article className="flex gap-3">
-      <Avatar className="size-8">
-        <AvatarFallback className="text-xs">{initials(name)}</AvatarFallback>
-      </Avatar>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p className="flex items-baseline gap-2 text-sm">
-          <span className="font-medium">{name}</span>
-          <time className="text-xs text-muted-foreground" dateTime={at} title={formatDateTime(at)}>
-            {formatRelative(at)}
-          </time>
-        </p>
-        <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{body}</p>
-      </div>
-    </article>
-  );
-}
-
-type NewVersionProps = {
-  open: boolean;
-  projectId: string;
-  current: VersionDTO;
-  onOpenChange: (open: boolean) => void;
-  onCreated: (versions: VersionDTO[]) => void;
-};
-
-/** A new review round: unresolved threads move into it, resolved ones stay as a record. */
-function NewVersionDialog({ open, projectId, current, onOpenChange, onCreated }: NewVersionProps) {
-  const [name, setName] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const placeholder = `Version ${current.number + 1}`;
-
-  useEffect(() => {
-    if (!open) return;
-    setName('');
-    setError(null);
-  }, [open]);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      const res = await api<VersionsResponse>('POST', `/projects/${projectId}/versions`, name.trim() ? { name: name.trim() } : {});
-      onCreated(res.versions);
-    } catch (err) {
-      setError(errorText(err, 'Could not start the version'));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <form onSubmit={submit} className="flex flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>Start a new version</DialogTitle>
-            <DialogDescription>A version is one round of feedback, for example the next one after you ship the fixes.</DialogDescription>
-          </DialogHeader>
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground">
-            <li>
-              {current.open === 0
-                ? 'There are no unresolved comments to carry over.'
-                : `${current.open} unresolved ${current.open === 1 ? 'comment moves' : 'comments move'} to the new version.`}
-            </li>
-            <li>Resolved comments stay in {current.name}. Your team can still open it; clients only see the newest version.</li>
-          </ul>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="version-name">
-              Name <span className="font-normal text-muted-foreground">(optional)</span>
-            </Label>
-            <Input id="version-name" maxLength={60} placeholder={placeholder} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-            {error && <ErrorText>{error}</ErrorText>}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              Start {name.trim() || placeholder}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" className="sm:ml-auto" aria-label={`Round: ${label}`} />}>
+        <LayersIcon data-icon="inline-start" />
+        {label}
+        <ChevronDownIcon data-icon="inline-end" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+          {versions.map((v, i) => (
+            <DropdownMenuRadioItem key={v.number} closeOnClick value={i === 0 ? 'current' : String(v.number)}>
+              <span className="truncate">{v.name}</span>
+              <span className="text-xs text-muted-foreground">{i === 0 ? 'current' : 'team only'}</span>
+            </DropdownMenuRadioItem>
+          ))}
+          {versions.length > 1 && (
+            <DropdownMenuRadioItem closeOnClick value={ALL}>
+              All rounds
+            </DropdownMenuRadioItem>
+          )}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={onNext}>
+          <PlusIcon />
+          Start next round…
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -1,0 +1,191 @@
+import { useEffect, useState, type KeyboardEvent } from 'react';
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CircleCheckIcon,
+  ExternalLinkIcon,
+  ImageIcon,
+  RotateCcwIcon,
+} from 'lucide-react';
+import type { CommentDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
+import { api, apiBlob } from '../api';
+import { environmentLines, StatusBadges } from './comment-parts';
+import { ErrorText } from '@/components/page';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Separator } from '@/components/ui/separator';
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
+import { errorText } from '@/lib/errors';
+import { formatDateTime, formatRelative, initials } from '@/lib/format';
+import { cn } from '@/lib/utils';
+
+type SheetProps = {
+  projectId: string;
+  row: ProjectCommentRow | null;
+  url: string;
+  /** Ids of the neighbours in the list, or null at its ends. */
+  previous: string | null;
+  next: string | null;
+  busy: boolean;
+  onOpen: (id: string) => void;
+  onUpdate: (change: UpdateProjectCommentInput) => void;
+  onClose: () => void;
+};
+
+/**
+ * Reading a comment without leaving the dashboard: the whole text, the screenshot, the
+ * replies and the actions. Up and down arrows step through the list.
+ */
+export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen, onUpdate, onClose }: SheetProps) {
+  const [thread, setThread] = useState<CommentDTO | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [shot, setShot] = useState<string | null>(null);
+  const rowId = row?.id;
+
+  useEffect(() => {
+    if (!rowId) return;
+    let alive = true;
+    setThread(null);
+    setError(null);
+    setShot(null);
+    let objectUrl: string | null = null;
+    api<ProjectThreadResponse>('GET', `/projects/${projectId}/comments/${rowId}`)
+      .then(async ({ comment }) => {
+        if (!alive) return;
+        setThread(comment);
+        if (!comment.hasScreenshot) return;
+        const blob = await apiBlob(`/projects/${projectId}/comments/${rowId}/screenshot`);
+        if (!alive) return;
+        objectUrl = URL.createObjectURL(blob);
+        setShot(objectUrl);
+      })
+      .catch((err) => alive && setError(errorText(err, 'Could not load the comment')));
+    return () => {
+      alive = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [projectId, rowId]);
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable="true"]');
+    if (typing || e.altKey || e.metaKey || e.ctrlKey) return;
+    const to = e.key === 'ArrowDown' || e.key === 'j' ? next : e.key === 'ArrowUp' || e.key === 'k' ? previous : null;
+    if (!to) return;
+    e.preventDefault();
+    onOpen(to);
+  };
+
+  return (
+    <Sheet open={row !== null} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent className="w-full gap-0 data-[side=right]:sm:max-w-lg" onKeyDown={onKeyDown}>
+        {row && (
+          <>
+            <SheetHeader className="border-b pr-12">
+              <div className="flex items-center gap-2">
+                <SheetTitle className="text-base">Comment #{row.number}</SheetTitle>
+                <StatusBadges row={row} />
+                <span className="ml-auto flex items-center">
+                  <Button variant="ghost" size="icon-sm" aria-label="Previous comment" title="Previous (↑)" disabled={!previous} onClick={() => previous && onOpen(previous)}>
+                    <ChevronUpIcon />
+                  </Button>
+                  <Button variant="ghost" size="icon-sm" aria-label="Next comment" title="Next (↓)" disabled={!next} onClick={() => next && onOpen(next)}>
+                    <ChevronDownIcon />
+                  </Button>
+                </span>
+              </div>
+              <SheetDescription className="truncate font-mono text-xs">{row.pagePath}</SheetDescription>
+            </SheetHeader>
+
+            <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4">
+              <Message name={row.authorName} at={row.createdAt} body={thread?.body ?? row.body ?? ''} />
+
+              {error && <ErrorText>{error}</ErrorText>}
+              {thread?.hasScreenshot &&
+                (shot ? (
+                  <a href={shot} target="_blank" rel="noopener" className="group block overflow-hidden rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+                    <img src={shot} alt={`Screenshot attached to comment ${row.number}`} className="w-full transition-opacity group-hover:opacity-90" />
+                  </a>
+                ) : (
+                  <Skeleton className="flex aspect-video w-full items-center justify-center text-muted-foreground">
+                    <ImageIcon />
+                  </Skeleton>
+                ))}
+
+              <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
+                <dt className="text-muted-foreground">Page</dt>
+                <dd className="truncate font-mono text-xs leading-5">{row.pageUrl}</dd>
+                <dt className="text-muted-foreground">Round</dt>
+                <dd>{row.versionName ?? '—'}</dd>
+                <dt className="text-muted-foreground">Environment</dt>
+                <dd>
+                  {environmentLines(row).map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
+                </dd>
+              </dl>
+
+              {thread === null && !error ? (
+                <Skeleton className="h-16 w-full" />
+              ) : (
+                thread &&
+                thread.replies.length > 0 && (
+                  <section className="flex flex-col gap-4">
+                    <Separator />
+                    <h3 className="text-sm font-medium">
+                      {thread.replies.length} {thread.replies.length === 1 ? 'reply' : 'replies'}
+                    </h3>
+                    {thread.replies.map((r) => (
+                      <Message key={r.id} name={r.authorName} at={r.createdAt} body={r.body} />
+                    ))}
+                  </section>
+                )
+              )}
+            </div>
+
+            <SheetFooter className="flex-row flex-wrap border-t">
+              <Button
+                disabled={busy}
+                onClick={() => onUpdate({ status: row.status === 'open' ? 'resolved' : 'open' })}
+              >
+                {row.status === 'open' ? <CircleCheckIcon data-icon="inline-start" /> : <RotateCcwIcon data-icon="inline-start" />}
+                {row.status === 'open' ? 'Resolve' : 'Reopen'}
+              </Button>
+              <Button variant="outline" disabled={busy} onClick={() => onUpdate({ archived: !row.archivedAt })}>
+                {row.archivedAt ? <ArchiveRestoreIcon data-icon="inline-start" /> : <ArchiveIcon data-icon="inline-start" />}
+                {row.archivedAt ? 'Restore' : 'Archive'}
+              </Button>
+              {!row.archivedAt && (
+                <a href={url} target="_blank" rel="noopener" className={cn(buttonVariants({ variant: 'ghost' }), 'ml-auto')}>
+                  Open on page
+                  <ExternalLinkIcon data-icon="inline-end" />
+                </a>
+              )}
+            </SheetFooter>
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Message({ name, at, body }: { name: string; at: string; body: string }) {
+  return (
+    <article className="flex gap-3">
+      <Avatar className="size-8">
+        <AvatarFallback className="text-xs">{initials(name)}</AvatarFallback>
+      </Avatar>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="flex items-baseline gap-2 text-sm">
+          <span className="font-medium">{name}</span>
+          <time className="text-xs text-muted-foreground" dateTime={at} title={formatDateTime(at)}>
+            {formatRelative(at)}
+          </time>
+        </p>
+        <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{body}</p>
+      </div>
+    </article>
+  );
+}

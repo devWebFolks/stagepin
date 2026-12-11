@@ -8,7 +8,7 @@ import { href, navigate, usePath } from './router';
 import { AuthCallback, takeSessionFromFragment } from './pages/AuthCallback';
 import { SignIn } from './pages/SignIn';
 import { Projects } from './pages/Projects';
-import { ProjectPage, type Tab } from './pages/Project';
+import { ProjectPage } from './pages/Project';
 import { WidgetAuth } from './pages/WidgetAuth';
 import { Logo } from '@/components/logo';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -61,7 +61,7 @@ function App() {
   };
 
   const email = me.me.user.email;
-  const match = path.match(/^\/projects\/([^/]+)(?:\/(links|comments))?$/);
+  const match = path.match(/^\/projects\/([^/]+)(?:\/(settings|links|comments))?$/);
   return (
     <div className="min-h-dvh bg-muted/40">
       <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
@@ -97,7 +97,9 @@ function App() {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        {match?.[1] ? <ProjectPage id={match[1]} tab={(match[2] as Tab | undefined) ?? 'setup'} /> : <Projects />}
+        {match?.[1] ? (
+          <ProjectPage key={match[1]} id={match[1]} tab={match[2] === 'settings' ? 'settings' : 'comments'} share={match[2] === 'links'} />
+        ) : <Projects />}
       </main>
     </div>
   );

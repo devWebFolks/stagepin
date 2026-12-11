@@ -276,6 +276,7 @@ export async function recentWrites(env: Env, author: Author): Promise<number> {
 export async function listProjectCommentRows(env: Env, projectId: string): Promise<ProjectCommentRow[]> {
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.body, c.status, c.context, c.archived_at, c.created_at,
+            c.screenshot_path IS NOT NULL AS has_screenshot,
             (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL) AS replies,
             v.number AS version_number, v.name AS version_name
        FROM comments c
@@ -295,6 +296,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       context: string | null;
       archived_at: string | null;
       created_at: string;
+      has_screenshot: boolean;
       replies: number;
       version_number: number | null;
       version_name: string | null;
@@ -315,6 +317,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       device: context ? deviceLabel(context) : null,
       archivedAt: r.archived_at,
       replies: r.replies,
+      hasScreenshot: r.has_screenshot,
       createdAt: r.created_at,
       ...(r.version_number === null ? {} : { versionNumber: r.version_number, versionName: r.version_name ?? '' }),
     };

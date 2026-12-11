@@ -42,11 +42,11 @@ import { recentUploads, requireOwnUpload, storeUpload, UPLOADS_PER_MINUTE } from
 import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, setCors, type Ctx } from '../http';
-import { requireWidgetProject } from '../projects';
+import { markWidgetSeen, requireWidgetProject } from '../projects';
 import { currentVersion, moveThreadToCurrent, viewVersion } from '../versions';
 import type { WidgetPrincipal } from '../env';
 
-const READ_ONLY = 'This comment belongs to an earlier version, which is read only';
+const READ_ONLY = 'This comment belongs to an earlier round, which is read only';
 
 /** A comment the caller may act on: guests only reach the current version. */
 async function commentFor(c: Ctx, projectId: string, principal: WidgetPrincipal, id: string) {
@@ -71,6 +71,8 @@ export const widgetRoutes = new Hono<AppEnv>();
 widgetRoutes.post('/widget/boot', async (c) => {
   const { projectKey } = parse(BootRequestSchema, await readJson(c));
   const project = await widgetProject(c, projectKey);
+  // The dashboard shows this as "Installed"; the widget must start even if the write fails.
+  await markWidgetSeen(c.env, project.id).catch((err) => console.error('[boot] last seen', err));
   return c.json<BootResponse>({ enabled: true, projectName: project.name });
 });
 

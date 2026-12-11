@@ -1,4 +1,4 @@
-import type { VersionDTO } from '@stagepin/shared/schemas';
+import { nextRoundName, type VersionDTO } from '@stagepin/shared/schemas';
 import type { Env, WidgetPrincipal } from './env';
 import { ApiFailure } from './errors';
 
@@ -8,7 +8,7 @@ const OPEN_ROOTS = `SELECT id FROM comments WHERE project_id = ?2 AND parent_id 
 
 /**
  * The project's current version: the one with the highest number. A project made before
- * versions existed, or made without one, gets "Version 1" on first use.
+ * versions existed, or made without one, gets "Round 1" on first use.
  */
 export async function currentVersion(env: Env, projectId: string): Promise<VersionRow> {
   const find = () =>
@@ -18,7 +18,7 @@ export async function currentVersion(env: Env, projectId: string): Promise<Versi
   const found = await find();
   if (found) return found;
   await env.DB.prepare(
-    "INSERT INTO versions (id, project_id, number, name) VALUES (?, ?, 1, 'Version 1') ON CONFLICT (project_id, number) DO NOTHING",
+    "INSERT INTO versions (id, project_id, number, name) VALUES (?, ?, 1, 'Round 1') ON CONFLICT (project_id, number) DO NOTHING",
   )
     .bind(crypto.randomUUID(), projectId)
     .run();
@@ -34,11 +34,11 @@ export async function currentVersion(env: Env, projectId: string): Promise<Versi
 export async function viewVersion(env: Env, projectId: string, principal: WidgetPrincipal, number?: number): Promise<VersionRow> {
   const current = await currentVersion(env, projectId);
   if (number === undefined || number === current.number) return current;
-  if (principal.kind !== 'member') throw new ApiFailure('forbidden', 'Earlier versions are visible to the team only');
+  if (principal.kind !== 'member') throw new ApiFailure('forbidden', 'Earlier rounds are visible to the team only');
   const row = await env.DB.prepare('SELECT id, number, name FROM versions WHERE project_id = ? AND number = ?')
     .bind(projectId, number)
     .first<VersionRow>();
-  if (!row) throw new ApiFailure('validation', 'No such version');
+  if (!row) throw new ApiFailure('validation', 'No such round');
   return row;
 }
 
@@ -64,7 +64,7 @@ export async function listVersions(env: Env, projectId: string): Promise<Version
  */
 export async function createVersion(env: Env, projectId: string, userId: string, name?: string): Promise<VersionRow> {
   const current = await currentVersion(env, projectId);
-  const next: VersionRow = { id: crypto.randomUUID(), number: current.number + 1, name: name?.trim() || `Version ${current.number + 1}` };
+  const next: VersionRow = { id: crypto.randomUUID(), number: current.number + 1, name: name?.trim() || nextRoundName(current) };
   try {
     await env.DB.batch([
       env.DB.prepare('INSERT INTO versions (id, project_id, number, name, created_by) VALUES (?, ?, ?, ?, ?)').bind(
@@ -81,7 +81,7 @@ export async function createVersion(env: Env, projectId: string, userId: string,
     ]);
   } catch {
     // Two people pressed the button at once: the other one made this number.
-    throw new ApiFailure('validation', 'A new version was just started; reload to see it');
+    throw new ApiFailure('validation', 'A new round was just started; reload to see it');
   }
   return next;
 }

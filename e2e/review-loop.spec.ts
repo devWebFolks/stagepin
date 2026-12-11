@@ -104,9 +104,10 @@ test('a member on desktop lands on the element, sees the context and screenshot,
   await showPanel(page);
   const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
   await expect(card).toContainText('Mia');
-  await expect(card).toContainText('390 × 844');
+  // Who, when and what; the device is in the thread's details, for the team.
+  await expect(card).not.toContainText('390 × 844');
   // The card is a compact summary; clicking it goes to the element and opens the thread.
-  await expect(card).toContainText(`#${pinNumber} · /plain/`);
+  await expect(card).toContainText(`#${pinNumber}`);
   await expect(card.getByRole('img')).toHaveCount(0);
   await card.getByRole('button', { name: `Show comment ${pinNumber} on the page` }).click();
   await expect(page.getByRole('button', { name: 'Book a demo' })).toBeInViewport();
@@ -199,7 +200,7 @@ test('a card from another page navigates there and focuses the pin', async () =>
   const page = await member.newPage();
   await page.goto('/plain/');
   await showPanel(page);
-  await page.getByRole('button', { name: 'All pages' }).click();
+  await page.getByRole('combobox', { name: 'Pages' }).selectOption({ label: 'All pages' });
   const card = page.getByRole('article', { name: `Comment ${studioPin}` });
   await expect(card).toContainText('/plain/pricing.html');
   await card.getByRole('button', { name: `Show comment ${studioPin} on the page` }).click();
@@ -215,15 +216,15 @@ test('the dashboard comments table lists root comments with their viewport', asy
   const page = await member.newPage();
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
-  await page.getByRole('tab', { name: 'Comments' }).click();
   const row = page.getByRole('row').filter({ hasText: 'Mia' }).first();
-  await expect(row).toContainText('390 × 844');
-  // Browser with its version, and the device with its OS.
-  await expect(row).toContainText(/Safari \d+/);
-  await expect(row).toContainText('iPhone (mobile), iOS 18.2');
-  await expect(page.getByRole('row').filter({ hasText: '/plain/pricing.html' })).toHaveCount(1);
+  // The browser and screen on one line; the rest of the environment is in the sheet.
+  await expect(row).toContainText(/Safari \d+ · 390 × 844/);
+  // The inbox shows what is open; the resolved ones are one click away.
+  await expect(page.getByRole('row', { name: `Open comment ${pinNumber}` })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'Resolved' }).click();
   // A row opens the comment in a sheet, with the way to its pin on the staging page.
   await page.getByRole('row', { name: `Open comment ${pinNumber}` }).click();
+  await expect(page.getByRole('dialog', { name: `Comment #${pinNumber}` })).toContainText('iPhone (mobile), iOS 18.2');
   await expect(page.getByRole('dialog', { name: `Comment #${pinNumber}` }).getByRole('link', { name: 'Open on page' })).toHaveAttribute(
     'href',
     `${STAGING}/plain/#stagepin-${pinNumber}`,
@@ -235,15 +236,19 @@ test('a member resolves and archives a comment from the dashboard; archived comm
   const dash = await member.newPage();
   await dash.goto(`${DASHBOARD}/projects`);
   await dash.getByRole('link', { name: 'Plain fixture' }).click();
-  await dash.getByRole('tab', { name: 'Comments' }).click();
   const row = dash.getByRole('row').filter({ hasText: '/plain/pricing.html' });
-  const number = Number(await row.getByRole('cell').first().innerText());
+  const number = Number(await row.getByRole('cell').nth(1).innerText());
+
+  const status = (name: string) => dash.getByRole('group', { name: 'Status' }).getByRole('button', { name });
 
   // Resolve and reopen, the same states the widget shows.
   await row.getByRole('button', { name: `Resolve comment ${number}` }).click();
-  await expect(row).toContainText('Resolved');
+  await expect(row).toHaveCount(0);
+  await status('Resolved').click();
   await row.getByRole('button', { name: `Reopen comment ${number}` }).click();
-  await expect(row).toContainText('Open');
+  await expect(row).toHaveCount(0);
+  await status('Open').click();
+  await expect(row).toBeVisible();
 
   // The pin is on the staging page while the comment is live.
   const site = await member.newPage();
@@ -252,21 +257,21 @@ test('a member resolves and archives a comment from the dashboard; archived comm
   const pin = site.locator(`[data-pin-number="${number}"]`);
   await expect(pin).toBeVisible();
 
-  // Archive: the row leaves the table (until "Show archived") and the site loses the pin and the card.
+  // Archive: the row leaves the table (for the Archived list) and the site loses the pin and the card.
   await row.getByRole('button', { name: `Archive comment ${number}` }).click();
   await expect(row).toHaveCount(0);
   await site.reload();
   await expect(site.getByRole('toolbar', { name: 'Stagepin' })).toBeVisible();
   await expect(pin).toHaveCount(0);
   await showPanel(site);
-  await site.getByRole('button', { name: 'All pages' }).click();
+  await site.getByRole('combobox', { name: 'Pages' }).selectOption({ label: 'All pages' });
   await expect(site.getByRole('article', { name: `Comment ${number}` })).toHaveCount(0);
 
   // Restore from the archived list: the pin is back.
-  await dash.getByRole('checkbox', { name: /Show archived \(1\)/ }).check();
+  await status('Archived').click();
   await expect(row).toContainText('Archived');
   await row.getByRole('button', { name: `Restore comment ${number}` }).click();
-  await expect(row).not.toContainText('Archived');
+  await expect(row).toHaveCount(0);
   await site.reload();
   await expect(pin).toBeVisible();
   await site.close();

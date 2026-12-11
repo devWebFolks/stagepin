@@ -41,10 +41,10 @@ describe('versions', () => {
   let settled: { id: string };
   let shot: { id: string };
 
-  it('a new project starts at Version 1', async () => {
+  it('a new project starts at Round 1', async () => {
     const res = await dash('GET', `/projects/${project.id}/versions`, owner);
-    expect(res.body.versions).toEqual([expect.objectContaining({ number: 1, name: 'Version 1', open: 0, total: 0 })]);
-    expect((await widget('GET', q('/versions'), guest)).body).toEqual({ versions: [{ number: 1, name: 'Version 1' }], current: 1 });
+    expect(res.body.versions).toEqual([expect.objectContaining({ number: 1, name: 'Round 1', open: 0, total: 0 })]);
+    expect((await widget('GET', q('/versions'), guest)).body).toEqual({ versions: [{ number: 1, name: 'Round 1' }], current: 1 });
   });
 
   it('a new version carries unresolved threads with their replies and leaves resolved ones', async () => {
@@ -60,7 +60,7 @@ describe('versions', () => {
     expect(created.status).toBe(201);
     expect(created.body.versions.map((v: { number: number; name: string; open: number; total: number }) => [v.number, v.name, v.open, v.total])).toEqual([
       [2, 'After the call', 1, 1],
-      [1, 'Version 1', 0, 2],
+      [1, 'Round 1', 0, 2],
     ]);
 
     const current = await list(member);
@@ -71,7 +71,7 @@ describe('versions', () => {
     const table = await dash('GET', `/projects/${project.id}/comments`, owner);
     const row = (id: string) => table.body.comments.find((c: { id: string }) => c.id === id);
     expect(row(kept.id)).toMatchObject({ versionNumber: 2, versionName: 'After the call' });
-    expect(row(settled.id)).toMatchObject({ versionNumber: 1, versionName: 'Version 1' });
+    expect(row(settled.id)).toMatchObject({ versionNumber: 1, versionName: 'Round 1' });
   });
 
   it('new comments go to the current version, with an unnamed version called by its number', async () => {
@@ -80,16 +80,16 @@ describe('versions', () => {
     expect(ids(await list(member, 3))).toEqual(expect.arrayContaining([kept.id, fresh.id]));
     expect((await widget('GET', q('/versions'), member)).body).toEqual({
       versions: [
-        { number: 3, name: 'Version 3' },
+        { number: 3, name: 'Round 3' },
         { number: 2, name: 'After the call' },
-        { number: 1, name: 'Version 1' },
+        { number: 1, name: 'Round 1' },
       ],
       current: 3,
     });
   });
 
   it('guests see the current version only', async () => {
-    expect((await widget('GET', q('/versions'), guest)).body.versions).toEqual([{ number: 3, name: 'Version 3' }]);
+    expect((await widget('GET', q('/versions'), guest)).body.versions).toEqual([{ number: 3, name: 'Round 3' }]);
     expect((await list(guest, 1)).body.error.code).toBe('forbidden');
     expect(ids(await list(guest))).not.toContain(settled.id);
     expect((await widget('GET', q(`/comments/${shot.id}/screenshot`), guest)).status).toBe(400);
