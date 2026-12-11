@@ -100,11 +100,13 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .mode-icon {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: 28px; height: 28px; border-radius: 50%;
+  position: relative;
   background: var(--ink); color: var(--surface);
 }
 .mode-count {
-  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
-  background: #ef4444; color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center;
+  position: absolute; top: -6px; right: -7px;
+  min-width: 18px; height: 18px; padding: 0 4px; border: 2px solid var(--surface); border-radius: 999px;
+  background: #ef4444; color: #fff; font-size: 10px; font-weight: 700; line-height: 14px; text-align: center;
 }
 .track {
   position: relative; flex: none; width: 44px; height: 26px; border-radius: 999px;

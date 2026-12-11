@@ -425,13 +425,14 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         >
           <span class="mode-icon">
             <CommentIcon />
+            {/* Open comments on this page, as a badge on the icon's corner. */}
+            {openOnPage.length > 0 && (
+              <span class="mode-count" title={`${openOnPage.length} open on this page`}>
+                {openOnPage.length > 99 ? '99+' : openOnPage.length}
+              </span>
+            )}
           </span>
           <span class="mode-label">Comment mode</span>
-          {!commenting && openOnPage.length > 0 && (
-            <span class="mode-count" title={`${openOnPage.length} open on this page`}>
-              {openOnPage.length > 99 ? '99+' : openOnPage.length}
-            </span>
-          )}
           <span class="track" aria-hidden="true">
             <span class="thumb" />
           </span>
