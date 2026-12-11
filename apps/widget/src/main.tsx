@@ -1,6 +1,6 @@
 import { render } from 'preact';
-import { adoptOldStorage, BRAND } from '@pindrop/shared/brand';
-import type { CommentDTO, WidgetVersionsResponse } from '@pindrop/shared/schemas';
+import { BRAND } from '@stagepin/shared/brand';
+import type { CommentDTO, WidgetVersionsResponse } from '@stagepin/shared/schemas';
 import { WidgetApi, WidgetApiError } from './api';
 import { App, SignInPrompt } from './app';
 import { warmUpContext } from './context';
@@ -179,11 +179,10 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
   // A host outside allowed_hosts gets no CORS headers, so this throws and we exit silently.
   const status = await api.boot();
   if (!status.enabled) return;
-  adoptOldStorage(() => window.localStorage);
 
   warmUpContext();
   const widget = new Widget(api);
-  window.__pindrop = {
+  window.__stagepin = {
     version: VERSION,
     signIn: () => {
       widget.signIn().catch(() => {});
@@ -194,9 +193,9 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
   // (a member, or a guest who has given their name) keeps it when they open a review or
   // comment link; only without one is the token exchanged for a new guest session.
   const reviewToken = stripParam('review');
-  const wantsSignIn = (stripParam(BRAND.slug) ?? stripParam(BRAND.oldSlug)) === 'signin';
+  const wantsSignIn = stripParam(BRAND.slug) === 'signin';
   // Links from the dashboard to a comment in an earlier version open that version.
-  const wantedVersion = Number(stripParam(`${BRAND.slug}-version`) ?? stripParam(`${BRAND.oldSlug}-version`)) || null;
+  const wantedVersion = Number(stripParam(`${BRAND.slug}-version`)) || null;
 
   watchNavigation(() => {
     widget.onNavigate().catch(() => {});
@@ -229,8 +228,8 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
 }
 
 function start() {
-  if (window.__pindrop) return; // embedded twice
-  window.__pindrop = { version: VERSION, signIn: () => {} };
+  if (window.__stagepin) return; // embedded twice
+  window.__stagepin = { version: VERSION, signIn: () => {} };
   const script = findScript();
   const run = () => {
     boot(script).catch(() => {

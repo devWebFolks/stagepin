@@ -11,7 +11,7 @@ import type { Env } from '../env';
 import { memoryStore } from '../storage';
 import { migrate, pgliteExecutor } from './pglite';
 
-const root = resolve(process.env.PINDROP_ROOT ?? process.cwd());
+const root = resolve(process.env.STAGEPIN_ROOT ?? process.cwd());
 const port = Number(process.env.API_PORT ?? 8787);
 const mailLog = process.env.MAIL_LOG;
 
@@ -36,7 +36,7 @@ const env: Env = {
   DASHBOARD_URL: process.env.DASHBOARD_URL ?? 'http://localhost:5173',
   JWT_SECRET: process.env.JWT_SECRET ?? 'dev-secret-dev-secret-dev-secret-0123456789',
   RESEND_API_KEY: process.env.RESEND_API_KEY ?? '',
-  EMAIL_FROM: 'Pindrop <login@example.com>',
+  EMAIL_FROM: 'Stagepin <login@example.com>',
   CRON_SECRET: process.env.CRON_SECRET ?? 'dev-cron-secret',
 };
 

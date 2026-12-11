@@ -35,7 +35,7 @@ test.afterAll(async () => {
 test('a guest comments on a mobile viewport with a pasted screenshot', async () => {
   const page = await guest.newPage();
   await page.goto(reviewUrl);
-  const toolbar = page.getByRole('toolbar', { name: 'Pindrop' });
+  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
   await pickMode(page);
 
   const target = page.getByRole('button', { name: 'Book a demo' });
@@ -82,7 +82,7 @@ test('a guest cannot resolve', async () => {
   await expect(thread).toContainText('Mia');
   await expect(thread.getByRole('button', { name: 'Resolve' })).toHaveCount(0);
 
-  const token = await page.evaluate((key) => JSON.parse(localStorage.getItem(`pindrop:session:${key}`) ?? '{}').token, PROJECT_KEY);
+  const token = await page.evaluate((key) => JSON.parse(localStorage.getItem(`stagepin:session:${key}`) ?? '{}').token, PROJECT_KEY);
   const res = await page.request.get(`${API}/v1/comments?projectKey=${PROJECT_KEY}&path=/plain/`, {
     headers: { Origin: STAGING, Authorization: `Bearer ${token}` },
   });
@@ -205,7 +205,7 @@ test('a card from another page navigates there and focuses the pin', async () =>
   await expect(card).toContainText('/plain/pricing.html');
   await card.getByRole('button', { name: `Show comment ${studioPin} on the page` }).click();
 
-  await page.waitForURL(`**/plain/pricing.html#pindrop-${studioPin}`);
+  await page.waitForURL(`**/plain/pricing.html#stagepin-${studioPin}`);
   await expect(page.getByRole('article', { name: `Comment ${studioPin}` })).toHaveClass(/selected/);
   await expect(page.getByRole('dialog', { name: `Comment ${studioPin} thread` })).toBeVisible();
   await expect(page.locator(`[data-pin-number="${studioPin}"]`)).toBeVisible();
@@ -227,7 +227,7 @@ test('the dashboard comments table lists root comments with their viewport', asy
   await expect(page.getByRole('dialog', { name: `Comment #${pinNumber}` })).toContainText('iPhone (mobile), iOS 18.2');
   await expect(page.getByRole('dialog', { name: `Comment #${pinNumber}` }).getByRole('link', { name: 'Open on page' })).toHaveAttribute(
     'href',
-    `${STAGING}/plain/#pindrop-${pinNumber}`,
+    `${STAGING}/plain/#stagepin-${pinNumber}`,
   );
   await page.close();
 });
@@ -261,7 +261,7 @@ test('a member resolves and archives a comment from the dashboard; archived comm
   await row.getByRole('button', { name: `Archive comment ${number}` }).click();
   await expect(row).toHaveCount(0);
   await site.reload();
-  await expect(site.getByRole('toolbar', { name: 'Pindrop' })).toBeVisible();
+  await expect(site.getByRole('toolbar', { name: 'Stagepin' })).toBeVisible();
   await expect(pin).toHaveCount(0);
   await showPanel(site);
   await site.getByRole('combobox', { name: 'Pages' }).selectOption({ label: 'All pages' });
@@ -293,7 +293,7 @@ test('Copy link on a comment gives a link that opens the widget on that comment 
   await expect(thread).toContainText('Link copied');
   const link = await page.evaluate(() => navigator.clipboard.readText());
   expect(new URL(link).searchParams.get('review')).toMatch(/^[A-Za-z0-9_-]{43}$/);
-  expect(new URL(link).hash).toBe(`#pindrop-${number}`);
+  expect(new URL(link).hash).toBe(`#stagepin-${number}`);
 
   // A colleague with no session: the widget appears, the thread is open, the token leaves the URL.
   const fresh = await browser.newContext();

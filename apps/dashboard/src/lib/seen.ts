@@ -1,5 +1,5 @@
-import { BRAND } from '@pindrop/shared/brand';
-import type { ProjectDTO } from '@pindrop/shared/schemas';
+import { BRAND } from '@stagepin/shared/brand';
+import type { ProjectDTO } from '@stagepin/shared/schemas';
 
 // When this browser last showed each project's comments, for the "new comments" dot.
 const key = (projectId: string) => `${BRAND.slug}:seen:${projectId}`;

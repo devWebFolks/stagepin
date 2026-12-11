@@ -1,4 +1,4 @@
-import type { ErrorCode } from '@pindrop/shared/schemas';
+import type { ErrorCode } from '@stagepin/shared/schemas';
 
 const STATUS: Record<ErrorCode, number> = {
   host_not_allowed: 403,

@@ -1,4 +1,4 @@
-import { BRAND } from '@pindrop/shared/brand';
+import { BRAND } from '@stagepin/shared/brand';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const TIME = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -32,8 +32,7 @@ export function currentPageUrl(): string {
   return location.origin + location.pathname + location.search;
 }
 
-/** Links sent before the rename carry the old slug. */
-export const PIN_HASH = new RegExp(`^#(?:${BRAND.slug}|${BRAND.oldSlug})-(\\d+)$`);
+export const PIN_HASH = new RegExp(`^#${BRAND.slug}-(\\d+)$`);
 
 export function pinHash(n: number): string {
   return `#${BRAND.slug}-${n}`;

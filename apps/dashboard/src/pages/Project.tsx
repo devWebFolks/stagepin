@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeftIcon, ChevronDownIcon, ExternalLinkIcon, Share2Icon } from 'lucide-react';
-import type { ProjectDTO, ProjectResponse } from '@pindrop/shared/schemas';
+import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { href, navigate } from '../router';
 import { Comments } from './project-comments';

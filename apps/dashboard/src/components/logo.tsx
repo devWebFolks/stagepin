@@ -1,4 +1,4 @@
-import { BRAND } from '@pindrop/shared/brand';
+import { BRAND } from '@stagepin/shared/brand';
 
 /** The pin from the widget: a bubble whose sharp corner marks the spot. */
 export function Logo({ withName = true }: { withName?: boolean }) {

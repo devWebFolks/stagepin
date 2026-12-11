@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BRAND } from '@pindrop/shared/brand';
-import type { MemberTokenResponse } from '@pindrop/shared/schemas';
+import { BRAND } from '@stagepin/shared/brand';
+import type { MemberTokenResponse } from '@stagepin/shared/schemas';
 import { api, RequestError } from '../api';
 import { currentPath } from '../router';
 import { SignIn } from './SignIn';

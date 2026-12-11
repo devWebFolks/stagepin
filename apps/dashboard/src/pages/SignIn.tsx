@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Loader2Icon, MailCheckIcon } from 'lucide-react';
-import { BRAND } from '@pindrop/shared/brand';
+import { BRAND } from '@stagepin/shared/brand';
 import { api, RequestError } from '../api';
 import { Logo } from '@/components/logo';
 import { ErrorText } from '@/components/page';

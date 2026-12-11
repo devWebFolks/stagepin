@@ -45,27 +45,18 @@ function executor(db: Sql, inTransaction = false): SqlExecutor {
   };
 }
 
-/** Secrets set before the rename keep their STAGEPIN_ names; either name works. */
-const setting = (name: string) => Deno.env.get(`PINDROP_${name}`) ?? Deno.env.get(`STAGEPIN_${name}`);
-
-function requiredSetting(name: string): string {
-  const value = setting(name);
-  if (!value) throw new Error(`PINDROP_${name} is not set`);
-  return value;
-}
-
 const env: Env = {
   DB: createDb(executor(sql)),
   SUPABASE_URL: required('SUPABASE_URL'),
-  SUPABASE_SECRET_KEY: setting('STORAGE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),
-  SUPABASE_BUCKET: setting('BUCKET') ?? 'screenshots',
+  SUPABASE_SECRET_KEY: Deno.env.get('STAGEPIN_STORAGE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),
+  SUPABASE_BUCKET: Deno.env.get('STAGEPIN_BUCKET') ?? 'screenshots',
   ENVIRONMENT: 'production',
-  API_URL: requiredSetting('API_URL'),
-  DASHBOARD_URL: requiredSetting('DASHBOARD_URL'),
-  JWT_SECRET: requiredSetting('JWT_SECRET'),
+  API_URL: required('STAGEPIN_API_URL'),
+  DASHBOARD_URL: required('STAGEPIN_DASHBOARD_URL'),
+  JWT_SECRET: required('STAGEPIN_JWT_SECRET'),
   RESEND_API_KEY: Deno.env.get('RESEND_API_KEY'),
-  EMAIL_FROM: setting('EMAIL_FROM') ?? 'Pindrop <onboarding@resend.dev>',
-  CRON_SECRET: setting('CRON_SECRET'),
+  EMAIL_FROM: Deno.env.get('STAGEPIN_EMAIL_FROM') ?? 'Stagepin <onboarding@resend.dev>',
+  CRON_SECRET: Deno.env.get('STAGEPIN_CRON_SECRET'),
 };
 
 Deno.serve((req) => {

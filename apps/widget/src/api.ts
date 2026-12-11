@@ -12,7 +12,7 @@ import type {
   GuestSessionResponse,
   ListCommentsResponse,
   WidgetVersionsResponse,
-} from '@pindrop/shared/schemas';
+} from '@stagepin/shared/schemas';
 
 export class WidgetApiError extends Error {
   constructor(

@@ -4,7 +4,7 @@
 //   pnpm deploy:api                     # migrations + function
 //   pnpm deploy:api --init-secrets      # also generates the JWT and cron secrets
 //
-// --init-secrets needs PINDROP_DASHBOARD_URL (the GitHub Pages URL). It also stores the
+// --init-secrets needs STAGEPIN_DASHBOARD_URL (the GitHub Pages URL). It also stores the
 // cron secret and the API URL in the GitHub repository, without printing the secret.
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -26,9 +26,9 @@ try {
 const apiUrl = `https://${ref}.supabase.co/functions/v1/api`;
 
 if (process.argv.includes('--init-secrets')) {
-  const dashboardUrl = process.env.PINDROP_DASHBOARD_URL?.replace(/\/$/, '');
+  const dashboardUrl = process.env.STAGEPIN_DASHBOARD_URL?.replace(/\/$/, '');
   if (!dashboardUrl) {
-    console.error('Set PINDROP_DASHBOARD_URL, e.g. https://<user>.github.io/pindrop');
+    console.error('Set STAGEPIN_DASHBOARD_URL, e.g. https://<user>.github.io/stagepin');
     process.exit(1);
   }
   const cronSecret = randomBytes(32).toString('base64url');
@@ -37,10 +37,10 @@ if (process.argv.includes('--init-secrets')) {
   writeFileSync(
     envFile,
     [
-      `PINDROP_API_URL=${apiUrl}`,
-      `PINDROP_DASHBOARD_URL=${dashboardUrl}`,
-      `PINDROP_JWT_SECRET=${randomBytes(48).toString('base64url')}`,
-      `PINDROP_CRON_SECRET=${cronSecret}`,
+      `STAGEPIN_API_URL=${apiUrl}`,
+      `STAGEPIN_DASHBOARD_URL=${dashboardUrl}`,
+      `STAGEPIN_JWT_SECRET=${randomBytes(48).toString('base64url')}`,
+      `STAGEPIN_CRON_SECRET=${cronSecret}`,
     ].join('\n'),
     { mode: 0o600 },
   );
@@ -49,11 +49,11 @@ if (process.argv.includes('--init-secrets')) {
   } finally {
     rmSync(envFile, { force: true });
   }
-  run('gh', ['secret', 'set', 'PINDROP_CRON_SECRET'], { input: cronSecret, stdio: ['pipe', 'inherit', 'inherit'] });
-  run('gh', ['variable', 'set', 'PINDROP_API_URL', '--body', apiUrl]);
+  run('gh', ['secret', 'set', 'STAGEPIN_CRON_SECRET'], { input: cronSecret, stdio: ['pipe', 'inherit', 'inherit'] });
+  run('gh', ['variable', 'set', 'STAGEPIN_API_URL', '--body', apiUrl]);
 }
 
-run('pnpm', ['--filter', '@pindrop/api', 'build']);
+run('pnpm', ['--filter', '@stagepin/api', 'build']);
 supabase('db', 'push', '--remote', '--include-all', '--yes');
 supabase('functions', 'deploy', 'api', '--use-api', '--no-verify-jwt', '--yes');
 console.log(`\nAPI: ${apiUrl}`);

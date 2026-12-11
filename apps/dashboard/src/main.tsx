@@ -1,8 +1,8 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LogOutIcon } from 'lucide-react';
-import { BRAND } from '@pindrop/shared/brand';
-import type { MeResponse } from '@pindrop/shared/schemas';
+import { BRAND } from '@stagepin/shared/brand';
+import type { MeResponse } from '@stagepin/shared/schemas';
 import { api, RequestError, setSession } from './api';
 import { href, navigate, usePath } from './router';
 import { AuthCallback, takeSessionFromFragment } from './pages/AuthCallback';

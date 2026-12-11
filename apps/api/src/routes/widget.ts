@@ -21,7 +21,7 @@ import {
   SHARE_LINK_LABEL,
   type ShareTokenResponse,
   type WidgetVersionsResponse,
-} from '@pindrop/shared/schemas';
+} from '@stagepin/shared/schemas';
 import { z } from 'zod';
 import { authenticateWidget, authorName, issueGuestToken } from '../auth';
 import {

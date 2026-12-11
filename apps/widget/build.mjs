@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const watch = process.argv.includes('--watch');
-const apiUrl = process.env.PINDROP_API_URL ?? 'http://localhost:8787';
-const dashboardUrl = process.env.PINDROP_DASHBOARD_URL ?? 'http://localhost:5173';
-const shadowMode = process.env.PINDROP_SHADOW_MODE === 'open' ? 'open' : 'closed';
+const apiUrl = process.env.STAGEPIN_API_URL ?? 'http://localhost:8787';
+const dashboardUrl = process.env.STAGEPIN_DASHBOARD_URL ?? 'http://localhost:5173';
+const shadowMode = process.env.STAGEPIN_SHADOW_MODE === 'open' ? 'open' : 'closed';
 // M3 spike: one-click tab capture. Off by default; dead code is dropped when off.
-const screenshotSpike = process.env.PINDROP_SCREENSHOT_SPIKE === '1';
+const screenshotSpike = process.env.STAGEPIN_SCREENSHOT_SPIKE === '1';
 const BUDGET_BYTES = 45 * 1024;
 // review-capture.js is loaded on demand, only when the automatic screenshot is on.
 const CAPTURE_BUDGET_BYTES = 30 * 1024;
@@ -16,7 +16,7 @@ const CAPTURE_BUDGET_BYTES = 30 * 1024;
 /** @type {esbuild.BuildOptions} */
 const options = {
   entryPoints: ['src/main.tsx'],
-  outfile: process.env.PINDROP_OUTFILE ?? 'dist/review.js',
+  outfile: process.env.STAGEPIN_OUTFILE ?? 'dist/review.js',
   bundle: true,
   format: 'iife',
   target: ['es2020', 'safari15'],

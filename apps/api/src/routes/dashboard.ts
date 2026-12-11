@@ -19,7 +19,7 @@ import {
   type ProjectsResponse,
   type ReviewLinkDTO,
   type ReviewLinksResponse,
-} from '@pindrop/shared/schemas';
+} from '@stagepin/shared/schemas';
 import { issueMemberToken, requireSession } from '../auth';
 import { listProjectCommentRows, loadDashboardThread, updateRootComment } from '../comments';
 import { screenshotStore } from '../storage';

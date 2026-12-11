@@ -1,4 +1,4 @@
-import { nextRoundName, type VersionDTO } from '@pindrop/shared/schemas';
+import { nextRoundName, type VersionDTO } from '@stagepin/shared/schemas';
 import type { Env, WidgetPrincipal } from './env';
 import { ApiFailure } from './errors';
 

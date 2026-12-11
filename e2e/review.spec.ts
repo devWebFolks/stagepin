@@ -44,7 +44,7 @@ test('member signs in, sees the setup and creates a review link', async () => {
 
   // Open site goes to staging with the team's sign-in.
   await page.getByRole('button', { name: 'Open site' }).click();
-  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', 'https://localhost/?pindrop=signin');
+  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', 'https://localhost/?stagepin=signin');
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Share' }).click();
@@ -99,7 +99,7 @@ test('a guest comments after entering only a name; the pin survives reload and 3
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(reviewUrl);
 
-  const toolbar = page.getByRole('toolbar', { name: 'Pindrop' });
+  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
   await expect(toolbar).toBeVisible();
   // The review token is removed from the address bar.
   expect(new URL(page.url()).searchParams.has('review')).toBe(false);
@@ -159,27 +159,6 @@ test('a guest comments after entering only a name; the pin survives reload and 3
   await expect(page.getByRole('complementary', { name: 'Comments' })).toContainText('Dana');
 });
 
-test('links and sessions from before the rename keep working', async ({ browser }) => {
-  const guest = await browser.newContext();
-  const page = await guest.newPage();
-  await page.goto(await createReviewLink(member, '/plain/'));
-  await expect(modeSwitch(page)).toBeVisible();
-  await page.evaluate((key) => {
-    localStorage.setItem(`stagepin:session:${key}`, localStorage.getItem(`pindrop:session:${key}`) ?? '');
-    localStorage.removeItem(`pindrop:session:${key}`);
-  }, PROJECT_KEY);
-  await page.goto(`/plain/?old=1#stagepin-${danaPin}`);
-  await expect(page.getByRole('dialog', { name: `Comment ${danaPin} thread` })).toBeVisible();
-  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('stagepin')))).toEqual([]);
-  await guest.close();
-
-  const signedOut = await browser.newContext();
-  const prompt = await signedOut.newPage();
-  await prompt.goto('/plain/?stagepin=signin');
-  await expect(prompt.getByRole('button', { name: 'Sign in to Pindrop' })).toBeVisible();
-  await signedOut.close();
-});
-
 test('without a session the widget renders nothing', async ({ browser }) => {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -191,15 +170,15 @@ test('without a session the widget renders nothing', async ({ browser }) => {
   await page.waitForLoadState('networkidle');
   await expect(widgetRoot(page)).toHaveCount(0);
   expect(apiCalls).toEqual(['/v1/widget/boot']);
-  expect(await page.evaluate(() => typeof window.__pindrop?.signIn)).toBe('function');
+  expect(await page.evaluate(() => typeof window.__stagepin?.signIn)).toBe('function');
   await context.close();
 });
 
 test('a member signs in to the widget through the dashboard popup', async () => {
   const page = await member.newPage();
-  await page.goto('/plain/?pindrop=signin');
+  await page.goto('/plain/?stagepin=signin');
   const popupPromise = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Sign in to Pindrop' }).click();
+  await page.getByRole('button', { name: 'Sign in to Stagepin' }).click();
   const popup = await popupPromise;
   expect(popup.url()).toContain(`${DASHBOARD}/widget-auth`);
   await popup.waitForEvent('close');
@@ -213,7 +192,7 @@ test('a reset link returns link_revoked and the guest loses the widget', async (
   const guest = await browser.newContext();
   const guestPage = await guest.newPage();
   await guestPage.goto(reviewUrl);
-  await expect(guestPage.getByRole('toolbar', { name: 'Pindrop' })).toBeVisible();
+  await expect(guestPage.getByRole('toolbar', { name: 'Stagepin' })).toBeVisible();
 
   const page = await member.newPage();
   await page.goto(`${DASHBOARD}/projects`);
@@ -259,19 +238,19 @@ test('on a host that is not a staging host the script changes nothing on the pag
     if (res.url().startsWith(API)) allowedOrigins.push(res.headers()['access-control-allow-origin']);
   });
   // *.localhost resolves to this machine, and prod.localhost is not an allowed host.
-  const url = `http://prod.localhost:5174/plain/?review=${reviewToken}&pindrop=signin`;
+  const url = `http://prod.localhost:5174/plain/?review=${reviewToken}&stagepin=signin`;
   await page.goto(url);
   await page.waitForLoadState('networkidle');
 
   await expect(widgetRoot(page)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Sign in to Pindrop' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign in to Stagepin' })).toHaveCount(0);
   // The only thing sent is the boot check, and the API never opens CORS for this host,
   // so the browser blocks it and the script stops there.
   expect([...apiPaths]).toEqual(['/v1/widget/boot']);
   expect(allowedOrigins.filter(Boolean)).toEqual([]);
   // Nothing was touched: the URL is as it was and no session was stored.
   expect(page.url()).toBe(url);
-  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('pindrop')))).toEqual([]);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('stagepin')))).toEqual([]);
   await context.close();
 });
 

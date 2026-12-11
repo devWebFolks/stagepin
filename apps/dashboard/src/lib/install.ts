@@ -1,5 +1,5 @@
-import { BRAND } from '@pindrop/shared/brand';
-import type { ProjectDTO } from '@pindrop/shared/schemas';
+import { BRAND } from '@stagepin/shared/brand';
+import type { ProjectDTO } from '@stagepin/shared/schemas';
 
 /** The widget has run on staging. A project with comments counts, whenever the widget was last seen. */
 export function isInstalled(project: ProjectDTO): boolean {

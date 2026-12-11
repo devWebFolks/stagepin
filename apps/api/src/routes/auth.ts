@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { MagicLinkRequestSchema, NextPathSchema, type MeResponse } from '@pindrop/shared/schemas';
+import { MagicLinkRequestSchema, NextPathSchema, type MeResponse } from '@stagepin/shared/schemas';
 import { bearerToken, requireSession, SESSION_TTL_MS } from '../auth';
 import { isoIn, nowIso, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv } from '../env';

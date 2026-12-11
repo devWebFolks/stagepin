@@ -24,7 +24,7 @@ const q = (path: string) => `${path}?projectKey=${project.publicKey}`;
 async function root(token: string, extra: Record<string, unknown> = {}) {
   const res = await widget('POST', '/comments', token, {
     projectKey: project.publicKey,
-    pageUrl: `${STAGING}/p/#pindrop-9`,
+    pageUrl: `${STAGING}/p/#stagepin-9`,
     body: 'Root',
     anchor,
     context,

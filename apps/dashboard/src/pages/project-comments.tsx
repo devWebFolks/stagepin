@@ -13,7 +13,7 @@ import {
   XIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { BRAND } from '@pindrop/shared/brand';
+import { BRAND } from '@stagepin/shared/brand';
 import type {
   ProjectCommentRow,
   ProjectCommentsResponse,
@@ -21,7 +21,7 @@ import type {
   UpdateProjectCommentInput,
   VersionDTO,
   VersionsResponse,
-} from '@pindrop/shared/schemas';
+} from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { EnvironmentLine, StatusBadges, Thumbnail } from './comment-parts';
 import { CommentSheet } from './comment-sheet';

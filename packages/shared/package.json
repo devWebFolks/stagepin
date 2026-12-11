@@ -1,5 +1,5 @@
 {
-  "name": "@pindrop/shared",
+  "name": "@stagepin/shared",
   "private": true,
   "type": "module",
   "exports": {

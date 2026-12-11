@@ -1,4 +1,4 @@
-# Pindrop: rules for Claude
+# Stagepin: rules for Claude
 
 ## Design
 

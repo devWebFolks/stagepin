@@ -9,6 +9,6 @@ describe('joinUrl', () => {
   });
   it('handles trailing and leading slashes', () => {
     expect(joinUrl('http://localhost:8787/', '/v1/x')).toBe('http://localhost:8787/v1/x');
-    expect(joinUrl('https://u.github.io/pindrop/', 'auth/callback')).toBe('https://u.github.io/pindrop/auth/callback');
+    expect(joinUrl('https://u.github.io/stagepin/', 'auth/callback')).toBe('https://u.github.io/stagepin/auth/callback');
   });
 });

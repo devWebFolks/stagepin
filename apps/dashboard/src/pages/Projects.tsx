@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArchiveIcon, FolderOpenIcon, MoreHorizontalIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ProjectDTO, ProjectResponse, ProjectsResponse } from '@pindrop/shared/schemas';
+import type { ProjectDTO, ProjectResponse, ProjectsResponse } from '@stagepin/shared/schemas';
 import { api, RequestError } from '../api';
 import { href, navigate } from '../router';
 import { EmptyState, ErrorText, PageHeader, TableSkeleton } from '@/components/page';

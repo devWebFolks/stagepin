@@ -4,12 +4,12 @@ declare const __DASHBOARD_URL__: string;
 declare const __SHADOW_MODE__: 'open' | 'closed';
 declare const __SCREENSHOT_SPIKE__: boolean;
 
-interface PindropGlobal {
+interface StagepinGlobal {
   version: string;
   /** Opens the dashboard sign-in popup for members. */
   signIn: () => void;
 }
 
 interface Window {
-  __pindrop?: PindropGlobal;
+  __stagepin?: StagepinGlobal;
 }

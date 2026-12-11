@@ -41,7 +41,7 @@ test('the dashboard reads a comment in a sheet and starts a new version that kee
   const sheet = dash.getByRole('dialog', { name: `Comment #${kept}` });
   await expect(sheet).toContainText('Versions: still open');
   await expect(sheet.getByRole('img', { name: `Screenshot attached to comment ${kept}` })).toBeVisible();
-  await expect(sheet.getByRole('link', { name: 'Open on page' })).toHaveAttribute('href', `${STAGING}/plain/#pindrop-${kept}`);
+  await expect(sheet.getByRole('link', { name: 'Open on page' })).toHaveAttribute('href', `${STAGING}/plain/#stagepin-${kept}`);
   await dash.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
 
@@ -83,7 +83,7 @@ test('the dashboard reads a comment in a sheet and starts a new version that kee
   const oldSheet = dash.getByRole('dialog', { name: `Comment #${done}` });
   await expect(oldSheet).toContainText('Round 1');
   const href = await oldSheet.getByRole('link', { name: 'Open on page' }).getAttribute('href');
-  expect(new URL(href ?? '').searchParams.get('pindrop-version')).toBe('1');
+  expect(new URL(href ?? '').searchParams.get('stagepin-version')).toBe('1');
 
   // The widget opens the earlier version read only, on that comment.
   await site.goto(href ?? '');
@@ -92,7 +92,7 @@ test('the dashboard reads a comment in a sheet and starts a new version that kee
   await expect(oldThread).toBeVisible();
   await expect(oldThread.getByRole('textbox', { name: `Reply to comment ${done}` })).toHaveCount(0);
   await expect(oldThread.getByRole('button', { name: 'Reopen' })).toHaveCount(0);
-  expect(new URL(site.url()).searchParams.get('pindrop-version')).toBeNull();
+  expect(new URL(site.url()).searchParams.get('stagepin-version')).toBeNull();
 
   await site.getByRole('button', { name: 'Back to current' }).click();
   await expect(site.locator(`[data-pin-number="${kept}"]`)).toBeVisible();

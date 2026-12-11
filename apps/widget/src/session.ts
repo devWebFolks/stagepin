@@ -1,4 +1,4 @@
-import { BRAND } from '@pindrop/shared/brand';
+import { BRAND } from '@stagepin/shared/brand';
 
 export type Session = {
   token: string;

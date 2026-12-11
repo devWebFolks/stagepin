@@ -1,4 +1,4 @@
-import { BRAND } from '@pindrop/shared/brand';
+import { BRAND } from '@stagepin/shared/brand';
 
 // The first-run hint is shown until this browser has left a comment or turned the mode off.
 const KEY = `${BRAND.slug}:hint-done`;

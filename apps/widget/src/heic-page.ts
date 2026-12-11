@@ -7,4 +7,4 @@ export type HeicToJpeg = (file: Blob) => Promise<Blob>;
 
 const convert: HeicToJpeg = (file) => heicTo({ blob: file, type: 'image/jpeg', quality: 0.92 });
 
-(window as unknown as { __pindropHeic?: HeicToJpeg }).__pindropHeic = convert;
+(window as unknown as { __stagepinHeic?: HeicToJpeg }).__stagepinHeic = convert;

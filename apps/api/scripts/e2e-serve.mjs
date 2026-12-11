@@ -30,7 +30,7 @@ const child = spawn(process.execPath, [outfile], {
   stdio: 'inherit',
   env: {
     ...process.env,
-    PINDROP_ROOT: root,
+    STAGEPIN_ROOT: root,
     API_PORT: port,
     MAIL_LOG: mailLog,
     API_URL: `http://localhost:${port}`,

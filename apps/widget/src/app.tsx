@@ -1,8 +1,8 @@
 import { avatarColor, initial } from './initial';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { BRAND } from '@pindrop/shared/brand';
-import { captureAnchor, isRenderedElement, type Anchor } from '@pindrop/shared/anchor';
-import type { CommentDTO, CommentReplyDTO, WidgetVersionsResponse } from '@pindrop/shared/schemas';
+import { BRAND } from '@stagepin/shared/brand';
+import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
+import type { CommentDTO, CommentReplyDTO, WidgetVersionsResponse } from '@stagepin/shared/schemas';
 import type { WidgetApi } from './api';
 import { captureViewport } from './auto-capture';
 import { Composer } from './composer';
@@ -235,7 +235,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     wasPanelOpen.current = panelOpen;
   }, [panelOpen]);
 
-  // Arriving from another page through page_url#pindrop-<number>.
+  // Arriving from another page through page_url#stagepin-<number>.
   useEffect(() => {
     const number = Number(PIN_HASH.exec(location.hash)?.[1]);
     const target = number ? initialComments.find((c) => c.number === number) : undefined;
@@ -456,7 +456,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
                 const res = await api.updateComment(comment.id, { screenshotPath: (await api.upload(shot)).screenshotPath });
                 if ('comment' in res) comment = res.comment;
               } catch (err) {
-                console.warn('[pindrop] automatic screenshot failed', err);
+                console.warn('[stagepin] automatic screenshot failed', err);
               }
             }
             update((list) => [...list, comment]);
@@ -591,7 +591,7 @@ function ChevronIcon() {
   );
 }
 
-/** Shown with ?pindrop=signin when there is no session: lets a member open the sign-in popup. */
+/** Shown with ?stagepin=signin when there is no session: lets a member open the sign-in popup. */
 export function SignInPrompt({ onSignIn }: { onSignIn: () => Promise<void> }) {
   const [error, setError] = useState<string | null>(null);
   return (

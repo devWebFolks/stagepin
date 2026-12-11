@@ -8,7 +8,7 @@ import {
   type ReviewLinkDTO,
   type ReviewLinkGuestDTO,
   type ReviewLinksResponse,
-} from '@pindrop/shared/schemas';
+} from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { CopyButton } from '@/components/copy-button';
 import { ErrorText } from '@/components/page';

@@ -1,5 +1,5 @@
-import { adoptOldStorage, BRAND } from '@pindrop/shared/brand';
-import type { ApiError, ErrorCode } from '@pindrop/shared/schemas';
+import { BRAND } from '@stagepin/shared/brand';
+import type { ApiError, ErrorCode } from '@stagepin/shared/schemas';
 
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8787';
 export const WIDGET_URL = import.meta.env.VITE_WIDGET_URL ?? 'http://localhost:5174/review.js';
@@ -16,7 +16,6 @@ export class RequestError extends Error {
 
 // The dashboard and the API are on different sites, so the session is a bearer token
 // kept in localStorage instead of a cookie.
-adoptOldStorage(() => localStorage);
 const SESSION_KEY = `${BRAND.slug}:dashboard-session`;
 
 export function getSession(): string | null {

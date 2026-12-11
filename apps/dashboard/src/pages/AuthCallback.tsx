@@ -1,5 +1,5 @@
 import { Loader2Icon } from 'lucide-react';
-import { NextPathSchema } from '@pindrop/shared/schemas';
+import { NextPathSchema } from '@stagepin/shared/schemas';
 import { setSession } from '../api';
 import { navigate } from '../router';
 

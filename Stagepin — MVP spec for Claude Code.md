@@ -1,10 +1,10 @@
-# Pindrop — MVP spec for Claude Code
+# Stagepin — MVP spec for Claude Code
 
 Dec 9, 2026 · @Mike
 
 ## 1. Overview
 
-Pindrop is an embeddable review widget: reviewers leave comments pinned to real HTML elements directly on a staging site, with no separate canvas or proxy URL. It works on Webflow and hand-coded sites through one `<script>` tag.
+Stagepin is an embeddable review widget: reviewers leave comments pinned to real HTML elements directly on a staging site, with no separate canvas or proxy URL. It works on Webflow and hand-coded sites through one `<script>` tag.
 
 Keep the product name in a single `BRAND` constant and in env-driven domains so a rename touches one place.
 
@@ -90,7 +90,7 @@ e2e/             # Playwright
 - TypeScript strict everywhere. No `any` in `packages/shared`.
 - Build one milestone at a time (section 9). Stop after each and run its acceptance checks.
 - Do not add features, UI states, or dependencies that this spec does not name. List ideas under "Proposed" in the PR description instead.
-- Widget budget: under 45 KB gzip, zero global CSS, zero globals except `window.__pindrop`.
+- Widget budget: under 45 KB gzip, zero global CSS, zero globals except `window.__stagepin`.
 - All secrets through env. Provide `.env.example` for each app.
 
 ## 4. Data model
@@ -177,7 +177,7 @@ When D1 rejects a query because the free daily quota is used up, the API returns
 
 1. Read `data-project` from the script tag. Call `/widget/boot`. If `enabled` is false, exit silently.
 2. If the URL has `?review=<token>`, exchange it for a guest session, store the JWT in `localStorage`, remove the parameter from the URL.
-3. If there is no stored session, render nothing and exit. Expose `window.__pindrop.signIn()` and honour `?pindrop=signin` so a member can open the sign-in popup.
+3. If there is no stored session, render nothing and exit. Expose `window.__stagepin.signIn()` and honour `?stagepin=signin` so a member can open the sign-in popup.
 4. With a session, mount one host element on `<body>` with a closed Shadow DOM at maximum z-index. Fetch comments for the current path.
 5. Re-run path detection on `popstate` and patched `pushState` for single-page sites.
 
@@ -194,7 +194,7 @@ When D1 rejects a query because the free daily quota is used up, the API returns
 | Comment card | Number, author, relative time, body, viewport badge (for example `390 × 844`), screenshot thumbnail, replies, reply box. Members see Resolve / Reopen and a details block with full context |
 | Detached comment | Card shows a "location not found" badge and its screenshot. No pin is drawn |
 
-Clicking a card on another page navigates to `page_url#pindrop-<number>`; after boot the widget scrolls to that pin.
+Clicking a card on another page navigates to `page_url#stagepin-<number>`; after boot the widget scrolls to that pin.
 
 Elements inside the widget's own shadow root are never selectable. `html` and `body` are not selectable.
 
@@ -268,7 +268,7 @@ MVP supports paste from clipboard, drag and drop, and file picker in the compose
 | Projects | List with name, hosts, open-comment count. Create, rename, archive |
 | Project: Setup | Allowed hosts editor, embed snippet with copy button, install check that calls the staging URL's widget boot status |
 | Project: Review links | Create link with a label and a target page URL, copy, revoke. Shows guests who joined through each link |
-| Project: Comments | Table of root comments across pages: number, page, author, status, viewport, date. Row opens the page at `#pindrop-<number>` |
+| Project: Comments | Table of root comments across pages: number, page, author, status, viewport, date. Row opens the page at `#stagepin-<number>` |
 | Widget sign-in | Popup route `/widget-auth?project=<key>&origin=<origin>`. Verifies the origin against `allowed_hosts`, requests a member token, sends it with `postMessage` to that exact origin, closes |
 
 Use plain, functional UI: system font stack, one accent colour, no marketing pages.
@@ -307,7 +307,7 @@ The one-click screenshot spike in M3 produces a short written result: which appr
 
 | Topic | Decision |
 | --- | --- |
-| Name | Pindrop |
+| Name | Stagepin |
 | Comment visibility | Figma-style: every open comment and its pin is visible to all reviewers until it is resolved, then it moves to the Resolved archive |
 | Workspace invitations | None. One owner per workspace |
 | Retention | Resolved comments and screenshots are kept for one year |

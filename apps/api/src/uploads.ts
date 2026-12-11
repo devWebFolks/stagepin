@@ -1,5 +1,5 @@
 import { screenshotStore } from './storage';
-import { SCREENSHOT_MAX_BYTES, SCREENSHOT_TYPES } from '@pindrop/shared/schemas';
+import { SCREENSHOT_MAX_BYTES, SCREENSHOT_TYPES } from '@stagepin/shared/schemas';
 import type { Author } from './comments';
 import type { Env } from './env';
 import { ApiFailure } from './errors';

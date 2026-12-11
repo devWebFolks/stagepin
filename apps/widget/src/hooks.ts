@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import { resolveAnchor, type ResolveResult } from '@pindrop/shared/anchor';
-import type { CommentDTO } from '@pindrop/shared/schemas';
+import { resolveAnchor, type ResolveResult } from '@stagepin/shared/anchor';
+import type { CommentDTO } from '@stagepin/shared/schemas';
 
 const MUTATION_THROTTLE_MS = 250;
 

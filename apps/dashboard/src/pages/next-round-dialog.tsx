@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { nextRoundName, type VersionDTO, type VersionsResponse } from '@pindrop/shared/schemas';
+import { nextRoundName, type VersionDTO, type VersionsResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { ErrorText } from '@/components/page';
 import { Button } from '@/components/ui/button';

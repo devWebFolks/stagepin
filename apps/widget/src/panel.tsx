@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { CommentDTO } from '@pindrop/shared/schemas';
+import type { CommentDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import { exactTime, relativeTime } from './util';

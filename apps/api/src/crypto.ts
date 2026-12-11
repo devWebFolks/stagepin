@@ -93,8 +93,7 @@ const aesKeys = new Map<string, Promise<CryptoKey>>();
 function aesKey(secret: string): Promise<CryptoKey> {
   let key = aesKeys.get(secret);
   if (!key) {
-    // A separate key per purpose, derived from the signing secret. The prefix is the product's
-    // first name and must stay: links already stored can only be read with it.
+    // A separate key per purpose, derived from the signing secret.
     key = crypto.subtle
       .digest('SHA-256', encoder.encode(`stagepin:review-link-url:${secret}`))
       .then((raw) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']));

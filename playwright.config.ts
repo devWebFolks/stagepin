@@ -16,28 +16,28 @@ export default defineConfig({
   webServer: [
     {
       // Fresh in-process Postgres (PGlite) with the dev seed; magic links go to apps/api/.test/mail-8787.log.
-      command: 'pnpm --filter @pindrop/api e2e:serve',
+      command: 'pnpm --filter @stagepin/api e2e:serve',
       url: `${API}/v1/comments`,
       reuseExistingServer: false,
       timeout: 120_000,
       env: { API_PORT: '8787', DASHBOARD_URL: DASHBOARD },
     },
     {
-      command: 'pnpm --filter @pindrop/dashboard dev',
+      command: 'pnpm --filter @stagepin/dashboard dev',
       url: DASHBOARD,
       reuseExistingServer: false,
       timeout: 60_000,
       env: { VITE_API_URL: API, VITE_WIDGET_URL: 'http://localhost:5174/review.js' },
     },
     {
-      command: 'pnpm --filter @pindrop/widget build && node e2e/serve.mjs',
+      command: 'pnpm --filter @stagepin/widget build && node e2e/serve.mjs',
       url: 'http://localhost:5174/plain/',
       reuseExistingServer: false,
       timeout: 60_000,
       env: {
-        PINDROP_API_URL: API,
-        PINDROP_DASHBOARD_URL: DASHBOARD,
-        PINDROP_SHADOW_MODE: 'open',
+        STAGEPIN_API_URL: API,
+        STAGEPIN_DASHBOARD_URL: DASHBOARD,
+        STAGEPIN_SHADOW_MODE: 'open',
       },
     },
   ],
