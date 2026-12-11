@@ -248,7 +248,7 @@ export async function recentWrites(env: Env, author: Author): Promise<number> {
 /** Root comments across pages for the dashboard table. */
 export async function listProjectCommentRows(env: Env, projectId: string): Promise<ProjectCommentRow[]> {
   const { results } = await env.DB.prepare(
-    `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.status, c.context, c.archived_at, c.created_at,
+    `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.body, c.status, c.context, c.archived_at, c.created_at,
             (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL) AS replies
        FROM comments c
       WHERE c.project_id = ? AND c.parent_id IS NULL AND c.deleted_at IS NULL
@@ -261,6 +261,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       page_url: string;
       page_path: string;
       author_name: string;
+      body: string;
       status: CommentStatus;
       context: string | null;
       archived_at: string | null;
@@ -275,6 +276,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       pageUrl: r.page_url,
       pagePath: r.page_path,
       authorName: r.author_name,
+      body: r.body,
       status: r.status,
       viewport: context?.viewport ?? null,
       browser: context?.browser ? browserLabel(context) : null,

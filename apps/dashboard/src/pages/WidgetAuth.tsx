@@ -4,6 +4,7 @@ import type { MemberTokenResponse } from '@stagepin/shared/schemas';
 import { api, RequestError } from '../api';
 import { currentPath } from '../router';
 import { SignIn } from './SignIn';
+import { Logo } from '@/components/logo';
 
 // Popup opened by the widget: /widget-auth?project=<key>&origin=<origin>.
 // The API checks membership and that the origin is a staging host; the token is then
@@ -37,5 +38,12 @@ export function WidgetAuth({ signedIn }: { signedIn: boolean }) {
   }, [signedIn, projectKey, origin]);
 
   if (!signedIn) return <SignIn next={`${currentPath()}${location.search}`} />;
-  return <p className="pad">{message}</p>;
+  return (
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
+      <Logo />
+      <p className="max-w-sm text-sm text-muted-foreground" role="status">
+        {message}
+      </p>
+    </div>
+  );
 }

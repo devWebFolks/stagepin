@@ -1,3 +1,4 @@
+import { Loader2Icon } from 'lucide-react';
 import { NextPathSchema } from '@stagepin/shared/schemas';
 import { setSession } from '../api';
 import { navigate } from '../router';
@@ -16,5 +17,10 @@ export function takeSessionFromFragment(): void {
 }
 
 export function AuthCallback({ loading }: { loading: boolean }) {
-  return <p className="muted pad">{loading ? 'Loading…' : 'Signing you in…'}</p>;
+  return (
+    <div className="flex min-h-dvh items-center justify-center gap-2 text-sm text-muted-foreground" role="status">
+      <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+      {loading ? 'Loading…' : 'Signing you in…'}
+    </div>
+  );
 }

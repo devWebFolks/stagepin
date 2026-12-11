@@ -314,6 +314,8 @@ export type ProjectCommentRow = {
   pageUrl: string;
   pagePath: string;
   authorName: string;
+  /** The comment's text. Absent from an API deployed before the dashboard showed it. */
+  body?: string;
   status: CommentStatus;
   viewport: { w: number; h: number } | null;
   /** Display labels from the stored context, such as `Chrome 131.0.6778.86`, `macOS 15.1`, `iPhone (mobile)`. */

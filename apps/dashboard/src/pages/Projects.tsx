@@ -1,12 +1,40 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { ArchiveIcon, FolderOpenIcon, MoreHorizontalIcon, PencilIcon, PlusIcon } from 'lucide-react';
+import { toast } from 'sonner';
 import type { ProjectDTO, ProjectResponse, ProjectsResponse } from '@stagepin/shared/schemas';
 import { api, RequestError } from '../api';
-import { navigate } from '../router';
+import { href, navigate } from '../router';
+import { EmptyState, ErrorText, PageHeader, TableSkeleton } from '@/components/page';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+
+/** Create and rename share one dialog: a single name field. */
+type NameDialog = { mode: 'create' } | { mode: 'rename'; project: ProjectDTO };
 
 export function Projects() {
   const [projects, setProjects] = useState<ProjectDTO[] | null>(null);
-  const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [nameDialog, setNameDialog] = useState<NameDialog | null>(null);
+  const [name, setName] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [toArchive, setToArchive] = useState<ProjectDTO | null>(null);
 
   const load = () =>
     api<ProjectsResponse>('GET', '/projects')
@@ -17,90 +45,190 @@ export function Projects() {
     void load();
   }, []);
 
-  const create = async (e: FormEvent) => {
+  const openDialog = (dialog: NameDialog) => {
+    setName(dialog.mode === 'rename' ? dialog.project.name : '');
+    setDialogError(null);
+    setNameDialog(dialog);
+  };
+
+  const submitName = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
+    if (!nameDialog) return;
+    const next = name.trim();
+    if (!next) return;
+    setSaving(true);
+    setDialogError(null);
     try {
-      const { project } = await api<ProjectResponse>('POST', '/projects', { name });
-      setName('');
-      navigate(`/projects/${project.id}`);
+      if (nameDialog.mode === 'create') {
+        const { project } = await api<ProjectResponse>('POST', '/projects', { name: next });
+        setNameDialog(null);
+        navigate(`/projects/${project.id}`);
+      } else {
+        if (next !== nameDialog.project.name) await api('PATCH', `/projects/${nameDialog.project.id}`, { name: next });
+        setNameDialog(null);
+        await load();
+        toast.success('Project renamed');
+      }
     } catch (err) {
-      setError(err instanceof RequestError ? err.message : 'Could not create the project');
+      setDialogError(err instanceof RequestError ? err.message : 'Could not save the project');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const rename = async (project: ProjectDTO) => {
-    const next = window.prompt('Project name', project.name)?.trim();
-    if (!next || next === project.name) return;
-    await api('PATCH', `/projects/${project.id}`, { name: next }).catch(() => setError('Could not rename'));
-    await load();
-  };
-
   const archive = async (project: ProjectDTO) => {
-    if (!window.confirm(`Archive ${project.name}? The widget stops loading on its staging hosts.`)) return;
-    await api('PATCH', `/projects/${project.id}`, { archived: true }).catch(() => setError('Could not archive'));
+    setToArchive(null);
+    try {
+      await api('PATCH', `/projects/${project.id}`, { archived: true });
+      toast.success(`${project.name} archived`);
+    } catch {
+      setError('Could not archive');
+    }
     await load();
   };
 
   return (
-    <section>
-      <h1>Projects</h1>
-      <form onSubmit={create} className="inline">
-        <label>
-          New project
-          <input required maxLength={120} placeholder="Acme website" value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <button type="submit" className="primary">
-          Create
-        </button>
-      </form>
-      {error && <p className="error">{error}</p>}
+    <section className="flex flex-col gap-6">
+      <PageHeader
+        title="Projects"
+        description="One project per website. Each has its own staging hosts, review links and comments."
+        action={
+          <Button onClick={() => openDialog({ mode: 'create' })}>
+            <PlusIcon data-icon="inline-start" />
+            New project
+          </Button>
+        }
+      />
+      {error && <ErrorText>{error}</ErrorText>}
       {projects === null ? (
-        <p className="muted">Loading…</p>
+        !error && <TableSkeleton />
       ) : projects.length === 0 ? (
-        <p className="muted">No projects yet.</p>
+        <EmptyState icon={<FolderOpenIcon />} title="No projects yet">
+          Create a project, add its staging host and paste one script tag into the site.
+        </EmptyState>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Staging hosts</th>
-              <th>Open comments</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {projects.map((p) => (
-              <tr key={p.id} className={p.archivedAt ? 'archived' : undefined}>
-                <td>
-                  <a
-                    href={`/projects/${p.id}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      navigate(`/projects/${p.id}`);
-                    }}
-                  >
-                    {p.name}
-                  </a>
-                  {p.archivedAt && <span className="tag">Archived</span>}
-                </td>
-                <td>{p.allowedHosts.join(', ') || <span className="muted">None</span>}</td>
-                <td>{p.openComments}</td>
-                <td className="actions">
-                  <button type="button" className="link" onClick={() => rename(p)}>
-                    Rename
-                  </button>
-                  {!p.archivedAt && (
-                    <button type="button" className="link" onClick={() => archive(p)}>
-                      Archive
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Card className="overflow-hidden py-0">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="pl-4">Name</TableHead>
+                <TableHead>Staging hosts</TableHead>
+                <TableHead className="text-right">Open comments</TableHead>
+                <TableHead className="w-12 pr-4">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {projects.map((p) => (
+                <TableRow key={p.id} className={p.archivedAt ? 'text-muted-foreground' : undefined}>
+                  <TableCell className="pl-4 font-medium">
+                    <a
+                      href={href(`/projects/${p.id}`)}
+                      className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        navigate(`/projects/${p.id}`);
+                      }}
+                    >
+                      {p.name}
+                    </a>
+                    {p.archivedAt && (
+                      <Badge variant="secondary" className="ml-2">
+                        Archived
+                      </Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {p.allowedHosts.length === 0 ? (
+                      'None'
+                    ) : (
+                      <span className="flex flex-wrap gap-1">
+                        {p.allowedHosts.map((h) => (
+                          <Badge key={h} variant="outline" className="font-mono font-normal">
+                            {h}
+                          </Badge>
+                        ))}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {p.openComments > 0 ? <Badge>{p.openComments}</Badge> : <span className="text-muted-foreground">0</span>}
+                  </TableCell>
+                  <TableCell className="pr-4 text-right">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`Actions for ${p.name}`} />}>
+                        <MoreHorizontalIcon />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => openDialog({ mode: 'rename', project: p })}>
+                          <PencilIcon />
+                          Rename
+                        </DropdownMenuItem>
+                        {!p.archivedAt && (
+                          <DropdownMenuItem variant="destructive" onClick={() => setToArchive(p)}>
+                            <ArchiveIcon />
+                            Archive
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
       )}
+
+      <Dialog open={nameDialog !== null} onOpenChange={(open) => !open && setNameDialog(null)}>
+        <DialogContent>
+          <form onSubmit={submitName} className="flex flex-col gap-4">
+            <DialogHeader>
+              <DialogTitle>{nameDialog?.mode === 'rename' ? 'Rename project' : 'New project'}</DialogTitle>
+              <DialogDescription>
+                {nameDialog?.mode === 'rename' ? 'Only the name changes. Links and comments stay.' : 'Usually the name of the website or the client.'}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="project-name">Project name</Label>
+              <Input
+                id="project-name"
+                required
+                maxLength={120}
+                placeholder="Acme website"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                autoFocus
+              />
+              {dialogError && <ErrorText>{dialogError}</ErrorText>}
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setNameDialog(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {nameDialog?.mode === 'rename' ? 'Save' : 'Create project'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={toArchive !== null} onOpenChange={(open) => !open && setToArchive(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Archive {toArchive?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>The widget stops loading on its staging hosts.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => toArchive && archive(toArchive)}>
+              Archive project
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

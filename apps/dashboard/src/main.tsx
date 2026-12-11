@@ -1,5 +1,6 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { LogOutIcon } from 'lucide-react';
 import { BRAND } from '@stagepin/shared/brand';
 import type { MeResponse } from '@stagepin/shared/schemas';
 import { api, RequestError, setSession } from './api';
@@ -9,6 +10,21 @@ import { SignIn } from './pages/SignIn';
 import { Projects } from './pages/Projects';
 import { ProjectPage, type Tab } from './pages/Project';
 import { WidgetAuth } from './pages/WidgetAuth';
+import { Logo } from '@/components/logo';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Toaster } from '@/components/ui/sonner';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { initials } from '@/lib/format';
 import './styles.css';
 
 type MeState = { status: 'loading' } | { status: 'signed-out' } | { status: 'signed-in'; me: MeResponse };
@@ -44,26 +60,43 @@ function App() {
     navigate('/');
   };
 
+  const email = me.me.user.email;
   const match = path.match(/^\/projects\/([^/]+)(?:\/(links|comments))?$/);
   return (
-    <div className="shell">
-      <header className="top">
-        <a
-          href={href('/projects')}
-          className="brand"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate('/projects');
-          }}
-        >
-          {BRAND.name}
-        </a>
-        <span className="muted">{me.me.user.email}</span>
-        <button type="button" className="link" onClick={signOut}>
-          Sign out
-        </button>
+    <div className="min-h-dvh bg-muted/40">
+      <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+          <a
+            href={href('/projects')}
+            className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate('/projects');
+            }}
+          >
+            <Logo />
+          </a>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="ghost" className="h-9 gap-2 px-1.5" aria-label={`Account, ${email}`} />}>
+              <Avatar className="size-7">
+                <AvatarFallback className="text-xs">{initials(email)}</AvatarFallback>
+              </Avatar>
+              <span className="hidden max-w-56 truncate text-sm font-normal text-muted-foreground sm:inline">{email}</span>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-56">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="truncate">{email}</DropdownMenuLabel>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={signOut}>
+                <LogOutIcon />
+                Sign out
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </header>
-      <main>
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         {match?.[1] ? <ProjectPage id={match[1]} tab={(match[2] as Tab | undefined) ?? 'setup'} /> : <Projects />}
       </main>
     </div>
@@ -74,7 +107,10 @@ const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <App />
+      <TooltipProvider>
+        <App />
+        <Toaster position="bottom-right" />
+      </TooltipProvider>
     </StrictMode>,
   );
 }

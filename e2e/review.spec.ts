@@ -35,8 +35,8 @@ test('member signs in, sees the setup and creates a review link', async () => {
   await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
   await page.getByRole('link', { name: 'Plain fixture' }).click();
 
-  await expect(page.locator('.snippet')).toContainText(`data-project="${PROJECT_KEY}"`);
-  await expect(page.locator('.hosts')).toContainText('localhost');
+  await expect(page.getByTestId('snippet')).toContainText(`data-project="${PROJECT_KEY}"`);
+  await expect(page.getByTestId('hosts')).toContainText('localhost');
   await page.getByLabel('Staging page URL').fill(`${STAGING}/plain/`);
   await page.getByRole('button', { name: 'Check' }).click();
   await expect(page.getByText('The snippet is installed.')).toBeVisible();
@@ -129,12 +129,12 @@ test('a revoked link returns link_revoked and the guest loses the widget', async
   await expect(guestPage.getByRole('toolbar', { name: 'Stagepin' })).toBeVisible();
 
   const page = await member.newPage();
-  page.on('dialog', (d) => d.accept());
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
   await page.getByRole('tab', { name: 'Review links' }).click();
   const row = page.getByRole('row', { name: /Client round 1/ });
   await row.getByRole('button', { name: 'Revoke' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke link' }).click();
   await expect(row.getByText('Revoked')).toBeVisible();
   await expect(page.locator('tbody')).toContainText('Dana');
   await page.close();

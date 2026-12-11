@@ -412,7 +412,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         </button>
       )}
 
-      <div class="toolbar" role="toolbar" aria-label={BRAND.name}>
+      {/* Centred over the page, not under the sidebar. */}
+      <div class="toolbar" role="toolbar" aria-label={BRAND.name} style={panelWidth ? { left: `calc(50% - ${panelWidth / 2}px)` } : undefined}>
         <button
           type="button"
           class="mode-switch"
