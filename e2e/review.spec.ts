@@ -42,13 +42,11 @@ test('member signs in, sees the setup and creates a review link', async () => {
   await expect(page.getByText('The snippet is installed.')).toBeVisible();
 
   await page.getByRole('tab', { name: 'Sharing' }).click();
-  // The project's own link is made on first visit; another one goes to a separate group.
+  // The project's link is made on first visit.
   await expect(page.getByTestId('main-link')).toHaveValue(/[?&]review=[A-Za-z0-9_-]{43}/);
-  await page.getByRole('button', { name: 'Create another link' }).click();
-  await page.getByLabel('Label').fill('Client round 1');
-  await page.getByLabel('Opens on page').fill(`${STAGING}/plain/`);
-  await page.getByRole('button', { name: 'Create link' }).click();
-  reviewUrl = (await page.getByTestId('review-url').textContent()) ?? '';
+  // The link opens the first staging host's home page; the fixture is served on a port and path.
+  const token = new URL(await page.getByTestId('main-link').inputValue()).searchParams.get('review');
+  reviewUrl = `${STAGING}/plain/?review=${token}`;
   expect(new URL(reviewUrl).searchParams.get('review')).toMatch(/^[A-Za-z0-9_-]{43}$/);
   await page.close();
 });
@@ -125,7 +123,7 @@ test('a member signs in to the widget through the dashboard popup', async () => 
   await page.close();
 });
 
-test('a revoked link returns link_revoked and the guest loses the widget', async ({ browser }) => {
+test('a reset link returns link_revoked and the guest loses the widget', async ({ browser }) => {
   const guest = await browser.newContext();
   const guestPage = await guest.newPage();
   await guestPage.goto(reviewUrl);
@@ -135,11 +133,11 @@ test('a revoked link returns link_revoked and the guest loses the widget', async
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
   await page.getByRole('tab', { name: 'Sharing' }).click();
-  const row = page.getByRole('row', { name: /Client round 1/ });
-  await row.getByRole('button', { name: 'Revoke' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke link' }).click();
-  await expect(row.getByText('Revoked')).toBeVisible();
-  await expect(page.locator('tbody')).toContainText('Dana');
+  await expect(page.getByText(/Dana \(\d+\)/)).toBeVisible();
+  await page.getByRole('button', { name: 'Reset link' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Reset link' }).click();
+  await expect(page.getByTestId('main-link')).not.toHaveValue(new RegExp(`review=${new URL(reviewUrl).searchParams.get('review')}`));
+  await expect(page.getByText(/Dana \(\d+\)/)).toBeVisible();
   await page.close();
 
   await guestPage.reload();
