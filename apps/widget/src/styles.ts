@@ -32,7 +32,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .capture {
   position: fixed;
   inset: 0;
-  cursor: crosshair;
+  /* Like Figma: a comment bubble whose bottom-left tip is the spot that gets the pin. */
+  cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'><path d='M3 25V14A11 11 0 0 1 14 3a11 11 0 0 1 11 11 11 11 0 0 1-11 11z' fill='%23fff' stroke='%23111' stroke-width='2' stroke-linejoin='round'/><path d='M14 9.5v9M9.5 14h9' stroke='%23111' stroke-width='2' stroke-linecap='round'/></svg>") 3 25, crosshair;
   background: transparent;
   /* Taps select; pans and pinch-zoom still move the page underneath. */
   touch-action: pan-x pan-y pinch-zoom;
