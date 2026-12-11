@@ -1,16 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import {
-  API,
-  center,
-  createReviewLink,
-  DASHBOARD,
-  DEV_EMAIL,
-  lastPinNumber,
-  pasteScreenshot,
-  PROJECT_KEY,
-  signInDashboard,
-  STAGING,
-  widgetSignIn, openThread } from './helpers';
+import { API, center, createReviewLink, DASHBOARD, DEV_EMAIL, lastPinNumber, pasteScreenshot, PROJECT_KEY, signInDashboard, STAGING, widgetSignIn, openThread, pickMode, showPanel, commentMode } from './helpers';
 
 // M2 acceptance: a guest comments on a mobile viewport with a pasted screenshot; a member
 // opens the same URL on desktop, clicks the card, lands on the element, sees `390 × 844`
@@ -47,7 +36,7 @@ test('a guest comments on a mobile viewport with a pasted screenshot', async () 
   const page = await guest.newPage();
   await page.goto(reviewUrl);
   const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
-  await toolbar.getByRole('button', { name: 'Comment', exact: true }).tap();
+  await pickMode(page);
 
   const target = page.getByRole('button', { name: 'Book a demo' });
   await target.scrollIntoViewIfNeeded();
@@ -83,7 +72,7 @@ test('a guest comments on a mobile viewport with a pasted screenshot', async () 
 test('a guest cannot resolve', async () => {
   const page = await guest.newPage();
   await page.goto('/plain/');
-  await page.getByRole('button', { name: /Comments panel/ }).tap();
+  await showPanel(page);
   const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
   await expect(card).toBeVisible();
   await expect(card.getByRole('button', { name: /Resolve/ })).toHaveCount(0);
@@ -112,7 +101,7 @@ test('a member on desktop lands on the element, sees the context and screenshot,
   await widgetSignIn(page, '/plain/');
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 
-  await page.getByRole('button', { name: /Comments panel/ }).click();
+  await showPanel(page);
   const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
   await expect(card).toContainText('Mia');
   await expect(card).toContainText('390 × 844');
@@ -161,7 +150,7 @@ test('a member on desktop lands on the element, sees the context and screenshot,
 test('replies, edits and deletes in the panel', async () => {
   const page = await member.newPage();
   await page.goto('/plain/');
-  await page.getByRole('button', { name: /Comments panel/ }).click();
+  await showPanel(page);
   await page.getByRole('tab', { name: /Resolved/ }).click();
   // Replies live in the thread popover; the card only counts them.
   const listCard = page.getByRole('article', { name: `Comment ${pinNumber}` });
@@ -195,7 +184,7 @@ test('a card from another page navigates there and focuses the pin', async () =>
   // Guest comments on the pricing page.
   const g = await guest.newPage();
   await g.goto('/plain/pricing.html');
-  await g.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Comment', exact: true }).tap();
+  await pickMode(g);
   const studio = g.getByRole('button', { name: 'Choose Studio' });
   await studio.scrollIntoViewIfNeeded();
   const p = await center(studio);
@@ -209,7 +198,7 @@ test('a card from another page navigates there and focuses the pin', async () =>
   // Member on the home page opens "All pages" and clicks that card.
   const page = await member.newPage();
   await page.goto('/plain/');
-  await page.getByRole('button', { name: /Comments panel/ }).click();
+  await showPanel(page);
   await page.getByRole('button', { name: 'All pages' }).click();
   const card = page.getByRole('article', { name: `Comment ${studioPin}` });
   await expect(card).toContainText('/plain/pricing.html');
@@ -257,6 +246,7 @@ test('a member resolves and archives a comment from the dashboard; archived comm
   // The pin is on the staging page while the comment is live.
   const site = await member.newPage();
   await site.goto('/plain/pricing.html');
+  await commentMode(site);
   const pin = site.locator(`[data-pin-number="${number}"]`);
   await expect(pin).toBeVisible();
 
@@ -266,7 +256,7 @@ test('a member resolves and archives a comment from the dashboard; archived comm
   await site.reload();
   await expect(site.getByRole('toolbar', { name: 'Stagepin' })).toBeVisible();
   await expect(pin).toHaveCount(0);
-  await site.getByRole('button', { name: /Comments panel/ }).click();
+  await showPanel(site);
   await site.getByRole('button', { name: 'All pages' }).click();
   await expect(site.getByRole('article', { name: `Comment ${number}` })).toHaveCount(0);
 
@@ -285,6 +275,8 @@ test('Copy link on a comment gives a link that opens the widget on that comment 
   await member.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: STAGING });
   const page = await member.newPage();
   await page.goto('/plain/pricing.html');
+  await commentMode(page);
+  await expect(page.locator('[data-pin-number]').first()).toBeVisible();
   const number = await lastPinNumber(page);
   const thread = await openThread(page, number);
   await thread.getByRole('button', { name: 'More actions' }).click();

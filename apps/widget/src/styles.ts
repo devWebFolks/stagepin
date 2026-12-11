@@ -24,8 +24,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 @media (pointer: coarse) {
   textarea, input { font-size: 16px; }
   .pin { width: 36px; height: 36px; margin: -36px 0 0 0; line-height: 32px; font-size: 15px; }
-  .seg button { min-height: 36px; }
-  .tb-count { min-width: 24px; height: 24px; top: -10px; right: -8px; }
+  .mode-switch { min-height: 44px; }
+  .edge-tab { width: 44px; }
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -84,33 +84,70 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   border-radius: 999px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
 }
-.seg { display: flex; background: #f3f4f6; border-radius: 999px; padding: 2px; }
-.seg button {
+/* One control: a switch that turns Comment mode on and off. */
+.mode-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
   border: 0;
+  border-radius: 999px;
   background: transparent;
-  border-radius: 999px;
-  padding: 6px 12px;
+  padding: 4px 6px 4px 4px;
+  font-weight: 500;
+  white-space: nowrap;
 }
-.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-/* A notification-style badge on the top right corner of Comment. */
-.tb-count {
-  position: absolute;
-  top: -6px;
-  right: -4px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
-  border: 2px solid var(--surface);
-  border-radius: 999px;
-  background: #ef4444;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 16px;
-  text-align: center;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+.mode-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--ink); color: var(--surface);
 }
-.tb-count.none { background: #9ca3af; }
+.mode-count {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  background: #ef4444; color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center;
+}
+.track {
+  position: relative; flex: none; width: 44px; height: 26px; border-radius: 999px;
+  background: #d1d5db; transition: background-color 0.18s ease-out;
+}
+.thumb {
+  position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 0.18s ease-out;
+}
+.mode-switch[aria-checked="true"] .track { background: #22c55e; }
+.mode-switch[aria-checked="true"] .thumb { transform: translateX(18px); }
+
+/* The closed sidebar leaves a handle on the right edge. */
+.edge-tab {
+  position: fixed;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 40px;
+  min-height: 72px;
+  padding: 10px 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: 12px 0 0 12px;
+  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.12);
+  color: var(--ink);
+}
+.edge-tab:hover { background: #f9fafb; }
+.edge-count {
+  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+  background: #ef4444; color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center;
+}
+.panel { animation: panel-in 0.2s ease-out; }
+@keyframes panel-in { from { transform: translateX(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .panel { animation: none; }
+  .track, .thumb { transition: none; }
+}
 
 .composer {
   position: fixed;

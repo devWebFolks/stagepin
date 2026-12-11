@@ -81,7 +81,44 @@ export async function widgetSignIn(page: Page, path = '/plain/'): Promise<void> 
   const popup = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'Sign in to Stagepin' }).click();
   await (await popup).waitForEvent('close');
-  await expect(page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Comment', exact: true })).toBeVisible();
+  await expect(modeSwitch(page)).toBeVisible();
+}
+
+export const modeSwitch = (page: Page) => page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('switch', { name: 'Comment mode' });
+const sidebar = (page: Page) => page.getByRole('complementary', { name: 'Comments' });
+
+/** Turns Comment mode on if it is off. On a wide screen that also opens the sidebar. */
+export async function commentMode(page: Page): Promise<void> {
+  const toggle = modeSwitch(page);
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+}
+
+/** Turns Comment mode off: the page is clean and its own links work again. */
+export async function browseMode(page: Page): Promise<void> {
+  const toggle = modeSwitch(page);
+  if ((await toggle.getAttribute('aria-checked')) === 'true') await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+}
+
+/** Comment mode with the sidebar open. */
+export async function showPanel(page: Page): Promise<void> {
+  await commentMode(page);
+  if (!(await sidebar(page).isVisible())) await page.getByRole('button', { name: /Show comments/ }).click();
+  await expect(sidebar(page)).toBeVisible();
+}
+
+/** Closes the sidebar, leaving its handle on the right edge. */
+export async function hidePanel(page: Page): Promise<void> {
+  if (await sidebar(page).isVisible()) await page.getByRole('button', { name: 'Close comments panel' }).click();
+  await expect(sidebar(page)).toHaveCount(0);
+}
+
+/** Comment mode with the whole page free to click on. */
+export async function pickMode(page: Page): Promise<void> {
+  await commentMode(page);
+  await hidePanel(page);
 }
 
 /** Number on the most recent pin. */
@@ -108,8 +145,7 @@ export async function pasteScreenshot(page: Page): Promise<void> {
 
 /** Comment mode, click the target, write, optionally paste a screenshot, post. Returns the number. */
 export async function commentOn(page: Page, target: Locator, body: string, opts: { screenshot?: boolean } = {}): Promise<number> {
-  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
-  await toolbar.getByRole('button', { name: 'Comment', exact: true }).click();
+  await pickMode(page);
   await target.scrollIntoViewIfNeeded();
   const { x, y } = await center(target);
   await page.mouse.click(x, y);
@@ -121,14 +157,12 @@ export async function commentOn(page: Page, target: Locator, body: string, opts:
   const created = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments`) && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Post' }).click();
   const number = (await (await created).json()).comment.number as number;
-  await toolbar.getByRole('button', { name: 'Browse', exact: true }).click();
   return number;
 }
 
 /** Opens the sidebar if needed, clicks the comment's card and returns its thread popover. */
 export async function openThread(page: Page, number: number): Promise<Locator> {
-  const panelButton = page.getByRole('button', { name: /Comments panel/ });
-  if ((await panelButton.getAttribute('aria-expanded')) !== 'true') await panelButton.click();
+  await showPanel(page);
   await page.getByRole('button', { name: `Show comment ${number} on the page` }).click();
   const thread = page.getByRole('dialog', { name: `Comment ${number} thread` });
   await expect(thread).toBeVisible();

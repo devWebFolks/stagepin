@@ -52,7 +52,7 @@ export function Panel(props: PanelProps) {
             Resolved <span class="count">{counts.resolved}</span>
           </button>
         </div>
-        <button type="button" class="btn icon" aria-label="Close comments panel" onClick={onClose}>
+        <button type="button" class="btn icon" aria-label="Close comments panel" title="Hide comments" onClick={onClose}>
           ×
         </button>
       </header>

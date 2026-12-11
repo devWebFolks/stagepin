@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { commentOn, DEV_EMAIL, expectPinOn, signInDashboard, widgetRoot, widgetSignIn } from './helpers';
+import { commentOn, DEV_EMAIL, expectPinOn, signInDashboard, widgetRoot, widgetSignIn, pickMode, showPanel, browseMode, commentMode } from './helpers';
 
 // M3 acceptance on fixtures/webflow-cms: a comment on the third card's "Learn more"
 // survives reordering to position five; after the section is deleted it shows as
@@ -28,8 +28,7 @@ test.afterAll(async () => {
 });
 
 async function openCard(n: number) {
-  const panelButton = page.getByRole('button', { name: /Comments panel/ });
-  if ((await panelButton.getAttribute('aria-expanded')) !== 'true') await panelButton.click();
+  await showPanel(page);
   return page.getByRole('article', { name: `Comment ${n}` });
 }
 
@@ -100,21 +99,26 @@ test('clicking a card whose element is hidden goes to the nearest visible sectio
 test('single-page navigation loads the comments of the new path', async () => {
   await page.goto('/spa/');
   const homePin = await commentOn(page, page.getByRole('button', { name: 'Start here' }), 'Home CTA copy');
+  // The site's own links work outside Comment mode.
+  await browseMode(page);
   await page.getByRole('link', { name: 'About' }).click();
   await expect(page).toHaveURL(/\/spa\/about$/);
+  await commentMode(page);
   await expect(page.locator(`[data-pin-number="${homePin}"]`)).toHaveCount(0);
   const aboutPin = await commentOn(page, page.getByRole('button', { name: 'Meet the team' }), 'Team photo missing');
   await expect(page.locator(`[data-pin-number="${aboutPin}"]`)).toBeVisible();
 
   await page.goBack();
   await expect(page).toHaveURL(/\/spa\/$/);
+  // Comment mode is still on after the navigation.
   await expectPinOn(page, page.locator(`[data-pin-number="${homePin}"]`), page.getByRole('button', { name: 'Start here' }));
   await expect(page.locator(`[data-pin-number="${aboutPin}"]`)).toHaveCount(0);
 });
 
-test('keyboard: the panel traps focus and Esc returns focus to the panel button', async () => {
+test('keyboard: the panel traps focus and Esc returns focus to its handle', async () => {
   await page.goto(PAGE);
-  const panelButton = page.getByRole('button', { name: /Comments panel/ });
+  await pickMode(page);
+  const panelButton = page.getByRole('button', { name: /Show comments/ });
   await panelButton.focus();
   await page.keyboard.press('Enter');
   const panel = page.getByRole('complementary', { name: 'Comments' });
@@ -130,7 +134,7 @@ test('keyboard: the panel traps focus and Esc returns focus to the panel button'
 
 test('keyboard: the composer traps focus', async () => {
   await page.goto(PAGE);
-  await page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Comment', exact: true }).click();
+  await pickMode(page);
   const target = page.locator('h1');
   const box = (await target.boundingBox())!;
   await page.mouse.click(box.x + 10, box.y + 10);

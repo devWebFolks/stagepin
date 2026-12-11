@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { API, createReviewLink, DASHBOARD, DEV_EMAIL, expectPinOn, lastPinNumber, magicLinkFor, PROJECT_KEY, STAGING, center, widgetRoot } from './helpers';
+import { API, createReviewLink, DASHBOARD, DEV_EMAIL, expectPinOn, lastPinNumber, magicLinkFor, PROJECT_KEY, STAGING, center, widgetRoot, pickMode, commentMode, showPanel } from './helpers';
 
 // M0 + M1 acceptance, run in order on one fresh database:
 // - a member signs in, sees the setup, creates a review link;
@@ -59,7 +59,7 @@ test('a guest comments after entering only a name; the pin survives reload and 3
   // The review token is removed from the address bar.
   expect(new URL(page.url()).searchParams.has('review')).toBe(false);
 
-  await toolbar.getByRole('button', { name: 'Comment', exact: true }).click();
+  await pickMode(page);
   const target = page.locator('#get-started');
   const { box } = await center(target);
   await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.5);
@@ -83,13 +83,13 @@ test('a guest comments after entering only a name; the pin survives reload and 3
 
   // The name is remembered: the next comment asks for no name.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Comment', exact: true }).click();
+  await pickMode(page);
   const demo = await center(page.getByRole('button', { name: 'Book a demo' }));
   await page.mouse.click(demo.x, demo.y);
   await expect(page.getByLabel('Your name')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
-  await page.getByRole('button', { name: /Comments panel/ }).click();
+  await showPanel(page);
   await expect(page.getByRole('complementary', { name: 'Comments' })).toContainText('Dana');
 });
 
@@ -117,7 +117,7 @@ test('a member signs in to the widget through the dashboard popup', async () => 
   expect(popup.url()).toContain(`${DASHBOARD}/widget-auth`);
   await popup.waitForEvent('close');
 
-  await expect(page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Comment', exact: true })).toBeVisible();
+  await commentMode(page);
   await expectPinOn(page, page.locator(`[data-pin-number="${danaPin}"]`), page.locator('#get-started'));
   await page.close();
 });

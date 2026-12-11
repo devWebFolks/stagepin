@@ -15,6 +15,29 @@ import { Thread } from './thread';
 import { currentPageUrl, PIN_HASH, pinHash } from './util';
 
 type Mode = 'browse' | 'comment';
+/** Comment mode survives reloads and page changes within the tab. */
+const MODE_KEY = `${BRAND.slug}:comment-mode`;
+/** Below this width the sidebar is a sheet over the page, so it never opens by itself. */
+const SHEET_BREAKPOINT = 480;
+
+function storedMode(): Mode {
+  try {
+    return window.sessionStorage.getItem(MODE_KEY) === '1' ? 'comment' : 'browse';
+  } catch {
+    return 'browse';
+  }
+}
+
+function storeMode(mode: Mode) {
+  try {
+    if (mode === 'comment') window.sessionStorage.setItem(MODE_KEY, '1');
+    else window.sessionStorage.removeItem(MODE_KEY);
+  } catch {
+    // Storage can be blocked; the mode then lasts until the page changes.
+  }
+}
+
+const wideEnoughForSidebar = () => window.innerWidth >= SHEET_BREAKPOINT;
 /** Keep in step with `.panel { width }` in styles.ts. */
 const PANEL_WIDTH = 300;
 type Draft = { anchor: Anchor; element: Element; x: number; y: number; key: number };
@@ -72,11 +95,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const [session, setSession] = useState(initialSession);
   const [comments, setComments] = useState(initialComments);
   const [all, setAll] = useState<CommentDTO[] | null>(null);
-  const [mode, setMode] = useState<Mode>('browse');
+  const [mode, setMode] = useState<Mode>(storedMode);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [hoverEl, setHoverEl] = useState<Element | null>(null);
   const [flash, setFlash] = useState<{ el: Element; key: number } | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(() => storedMode() === 'comment' && wideEnoughForSidebar());
   const [tab, setTab] = useState<Tab>('active');
   const [scope, setScope] = useState<Scope>('page');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -92,7 +115,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const placements = new Map(comments.map((c) => [c.id, place(c, resolved.get(c.id)?.element)]));
   const openOnPage = comments.filter((c) => c.status === 'open');
   const showResolvedPins = panelOpen && tab === 'resolved' && scope === 'page';
-  const pinned = comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId);
+  // Outside Comment mode the page is shown clean: no pins, no sidebar, only the switch.
+  const commenting = mode === 'comment';
+  const pinned = commenting ? comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId) : [];
   // The thread popover belongs to a comment of this page; the composer takes its place.
   const openComment = draft ? undefined : comments.find((c) => c.id === selectedId);
   const openPlacement = openComment ? placements.get(openComment.id) : undefined;
@@ -101,7 +126,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     session.displayName ||
     comments.flatMap((c) => [c, ...c.replies]).find((m) => m.mine)?.authorName ||
     'You';
-  const panelWidth = panelOpen && window.innerWidth >= 480 ? PANEL_WIDTH : 0;
+  const panelWidth = panelOpen && wideEnoughForSidebar() ? PANEL_WIDTH : 0;
 
   const source = scope === 'page' ? comments : (all ?? []);
   const listed = source.filter((c) => (tab === 'active' ? c.status === 'open' : c.status === 'resolved'));
@@ -126,10 +151,20 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   };
 
   const openThread = (c: CommentDTO) => {
+    setMode('comment');
+    storeMode('comment');
     setPanelOpen(true);
     setTab(c.status === 'open' ? 'active' : 'resolved');
     setSelectedId(c.id);
   };
+
+  // Closing the sidebar hands focus to its handle, so the keyboard can bring it back.
+  const edgeTab = useRef<HTMLButtonElement>(null);
+  const wasPanelOpen = useRef(panelOpen);
+  useEffect(() => {
+    if (wasPanelOpen.current && !panelOpen) edgeTab.current?.focus({ preventScroll: true });
+    wasPanelOpen.current = panelOpen;
+  }, [panelOpen]);
 
   // Arriving from another page through page_url#stagepin-<number>.
   useEffect(() => {
@@ -145,9 +180,15 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     if (mode !== 'comment') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (draft) {
+        e.preventDefault();
+        setDraft(null);
+        return;
+      }
+      // The sidebar, a thread and the lightbox close themselves on Esc.
+      if (e.composedPath().includes(host)) return;
       e.preventDefault();
-      if (draft) setDraft(null);
-      else setMode('browse');
+      switchMode('browse');
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -177,8 +218,16 @@ export function App({ api, host, session: initialSession, initialComments, onSes
 
   const switchMode = (next: Mode) => {
     setMode(next);
+    storeMode(next);
     setHoverEl(null);
-    if (next === 'browse') setDraft(null);
+    if (next === 'browse') {
+      setDraft(null);
+      setSelectedId(null);
+      setPanelOpen(false);
+    } else if (wideEnoughForSidebar()) {
+      // Turning the mode on shows the comments straight away.
+      setPanelOpen(true);
+    }
   };
 
   const actions: CardActions = {
@@ -347,28 +396,63 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         />
       )}
 
-      <div class="toolbar" role="toolbar" aria-label={BRAND.name}>
-        <div class="seg" role="group" aria-label="Mode">
-          <button type="button" aria-pressed={mode === 'browse'} onClick={() => switchMode('browse')}>
-            Browse
-          </button>
-          <button type="button" aria-pressed={mode === 'comment'} onClick={() => switchMode('comment')}>
-            Comment
-          </button>
-        </div>
-        {/* The count of open comments sits on the corner of Comment; clicking it opens the list. */}
+      {commenting && !panelOpen && (
+        // The sidebar's handle on the right edge: it brings the list back after it was closed.
         <button
           type="button"
-          class={`tb-count${openOnPage.length === 0 ? ' none' : ''}`}
-          aria-label={`Comments panel, ${openOnPage.length} open`}
-          title="Show all comments"
-          aria-expanded={panelOpen}
-          onClick={() => setPanelOpen((v) => !v)}
+          ref={edgeTab}
+          class="edge-tab"
+          aria-label={`Show comments, ${openOnPage.length} open`}
+          title="Show comments"
+          onClick={() => setPanelOpen(true)}
         >
-          {openOnPage.length > 99 ? '99+' : openOnPage.length}
+          <ChevronIcon />
+          <CommentIcon />
+          {openOnPage.length > 0 && <span class="edge-count">{openOnPage.length > 99 ? '99+' : openOnPage.length}</span>}
+        </button>
+      )}
+
+      <div class="toolbar" role="toolbar" aria-label={BRAND.name}>
+        <button
+          type="button"
+          class="mode-switch"
+          role="switch"
+          aria-checked={commenting}
+          aria-label="Comment mode"
+          title={commenting ? 'Turn off to browse the page' : 'Turn on to see and leave comments'}
+          onClick={() => switchMode(commenting ? 'browse' : 'comment')}
+        >
+          <span class="mode-icon">
+            <CommentIcon />
+          </span>
+          <span class="mode-label">Comment mode</span>
+          {!commenting && openOnPage.length > 0 && (
+            <span class="mode-count" title={`${openOnPage.length} open on this page`}>
+              {openOnPage.length > 99 ? '99+' : openOnPage.length}
+            </span>
+          )}
+          <span class="track" aria-hidden="true">
+            <span class="thumb" />
+          </span>
         </button>
       </div>
     </>
+  );
+}
+
+function CommentIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+      <path d="M2.5 3.5h11v7.5H7.2L4.5 13.5V11h-2z" />
+    </svg>
+  );
+}
+
+function ChevronIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 3.5L5.5 8l4.5 4.5" />
+    </svg>
   );
 }
 

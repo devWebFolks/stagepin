@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { API, center, DEV_EMAIL, signInDashboard, widgetSignIn, openThread } from './helpers';
+import { API, center, DEV_EMAIL, signInDashboard, widgetSignIn, openThread, pickMode, hidePanel } from './helpers';
 
 // The composer's "automatic screenshot" checkbox: on by default; when on, Post renders
 // the visible viewport (without the widget) and attaches it to the comment.
@@ -27,7 +27,7 @@ test.afterAll(async () => {
 
 async function openComposerOn(selector: string) {
   const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
-  await toolbar.getByRole('button', { name: 'Comment', exact: true }).click();
+  await pickMode(page);
   const target = page.locator(selector).first();
   await target.scrollIntoViewIfNeeded();
   const { x, y } = await center(target);
@@ -39,7 +39,6 @@ async function post(body: string) {
   const created = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments`) && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Post' }).click();
   const json = await (await created).json();
-  await page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Browse', exact: true }).click();
   return json.comment as { number: number; hasScreenshot: boolean };
 }
 
@@ -88,14 +87,13 @@ test('with the checkbox on, Post attaches a viewport screenshot', async () => {
   expect(size.w / size.h).toBeGreaterThan(1.4);
   expect(size.w / size.h).toBeLessThan(1.7);
   await thread.getByRole('button', { name: 'Close comment' }).click();
-  await page.getByRole('button', { name: /Comments panel/ }).click();
+  await hidePanel(page);
 });
 
 test('the choice is remembered for the next comment', async () => {
   await openComposerOn('a[href="/work/case-5"]');
   await expect(autoBox(page)).toBeChecked();
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Browse', exact: true }).click();
 });
 
 // "Add image" takes AVIF and iPhone HEIC files too. Both are converted to WebP in the
@@ -122,5 +120,4 @@ test('a file that is not an image is refused with a message', async () => {
   await page.getByLabel('Image file').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
   await expect(page.getByRole('alert')).toContainText('PNG, JPEG, WebP, AVIF or HEIC');
   await page.getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('button', { name: 'Browse', exact: true }).click();
 });
