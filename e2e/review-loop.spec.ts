@@ -222,7 +222,9 @@ test('the dashboard comments table lists root comments with their viewport', asy
   await expect(row).toContainText(/Safari \d+/);
   await expect(row).toContainText('iPhone (mobile), iOS 18.2');
   await expect(page.getByRole('row').filter({ hasText: '/plain/pricing.html' })).toHaveCount(1);
-  await expect(page.getByRole('link', { name: String(pinNumber), exact: true })).toHaveAttribute(
+  // A row opens the comment in a sheet, with the way to its pin on the staging page.
+  await page.getByRole('row', { name: `Open comment ${pinNumber}` }).click();
+  await expect(page.getByRole('dialog', { name: `Comment #${pinNumber}` }).getByRole('link', { name: 'Open on page' })).toHaveAttribute(
     'href',
     `${STAGING}/plain/#stagepin-${pinNumber}`,
   );

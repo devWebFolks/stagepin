@@ -11,6 +11,7 @@ import type {
   GuestMeResponse,
   GuestSessionResponse,
   ListCommentsResponse,
+  WidgetVersionsResponse,
 } from '@stagepin/shared/schemas';
 
 export class WidgetApiError extends Error {
@@ -33,8 +34,25 @@ export class WidgetApi {
     private token: string | null = null,
   ) {}
 
+  /** Version the lists read; null is the current one. */
+  private version: number | null = null;
+
   setToken(token: string | null) {
     this.token = token;
+  }
+
+  setVersion(version: number | null) {
+    this.version = version;
+  }
+
+  versions(): Promise<WidgetVersionsResponse> {
+    return this.request('GET', this.withKey('/versions'));
+  }
+
+  private listQuery(extra: Record<string, string> = {}): string {
+    const qs = new URLSearchParams({ projectKey: this.projectKey, ...extra });
+    if (this.version !== null) qs.set('version', String(this.version));
+    return qs.toString();
   }
 
   private async send(method: string, path: string, body: BodyInit | null, contentType?: string): Promise<Response> {
@@ -84,12 +102,11 @@ export class WidgetApi {
   }
 
   listComments(path: string): Promise<ListCommentsResponse> {
-    const qs = new URLSearchParams({ projectKey: this.projectKey, path });
-    return this.request('GET', `/comments?${qs.toString()}`);
+    return this.request('GET', `/comments?${this.listQuery({ path })}`);
   }
 
   listAll(): Promise<ListPagesResponse> {
-    return this.request('GET', `/comments?${new URLSearchParams({ projectKey: this.projectKey }).toString()}`);
+    return this.request('GET', `/comments?${this.listQuery()}`);
   }
 
   createComment(input: Omit<CreateCommentRequest, 'projectKey' | 'parentId'>): Promise<CreateCommentResponse> {

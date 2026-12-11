@@ -1,25 +1,16 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
   ArrowLeftIcon,
   CircleCheckIcon,
   CircleXIcon,
-  ExternalLinkIcon,
   LinkIcon,
   Loader2Icon,
-  MessageSquareIcon,
   PlusIcon,
-  RotateCcwIcon,
   XIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { BRAND } from '@stagepin/shared/brand';
 import type {
   CreateReviewLinkResponse,
-  ProjectCommentRow,
-  ProjectCommentsResponse,
-  UpdateProjectCommentInput,
   InstallCheckResponse,
   ProjectDTO,
   ProjectResponse,
@@ -30,6 +21,7 @@ import { normalizeHost } from '@stagepin/shared/schemas';
 import { api, RequestError, WIDGET_URL } from '../api';
 import { href, navigate } from '../router';
 import { CopyButton } from '@/components/copy-button';
+import { Comments } from './project-comments';
 import { EmptyState, ErrorText, PageHeader, TableSkeleton } from '@/components/page';
 import {
   AlertDialog,
@@ -45,13 +37,11 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { formatDateTime, formatDay, formatRelative, formatTime } from '@/lib/format';
+import { formatDateTime, formatDay } from '@/lib/format';
 
 export type Tab = 'setup' | 'links' | 'comments';
 
@@ -438,177 +428,6 @@ function ReviewLinks({ project }: { project: ProjectDTO }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
-  );
-}
-
-/** An icon button with its name in a tooltip and for screen readers. */
-function RowAction({ label, hint, disabled, onClick, children }: { label: string; hint: string; disabled: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<Button type="button" variant="ghost" size="icon" aria-label={label} disabled={disabled} onClick={onClick} />}>
-        {children}
-      </TooltipTrigger>
-      <TooltipContent>{hint}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-function Comments({ project }: { project: ProjectDTO }) {
-  const [rows, setRows] = useState<ProjectCommentRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [showArchived, setShowArchived] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-
-  useEffect(() => {
-    api<ProjectCommentsResponse>('GET', `/projects/${project.id}/comments`)
-      .then((d) => setRows(d.comments))
-      .catch((err) => setError(errorText(err, 'Could not load comments')));
-  }, [project.id]);
-
-  const update = async (r: ProjectCommentRow, change: UpdateProjectCommentInput) => {
-    setBusy(r.id);
-    setError(null);
-    try {
-      const d = await api<ProjectCommentsResponse>('PATCH', `/projects/${project.id}/comments/${r.id}`, change);
-      setRows(d.comments);
-    } catch (err) {
-      setError(errorText(err, 'Could not update the comment'));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  if (rows === null) return error ? <ErrorText>{error}</ErrorText> : <TableSkeleton />;
-  if (rows.length === 0) {
-    return (
-      <EmptyState icon={<MessageSquareIcon />} title="No comments yet">
-        Comments left on the staging site show up here, across all pages.
-      </EmptyState>
-    );
-  }
-
-  const archivedCount = rows.filter((r) => r.archivedAt).length;
-  const visible = rows.filter((r) => showArchived || !r.archivedAt);
-  // Each row opens the staging page at the pin; the widget scrolls to it after boot.
-  // An archived comment has no pin on the site, so its row opens nothing.
-  const pinUrl = (r: ProjectCommentRow) => `${r.pageUrl}#${BRAND.slug}-${r.number}`;
-  return (
-    <div className="flex flex-col gap-4">
-      {error && <ErrorText>{error}</ErrorText>}
-      {archivedCount > 0 && (
-        <Label className="w-fit font-normal text-muted-foreground">
-          <Checkbox checked={showArchived} onCheckedChange={(checked) => setShowArchived(checked === true)} />
-          Show archived ({archivedCount})
-        </Label>
-      )}
-      {visible.length === 0 ? (
-        <EmptyState icon={<ArchiveIcon />} title="All comments are archived." />
-      ) : (
-        <Card className="overflow-hidden py-0">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="w-12 pl-4">#</TableHead>
-                <TableHead className="min-w-64">Comment</TableHead>
-                <TableHead>Author</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Environment</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead className="pr-4">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((r) => (
-                <TableRow
-                  key={r.id}
-                  className={r.archivedAt ? 'align-top text-muted-foreground' : 'cursor-pointer align-top'}
-                  onClick={r.archivedAt ? undefined : () => window.open(pinUrl(r), '_blank', 'noopener')}
-                >
-                  <TableCell className="pl-4 tabular-nums">
-                    {r.archivedAt ? (
-                      r.number
-                    ) : (
-                      <a
-                        href={pinUrl(r)}
-                        target="_blank"
-                        rel="noopener"
-                        className="rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
-                        title="Open on the staging page"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {r.number}
-                      </a>
-                    )}
-                  </TableCell>
-                  <TableCell className="max-w-96 whitespace-normal">
-                    {r.body && <p className="line-clamp-2 break-words" title={r.body}>{r.body}</p>}
-                    <p className="mt-0.5 flex items-center gap-1 font-mono text-xs text-muted-foreground">
-                      <span className="truncate">{r.pagePath}</span>
-                      {!r.archivedAt && <ExternalLinkIcon className="size-3 flex-none" aria-hidden="true" />}
-                      {r.replies > 0 && (
-                        <span className="flex-none font-sans">
-                          · {r.replies} {r.replies === 1 ? 'reply' : 'replies'}
-                        </span>
-                      )}
-                    </p>
-                  </TableCell>
-                  <TableCell>{r.authorName}</TableCell>
-                  <TableCell>
-                    <span className="flex flex-wrap gap-1">
-                      {r.status === 'open' ? <Badge>Open</Badge> : <Badge variant="secondary">Resolved</Badge>}
-                      {r.archivedAt && <Badge variant="outline">Archived</Badge>}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {r.browser || r.device || r.os || r.viewport ? (
-                      <>
-                        <p className="text-foreground">{r.browser ?? 'Unknown browser'}</p>
-                        <p>{[r.device, r.os].filter(Boolean).join(', ')}</p>
-                        {r.viewport && (
-                          <p className="tabular-nums">
-                            {r.viewport.w} × {r.viewport.h}
-                          </p>
-                        )}
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground" title={formatDateTime(r.createdAt)}>
-                    <p className="text-foreground">{formatRelative(r.createdAt)}</p>
-                    <p className="text-xs tabular-nums">
-                      {formatDay(r.createdAt)}, {formatTime(r.createdAt)}
-                    </p>
-                  </TableCell>
-                  <TableCell className="pr-4" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex justify-end gap-1">
-                      <RowAction
-                        label={`${r.status === 'open' ? 'Resolve' : 'Reopen'} comment ${r.number}`}
-                        hint={r.status === 'open' ? 'Resolve' : 'Reopen'}
-                        disabled={busy === r.id}
-                        onClick={() => update(r, { status: r.status === 'open' ? 'resolved' : 'open' })}
-                      >
-                        {r.status === 'open' ? <CircleCheckIcon /> : <RotateCcwIcon />}
-                      </RowAction>
-                      <RowAction
-                        label={`${r.archivedAt ? 'Restore' : 'Archive'} comment ${r.number}`}
-                        hint={r.archivedAt ? 'Restore' : 'Archive'}
-                        disabled={busy === r.id}
-                        onClick={() => update(r, { archived: !r.archivedAt })}
-                      >
-                        {r.archivedAt ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-                      </RowAction>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
-      )}
     </div>
   );
 }

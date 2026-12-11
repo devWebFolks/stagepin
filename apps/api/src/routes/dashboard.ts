@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import {
   CreateProjectSchema,
+  CreateVersionSchema,
   CreateReviewLinkSchema,
   InstallCheckRequestSchema,
   MemberTokenRequestSchema,
@@ -12,12 +13,16 @@ import {
   type MemberTokenResponse,
   type ProjectCommentsResponse,
   type ProjectResponse,
+  type ProjectThreadResponse,
+  type VersionsResponse,
   type ProjectsResponse,
   type ReviewLinkDTO,
   type ReviewLinksResponse,
 } from '@stagepin/shared/schemas';
 import { issueMemberToken, requireSession } from '../auth';
-import { listProjectCommentRows, updateRootComment } from '../comments';
+import { listProjectCommentRows, loadDashboardThread, updateRootComment } from '../comments';
+import { screenshotStore } from '../storage';
+import { createVersion, currentVersion, listVersions } from '../versions';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
@@ -43,6 +48,7 @@ dashboardRoutes.post('/projects', async (c) => {
   )
     .bind(id, user.workspaceId, input.name, randomProjectKey(), JSON.stringify([...new Set(input.allowedHosts)]))
     .run();
+  await currentVersion(c.env, id);
   return c.json<ProjectResponse>({ project: await requireWorkspaceProject(c.env, user.workspaceId, id) }, 201);
 });
 
@@ -173,4 +179,45 @@ dashboardRoutes.patch('/projects/:id/comments/:commentId', async (c) => {
   const found = await updateRootComment(c.env, project.id, param(c, 'commentId'), user.userId, input);
   if (!found) throw new ApiFailure('validation', 'Comment not found');
   return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, project.id) });
+});
+
+// Versions: review rounds. Starting one carries the unresolved threads into it.
+dashboardRoutes.get('/projects/:id/versions', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  return c.json<VersionsResponse>({ versions: await listVersions(c.env, project.id) });
+});
+
+dashboardRoutes.post('/projects/:id/versions', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  const input = parse(CreateVersionSchema, await readJson(c));
+  await createVersion(c.env, project.id, user.userId, input.name);
+  return c.json<VersionsResponse>({ versions: await listVersions(c.env, project.id) }, 201);
+});
+
+// One thread with its replies, for the comment sheet in the dashboard.
+dashboardRoutes.get('/projects/:id/comments/:commentId', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  const comment = await loadDashboardThread(c.env, project.id, param(c, 'commentId'), { userId: user.userId });
+  if (!comment) throw new ApiFailure('validation', 'Comment not found');
+  return c.json<ProjectThreadResponse>({ comment });
+});
+
+dashboardRoutes.get('/projects/:id/comments/:commentId/screenshot', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  const row = await c.env.DB.prepare(
+    'SELECT screenshot_path FROM comments WHERE id = ? AND project_id = ? AND parent_id IS NULL AND deleted_at IS NULL',
+  )
+    .bind(param(c, 'commentId'), project.id)
+    .first<{ screenshot_path: string | null }>();
+  const object = row?.screenshot_path ? await screenshotStore(c.env).get(row.screenshot_path) : null;
+  if (!object) throw new ApiFailure('validation', 'No screenshot');
+  return c.body(object.body, 200, {
+    'Content-Type': object.contentType,
+    'Cache-Control': 'private, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+  });
 });

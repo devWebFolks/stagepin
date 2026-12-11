@@ -2,7 +2,7 @@ import { avatarColor, initial } from './initial';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
-import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
+import type { CommentDTO, CommentReplyDTO, WidgetVersionsResponse } from '@stagepin/shared/schemas';
 import type { WidgetApi } from './api';
 import { captureViewport } from './auto-capture';
 import { Composer } from './composer';
@@ -49,6 +49,11 @@ type Props = {
   session: Session;
   initialComments: CommentDTO[];
   onSessionChange: (session: Session) => void;
+  /** Members only: every version, newest first. */
+  versions: WidgetVersionsResponse | null;
+  /** The earlier version on screen, or null for the current one. */
+  viewing: number | null;
+  onVersion: (number: number) => void;
 };
 
 function rectStyle(el: Element) {
@@ -91,7 +96,10 @@ function removeAny(list: CommentDTO[], id: string): CommentDTO[] {
   return list.filter((c) => c.id !== id).map((c) => (c.replies.some((r) => r.id === id) ? { ...c, replies: c.replies.filter((r) => r.id !== id) } : c));
 }
 
-export function App({ api, host, session: initialSession, initialComments, onSessionChange }: Props) {
+export function App({ api, host, session: initialSession, initialComments, onSessionChange, versions, viewing, onVersion }: Props) {
+  // An earlier version is a record of a past round: it can be read, not changed.
+  const readOnly = viewing !== null;
+  const viewingName = versions?.versions.find((v) => v.number === viewing)?.name ?? `Version ${viewing}`;
   const [session, setSession] = useState(initialSession);
   const [comments, setComments] = useState(initialComments);
   const [all, setAll] = useState<CommentDTO[] | null>(null);
@@ -100,7 +108,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const [hoverEl, setHoverEl] = useState<Element | null>(null);
   const [flash, setFlash] = useState<{ el: Element; key: number } | null>(null);
   const [panelOpen, setPanelOpen] = useState(() => storedMode() === 'comment' && wideEnoughForSidebar());
-  const [tab, setTab] = useState<Tab>('active');
+  // What is left in an earlier version was resolved in it, so that list opens first.
+  const [tab, setTab] = useState<Tab>(readOnly ? 'resolved' : 'active');
   const [scope, setScope] = useState<Scope>('page');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -117,7 +126,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const showResolvedPins = panelOpen && tab === 'resolved' && scope === 'page';
   // Outside Comment mode the page is shown clean: no pins, no sidebar, only the switch.
   const commenting = mode === 'comment';
-  const pinned = commenting ? comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId) : [];
+  const pinned = !commenting
+    ? []
+    : readOnly
+      ? comments
+      : comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId);
   // The thread popover belongs to a comment of this page; the composer takes its place.
   const openComment = draft ? undefined : comments.find((c) => c.id === selectedId);
   const openPlacement = openComment ? placements.get(openComment.id) : undefined;
@@ -282,7 +295,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
 
   return (
     <>
-      {mode === 'comment' && (
+      {mode === 'comment' && !readOnly && (
         <div
           class="capture"
           aria-hidden="true"
@@ -370,7 +383,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           tab={tab}
           scope={scope}
           counts={counts}
-          isMember={isMember}
+          isMember={isMember && !readOnly}
           selectedId={selectedId}
           statusOf={statusOf}
           actions={actions}
@@ -389,6 +402,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           status={openPlacement?.status ?? 'detached'}
           rightEdge={window.innerWidth - panelWidth}
           isMember={isMember}
+          readOnly={readOnly}
           needsName={needsName}
           myName={myName}
           actions={actions}
@@ -412,8 +426,38 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         </button>
       )}
 
+      {readOnly && (
+        <div class="old-version" role="status">
+          <span>
+            Viewing <strong>{viewingName}</strong>, read only
+          </span>
+          <button type="button" class="btn" onClick={() => versions && onVersion(versions.current)}>
+            Back to current
+          </button>
+        </div>
+      )}
+
       {/* Always in the centre of the screen: it must not move when the sidebar opens. */}
       <div class="toolbar" role="toolbar" aria-label={BRAND.name}>
+        {versions && versions.versions.length > 1 && (
+          <select
+            class="version-select"
+            aria-label="Version"
+            title="Earlier versions are read only"
+            value={String(viewing ?? versions.current)}
+            onChange={(e) => {
+              // Looking back means looking at the pins, so the mode comes on with it.
+              storeMode('comment');
+              onVersion(Number(e.currentTarget.value));
+            }}
+          >
+            {versions.versions.map((v) => (
+              <option key={v.number} value={String(v.number)}>
+                {v.number === versions.current ? `${v.name} (current)` : v.name}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           type="button"
           class="mode-switch"

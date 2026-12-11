@@ -20,6 +20,7 @@ import {
   type ListPagesResponse,
   SHARE_LINK_LABEL,
   type ShareTokenResponse,
+  type WidgetVersionsResponse,
 } from '@stagepin/shared/schemas';
 import { z } from 'zod';
 import { authenticateWidget, authorName, issueGuestToken } from '../auth';
@@ -42,6 +43,18 @@ import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, setCors, type Ctx } from '../http';
 import { requireWidgetProject } from '../projects';
+import { currentVersion, moveThreadToCurrent, viewVersion } from '../versions';
+import type { WidgetPrincipal } from '../env';
+
+const READ_ONLY = 'This comment belongs to an earlier version, which is read only';
+
+/** A comment the caller may act on: guests only reach the current version. */
+async function commentFor(c: Ctx, projectId: string, principal: WidgetPrincipal, id: string) {
+  const current = await currentVersion(c.env, projectId);
+  const row = await findComment(c.env, projectId, id, principal.kind === 'guest' ? current.id : undefined);
+  if (!row) throw new ApiFailure('validation', 'Comment not found');
+  return { row, current, inCurrent: row.version_id === current.id };
+}
 
 export const COMMENT_WRITES_PER_MINUTE = 30;
 
@@ -134,18 +147,38 @@ widgetRoutes.post('/share-token', async (c) => {
 
 const projectKeyQuery = (c: Ctx) => parse(ProjectKeySchema, c.req.query('projectKey'));
 
+// The team sees every version, newest first; guests only the current one.
+widgetRoutes.get('/versions', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  const current = await currentVersion(c.env, project.id);
+  if (principal.kind !== 'member') {
+    return c.json<WidgetVersionsResponse>({ versions: [{ number: current.number, name: current.name }], current: current.number });
+  }
+  const { results } = await c.env.DB.prepare('SELECT number, name FROM versions WHERE project_id = ? ORDER BY number DESC')
+    .bind(project.id)
+    .all<{ number: number; name: string }>();
+  return c.json<WidgetVersionsResponse>({ versions: results, current: current.number });
+});
+
 widgetRoutes.get('/comments', async (c) => {
   const query = parse(ListCommentsQuerySchema, {
     projectKey: c.req.query('projectKey'),
     path: c.req.query('path'),
+    version: c.req.query('version'),
   });
   const project = await widgetProject(c, query.projectKey);
-  const viewer = authorOf(await authenticateWidget(c.env, c.req.header('Authorization'), project));
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  const viewer = authorOf(principal);
+  const version = await viewVersion(c.env, project.id, principal, query.version);
   if (query.path === undefined) {
-    const [pages, comments] = await Promise.all([listPages(c.env, project.id), listAllComments(c.env, project.id, viewer)]);
+    const [pages, comments] = await Promise.all([
+      listPages(c.env, project.id, version.id),
+      listAllComments(c.env, project.id, viewer, version.id),
+    ]);
     return c.json<ListPagesResponse>({ pages, comments });
   }
-  return c.json<ListCommentsResponse>({ comments: await listPageComments(c.env, project.id, query.path, viewer) });
+  return c.json<ListCommentsResponse>({ comments: await listPageComments(c.env, project.id, query.path, viewer, version.id) });
 });
 
 widgetRoutes.post('/comments', async (c) => {
@@ -161,8 +194,9 @@ widgetRoutes.post('/comments', async (c) => {
   const name = await authorName(c.env, principal);
 
   if (input.parentId !== undefined) {
-    const root = await findComment(c.env, project.id, input.parentId);
-    if (!root || root.parent_id !== null) throw new ApiFailure('validation', 'Replies must point to a root comment');
+    const { row: root, inCurrent } = await commentFor(c, project.id, principal, input.parentId);
+    if (root.parent_id !== null) throw new ApiFailure('validation', 'Replies must point to a root comment');
+    if (!inCurrent) throw new ApiFailure('validation', READ_ONLY);
     const reply = await insertReply(c.env, {
       root,
       author,
@@ -179,7 +213,9 @@ widgetRoutes.post('/comments', async (c) => {
     throw new ApiFailure('host_not_allowed', 'pageUrl is not on a staging host of the project');
   }
   pageUrl.hash = '';
+  const current = await currentVersion(c.env, project.id);
   const comment = await insertRoot(c.env, {
+    versionId: current.id,
     projectId: project.id,
     pageUrl: pageUrl.toString(),
     pagePath: pageUrl.pathname,
@@ -199,8 +235,10 @@ widgetRoutes.patch('/comments/:id', async (c) => {
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
   const viewer = authorOf(principal);
   const input = parse(UpdateCommentSchema, await readJson(c));
-  const row = await findComment(c.env, project.id, c.req.param('id'));
-  if (!row) throw new ApiFailure('validation', 'Comment not found');
+  const { row, inCurrent } = await commentFor(c, project.id, principal, c.req.param('id'));
+  // An earlier version is a record: the only change is reopening, which brings the thread back.
+  const reopening = input.status === 'open' && input.body === undefined && input.screenshotPath === undefined;
+  if (!inCurrent && !reopening) throw new ApiFailure('validation', READ_ONLY);
 
   if (input.body !== undefined && !isMine(row, viewer)) {
     throw new ApiFailure('forbidden', 'Only the author can edit a comment');
@@ -240,6 +278,7 @@ widgetRoutes.patch('/comments/:id', async (c) => {
     statements.push(
       c.env.DB.prepare("UPDATE comments SET status = 'open', resolved_by = NULL, resolved_at = NULL WHERE id = ?").bind(row.id),
     );
+    if (!inCurrent) statements.push(await moveThreadToCurrent(c.env, project.id, row.id));
   }
   if (statements.length > 0) await c.env.DB.batch(statements);
 
@@ -257,8 +296,8 @@ widgetRoutes.patch('/comments/:id', async (c) => {
 widgetRoutes.delete('/comments/:id', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
-  const row = await findComment(c.env, project.id, c.req.param('id'));
-  if (!row) throw new ApiFailure('validation', 'Comment not found');
+  const { row, inCurrent } = await commentFor(c, project.id, principal, c.req.param('id'));
+  if (!inCurrent) throw new ApiFailure('validation', READ_ONLY);
   if (principal.kind !== 'member' && !isMine(row, authorOf(principal))) {
     throw new ApiFailure('forbidden', 'Only the author or a member can delete a comment');
   }
@@ -281,9 +320,9 @@ widgetRoutes.post('/uploads', async (c) => {
 // Streams the image after the auth check. The bucket itself is private.
 widgetRoutes.get('/comments/:id/screenshot', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
-  await authenticateWidget(c.env, c.req.header('Authorization'), project);
-  const row = await findComment(c.env, project.id, c.req.param('id'));
-  if (!row?.screenshot_path) throw new ApiFailure('validation', 'No screenshot');
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  const { row } = await commentFor(c, project.id, principal, c.req.param('id'));
+  if (!row.screenshot_path) throw new ApiFailure('validation', 'No screenshot');
   const object = await screenshotStore(c.env).get(row.screenshot_path);
   if (!object) throw new ApiFailure('validation', 'No screenshot');
   return c.body(object.body, 200, {

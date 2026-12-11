@@ -24,7 +24,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 @media (pointer: coarse) {
   textarea, input { font-size: 16px; }
   .pin { width: 36px; height: 36px; margin: -36px 0 0 0; line-height: 32px; font-size: 15px; }
-  .mode-switch { min-height: 44px; }
+  .mode-switch, .version-select { min-height: 44px; }
   .edge-tab { width: 44px; }
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -118,6 +118,24 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 }
 .mode-switch[aria-checked="true"] .track { background: #22c55e; }
 .mode-switch[aria-checked="true"] .thumb { transform: translateX(18px); }
+
+/* Members pick a version; earlier ones open read only. */
+.version-select {
+  min-height: 40px; max-width: 160px; padding: 0 28px 0 12px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink);
+  font: inherit; font-weight: 500; text-overflow: ellipsis;
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23666' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M4.5 6.5L8 10l3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
+}
+.old-version {
+  position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px);
+  padding: 6px 6px 6px 16px; border-radius: 999px;
+  background: #fef3c7; color: #78350f; border: 1px solid #fcd34d;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); white-space: nowrap;
+}
+.old-version .btn { min-height: 32px; border-radius: 999px; }
 
 /* The closed sidebar leaves a handle on the right edge. */
 .edge-tab {

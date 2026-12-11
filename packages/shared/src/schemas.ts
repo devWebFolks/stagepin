@@ -95,6 +95,8 @@ export type BootResponse = { enabled: boolean; projectName?: string };
 export const ListCommentsQuerySchema = z.object({
   projectKey: ProjectKeySchema,
   path: z.string().startsWith('/').max(2000).optional(),
+  /** Version number to read; the current version when omitted. Earlier ones are for members only. */
+  version: z.coerce.number().int().min(1).max(100_000).optional(),
 });
 
 /** R2 object key returned by POST /uploads: `<projectId>/<uuid>.<ext>`. */
@@ -306,6 +308,25 @@ export type ReviewLinksResponse = { links: ReviewLinkDTO[] };
 /** The raw token is returned at creation; the URL can be read again from the list. */
 export type CreateReviewLinkResponse = { link: ReviewLinkDTO; token: string; url: string };
 
+// ---- Versions (review rounds) ----
+
+/** Newest first; the first one is the current version, the only one that takes new comments. */
+export type VersionDTO = {
+  id: string;
+  number: number;
+  name: string;
+  createdAt: string;
+  /** Root comments in this version, not deleted or archived. */
+  open: number;
+  total: number;
+};
+export type VersionsResponse = { versions: VersionDTO[] };
+export const CreateVersionSchema = z.object({ name: z.string().trim().max(60).optional() });
+
+/** Widget: guests get only the current version. */
+export type WidgetVersion = { number: number; name: string };
+export type WidgetVersionsResponse = { versions: WidgetVersion[]; current: number };
+
 // ---- Dashboard comments table ----
 
 export type ProjectCommentRow = {
@@ -326,7 +347,12 @@ export type ProjectCommentRow = {
   archivedAt: string | null;
   replies: number;
   createdAt: string;
+  /** The version (review round) the thread belongs to. */
+  versionNumber?: number;
+  versionName?: string;
 };
+/** Dashboard: one thread with its replies, for the comment sheet. */
+export type ProjectThreadResponse = { comment: CommentDTO };
 /** Dashboard: resolve or reopen, archive or restore a root comment. */
 export const UpdateProjectCommentSchema = z
   .object({ status: z.enum(['open', 'resolved']).optional(), archived: z.boolean().optional() })

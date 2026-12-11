@@ -54,3 +54,16 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   }
   return data as T;
 }
+
+/** Fetches a binary resource (a screenshot) with the session token. */
+export async function apiBlob(path: string): Promise<Blob> {
+  const session = getSession();
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/v1${path}`, { headers: session ? { Authorization: `Bearer ${session}` } : {} });
+  } catch {
+    throw new RequestError('network', 'Could not reach the server', 0);
+  }
+  if (!res.ok) throw new RequestError('internal', `HTTP ${res.status}`, res.status);
+  return res.blob();
+}
