@@ -151,7 +151,10 @@ export function Comments({ project }: { project: ProjectDTO }) {
           </Label>
         )}
         {current && (
-          <Button variant="outline" className="ml-auto" onClick={() => setNewVersion(true)}>
+          <span className="ml-auto text-sm text-muted-foreground">Clients see only the current version.</span>
+        )}
+        {current && (
+          <Button variant="outline" onClick={() => setNewVersion(true)}>
             <PlusIcon data-icon="inline-start" />
             New version
           </Button>

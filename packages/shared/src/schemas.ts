@@ -294,7 +294,13 @@ export const CreateReviewLinkSchema = z.object({
 });
 export const UpdateReviewLinkSchema = z.object({ revoked: z.literal(true) });
 
-export type ReviewLinkGuestDTO = { id: string; displayName: string | null; createdAt: string };
+export type ReviewLinkGuestDTO = {
+  id: string;
+  displayName: string | null;
+  createdAt: string;
+  /** Comments and replies this guest wrote, not deleted. Absent from an older API. */
+  comments?: number;
+};
 export type ReviewLinkDTO = {
   id: string;
   label: string;

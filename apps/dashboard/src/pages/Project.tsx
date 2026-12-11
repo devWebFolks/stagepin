@@ -3,45 +3,30 @@ import {
   ArrowLeftIcon,
   CircleCheckIcon,
   CircleXIcon,
-  LinkIcon,
   Loader2Icon,
   PlusIcon,
   XIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type {
-  CreateReviewLinkResponse,
   InstallCheckResponse,
   ProjectDTO,
   ProjectResponse,
-  ReviewLinkDTO,
-  ReviewLinksResponse,
 } from '@stagepin/shared/schemas';
 import { normalizeHost } from '@stagepin/shared/schemas';
 import { api, RequestError, WIDGET_URL } from '../api';
 import { href, navigate } from '../router';
 import { CopyButton } from '@/components/copy-button';
 import { Comments } from './project-comments';
-import { EmptyState, ErrorText, PageHeader, TableSkeleton } from '@/components/page';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { Sharing } from './project-sharing';
+import { ErrorText, PageHeader, TableSkeleton } from '@/components/page';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { formatDateTime, formatDay } from '@/lib/format';
 
 export type Tab = 'setup' | 'links' | 'comments';
 
@@ -93,7 +78,7 @@ export function ProjectPage({ id, tab }: { id: string; tab: Tab }) {
             Setup
           </TabsTrigger>
           <TabsTrigger value="links" className="flex-none px-3">
-            Review links
+            Sharing
           </TabsTrigger>
           <TabsTrigger value="comments" className="flex-none px-3">
             Comments
@@ -101,7 +86,7 @@ export function ProjectPage({ id, tab }: { id: string; tab: Tab }) {
         </TabsList>
       </Tabs>
       {tab === 'setup' && <Setup project={project} onChange={setProject} />}
-      {tab === 'links' && <ReviewLinks project={project} />}
+      {tab === 'links' && <Sharing project={project} />}
       {tab === 'comments' && <Comments project={project} />}
     </section>
   );
@@ -259,175 +244,6 @@ function Setup({ project, onChange }: { project: ProjectDTO; onChange: (p: Proje
             </Alert>
           ))}
       </Step>
-    </div>
-  );
-}
-
-function ReviewLinks({ project }: { project: ProjectDTO }) {
-  const [links, setLinks] = useState<ReviewLinkDTO[] | null>(null);
-  const [label, setLabel] = useState('');
-  const [targetUrl, setTargetUrl] = useState(project.allowedHosts[0] ? `https://${project.allowedHosts[0]}/` : '');
-  const [created, setCreated] = useState<CreateReviewLinkResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [toRevoke, setToRevoke] = useState<ReviewLinkDTO | null>(null);
-
-  useEffect(() => {
-    api<ReviewLinksResponse>('GET', `/projects/${project.id}/review-links`)
-      .then((d) => setLinks(d.links))
-      .catch((err) => setError(errorText(err, 'Could not load review links')));
-  }, [project.id]);
-
-  const create = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    try {
-      const res = await api<CreateReviewLinkResponse>('POST', `/projects/${project.id}/review-links`, { label, targetUrl });
-      setCreated(res);
-      setLinks((prev) => [res.link, ...(prev ?? [])]);
-      setLabel('');
-    } catch (err) {
-      setError(errorText(err, 'Could not create the link'));
-    }
-  };
-
-  const revoke = async (link: ReviewLinkDTO) => {
-    setToRevoke(null);
-    try {
-      const res = await api<ReviewLinksResponse>('PATCH', `/projects/${project.id}/review-links/${link.id}`, { revoked: true });
-      setLinks(res.links);
-      toast.success(`"${link.label}" revoked`);
-    } catch (err) {
-      setError(errorText(err, 'Could not revoke the link'));
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>New review link</h2>
-          </CardTitle>
-          <CardDescription>
-            A link opens the staging page with commenting on, for people without an account. They only enter a name. Revoke a
-            link to take that access away.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-3">
-          <form onSubmit={create} className="flex flex-wrap items-end gap-2">
-            <div className="flex min-w-52 flex-1 flex-col gap-2">
-              <Label htmlFor="link-label">Label</Label>
-              <Input
-                id="link-label"
-                required
-                maxLength={120}
-                placeholder="Client review, round 1"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-              />
-            </div>
-            <div className="flex min-w-52 flex-1 flex-col gap-2">
-              <Label htmlFor="link-target">Target page URL</Label>
-              <Input id="link-target" type="url" required value={targetUrl} onChange={(e) => setTargetUrl(e.target.value)} />
-            </div>
-            <Button type="submit">
-              <LinkIcon data-icon="inline-start" />
-              Create link
-            </Button>
-          </form>
-          {error && <ErrorText>{error}</ErrorText>}
-          {created && (
-            <Alert role="status">
-              <CircleCheckIcon className="text-emerald-600" />
-              <AlertTitle>
-                Link for <strong>{created.link.label}</strong> is ready
-              </AlertTitle>
-              <AlertDescription className="flex flex-col gap-2">
-                You can copy it again any time from the table below.
-                <code data-testid="review-url" className="block rounded-md border bg-muted/50 p-2 font-mono text-xs break-all text-foreground">
-                  {created.url}
-                </code>
-                <span>
-                  <CopyButton text={created.url} label="Copy link" />
-                </span>
-              </AlertDescription>
-            </Alert>
-          )}
-        </CardContent>
-      </Card>
-
-      {links === null ? (
-        !error && <TableSkeleton />
-      ) : links.length === 0 ? (
-        <EmptyState icon={<LinkIcon />} title="No review links yet">
-          Create one above and send it to the client.
-        </EmptyState>
-      ) : (
-        <Card className="overflow-hidden py-0">
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-4">Label</TableHead>
-                <TableHead>Guests</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Created</TableHead>
-                <TableHead className="pr-4">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {links.map((l) => (
-                <TableRow key={l.id} className={l.revokedAt ? 'text-muted-foreground' : undefined}>
-                  <TableCell className="pl-4 font-medium">{l.label}</TableCell>
-                  <TableCell className="max-w-64 whitespace-normal">
-                    {l.guests.length === 0 ? (
-                      <span className="text-muted-foreground">None yet</span>
-                    ) : (
-                      l.guests.map((g) => g.displayName ?? 'Unnamed guest').join(', ')
-                    )}
-                  </TableCell>
-                  <TableCell>{l.revokedAt ? <Badge variant="secondary">Revoked</Badge> : <Badge variant="outline">Active</Badge>}</TableCell>
-                  <TableCell className="text-muted-foreground" title={formatDateTime(l.createdAt)}>
-                    {formatDay(l.createdAt)}
-                  </TableCell>
-                  <TableCell className="pr-4">
-                    <div className="flex items-center justify-end gap-1">
-                      {l.url ? (
-                        <CopyButton text={l.url} label="Copy link" />
-                      ) : l.revokedAt ? null : (
-                        <span className="text-sm text-muted-foreground" title="Created before links were stored. Create a new one.">
-                          Not available
-                        </span>
-                      )}
-                      {!l.revokedAt && (
-                        <Button type="button" variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setToRevoke(l)}>
-                          Revoke
-                        </Button>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
-      )}
-
-      <AlertDialog open={toRevoke !== null} onOpenChange={(open) => !open && setToRevoke(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Revoke "{toRevoke?.label}"?</AlertDialogTitle>
-            <AlertDialogDescription>Every guest who joined through it loses access. Their comments stay.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => toRevoke && revoke(toRevoke)}>
-              Revoke link
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

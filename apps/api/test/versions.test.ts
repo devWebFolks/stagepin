@@ -127,3 +127,11 @@ describe('versions', () => {
     expect((await dash('POST', `/projects/${project.id}/versions`, stranger, {})).status).toBe(403);
   });
 });
+
+describe('review links', () => {
+  it('count the comments each guest wrote', async () => {
+    const res = await dash('GET', `/projects/${project.id}/review-links`, owner);
+    const guests = res.body.links.flatMap((l: { guests: unknown[] }) => l.guests);
+    expect(guests).toEqual(expect.arrayContaining([expect.objectContaining({ displayName: 'Gail', comments: 2 })]));
+  });
+});

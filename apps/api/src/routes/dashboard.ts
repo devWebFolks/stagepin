@@ -96,7 +96,11 @@ dashboardRoutes.post('/projects/:id/install-check', async (c) => {
 async function listLinks(env: Env, projectId: string): Promise<ReviewLinkDTO[]> {
   const [links, guests] = await env.DB.batch<Record<string, string | null>>([
     env.DB.prepare('SELECT id, label, created_at, revoked_at, url_enc FROM review_links WHERE project_id = ? ORDER BY created_at DESC').bind(projectId),
-    env.DB.prepare('SELECT id, review_link_id, display_name, created_at FROM guests WHERE project_id = ? ORDER BY created_at').bind(projectId),
+    env.DB.prepare(
+      `SELECT g.id, g.review_link_id, g.display_name, g.created_at,
+              (SELECT COUNT(*) FROM comments c WHERE c.author_guest_id = g.id AND c.deleted_at IS NULL) AS comments
+         FROM guests g WHERE g.project_id = ? ORDER BY g.created_at`,
+    ).bind(projectId),
   ]);
   const rows = links?.results ?? [];
   // Revoked links no longer work, so their URL is not shown.
@@ -109,7 +113,7 @@ async function listLinks(env: Env, projectId: string): Promise<ReviewLinkDTO[]> 
     url: urls[i] ?? null,
     guests: (guests?.results ?? [])
       .filter((g) => g.review_link_id === l.id)
-      .map((g) => ({ id: g.id ?? '', displayName: g.display_name ?? null, createdAt: g.created_at ?? '' })),
+      .map((g) => ({ id: g.id ?? '', displayName: g.display_name ?? null, createdAt: g.created_at ?? '', comments: Number(g.comments ?? 0) })),
   }));
 }
 

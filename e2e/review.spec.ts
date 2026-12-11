@@ -41,9 +41,12 @@ test('member signs in, sees the setup and creates a review link', async () => {
   await page.getByRole('button', { name: 'Check' }).click();
   await expect(page.getByText('The snippet is installed.')).toBeVisible();
 
-  await page.getByRole('tab', { name: 'Review links' }).click();
+  await page.getByRole('tab', { name: 'Sharing' }).click();
+  // The project's own link is made on first visit; another one goes to a separate group.
+  await expect(page.getByTestId('main-link')).toHaveValue(/[?&]review=[A-Za-z0-9_-]{43}/);
+  await page.getByRole('button', { name: 'Create another link' }).click();
   await page.getByLabel('Label').fill('Client round 1');
-  await page.getByLabel('Target page URL').fill(`${STAGING}/plain/`);
+  await page.getByLabel('Opens on page').fill(`${STAGING}/plain/`);
   await page.getByRole('button', { name: 'Create link' }).click();
   reviewUrl = (await page.getByTestId('review-url').textContent()) ?? '';
   expect(new URL(reviewUrl).searchParams.get('review')).toMatch(/^[A-Za-z0-9_-]{43}$/);
@@ -131,7 +134,7 @@ test('a revoked link returns link_revoked and the guest loses the widget', async
   const page = await member.newPage();
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
-  await page.getByRole('tab', { name: 'Review links' }).click();
+  await page.getByRole('tab', { name: 'Sharing' }).click();
   const row = page.getByRole('row', { name: /Client round 1/ });
   await row.getByRole('button', { name: 'Revoke' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke link' }).click();
