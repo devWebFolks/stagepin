@@ -1,4 +1,4 @@
-import { applyClientHints, breakpointFor, parseUserAgent, type ClientHints, type Context } from '@stagepin/shared/context';
+import { applyClientHints, breakpointFor, parseUserAgent, type ClientHints, type Context } from '@pindrop/shared/context';
 
 type UAData = ClientHints & { getHighEntropyValues?: (hints: string[]) => Promise<ClientHints> };
 

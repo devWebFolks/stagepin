@@ -1,6 +1,7 @@
 # Builds the dashboard and review.js and publishes them on GitHub Pages.
-# Set repository variables STAGEPIN_API_URL (the Supabase function URL) and, if the
-# Pages URL differs from https://<owner>.github.io/<repo>, STAGEPIN_DASHBOARD_URL.
+# Set repository variables PINDROP_API_URL (the Supabase function URL) and, if the
+# Pages URL differs from https://<owner>.github.io/<repo>, PINDROP_DASHBOARD_URL.
+# Values stored before the rename under STAGEPIN_ names still work.
 name: Pages
 
 on:
@@ -21,8 +22,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      API_URL: ${{ vars.STAGEPIN_API_URL }}
-      DASHBOARD_URL: ${{ vars.STAGEPIN_DASHBOARD_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}
+      API_URL: ${{ vars.PINDROP_API_URL || vars.STAGEPIN_API_URL }}
+      DASHBOARD_URL: ${{ vars.PINDROP_DASHBOARD_URL || vars.STAGEPIN_DASHBOARD_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}
       BASE: /${{ github.event.repository.name }}/
     steps:
       - uses: actions/checkout@v4
@@ -33,15 +34,15 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Check settings
-        run: test -n "$API_URL" || (echo "Set the STAGEPIN_API_URL repository variable" && exit 1)
+        run: test -n "$API_URL" || (echo "Set the PINDROP_API_URL repository variable" && exit 1)
       - name: Build review.js
         working-directory: apps/widget
         run: node build.mjs
         env:
-          STAGEPIN_API_URL: ${{ env.API_URL }}
-          STAGEPIN_DASHBOARD_URL: ${{ env.DASHBOARD_URL }}
-          STAGEPIN_SHADOW_MODE: closed
-          STAGEPIN_SCREENSHOT_SPIKE: '0'
+          PINDROP_API_URL: ${{ env.API_URL }}
+          PINDROP_DASHBOARD_URL: ${{ env.DASHBOARD_URL }}
+          PINDROP_SHADOW_MODE: closed
+          PINDROP_SCREENSHOT_SPIKE: '0'
       - name: Build dashboard
         working-directory: apps/dashboard
         run: pnpm build

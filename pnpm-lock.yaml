@@ -178,7 +178,7 @@ importers:
 
   apps/api:
     dependencies:
-      '@stagepin/shared':
+      '@pindrop/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       hono:
@@ -218,7 +218,7 @@ importers:
       '@fontsource-variable/geist':
         specifier: ^5.3.1
         version: 5.3.1
-      '@stagepin/shared':
+      '@pindrop/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@tailwindcss/vite':
@@ -270,7 +270,7 @@ importers:
 
   apps/widget:
     dependencies:
-      '@stagepin/shared':
+      '@pindrop/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       heic-to:

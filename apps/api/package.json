@@ -1,5 +1,5 @@
 {
-  "name": "@stagepin/api",
+  "name": "@pindrop/api",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@stagepin/shared": "workspace:*",
+    "@pindrop/shared": "workspace:*",
     "hono": "^5.0.0",
     "zod": "^4.6.7"
   },

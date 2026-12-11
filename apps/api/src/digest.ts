@@ -1,4 +1,4 @@
-import { BRAND } from '@stagepin/shared/brand';
+import { BRAND } from '@pindrop/shared/brand';
 import type { Env } from './env';
 import { sendMail } from './mail';
 

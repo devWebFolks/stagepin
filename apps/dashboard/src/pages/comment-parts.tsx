@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ImageIcon, LaptopIcon, SmartphoneIcon } from 'lucide-react';
-import type { ProjectCommentRow } from '@stagepin/shared/schemas';
+import type { ProjectCommentRow } from '@pindrop/shared/schemas';
 import { apiBlob } from '../api';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';

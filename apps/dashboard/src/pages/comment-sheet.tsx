@@ -9,7 +9,7 @@ import {
   ImageIcon,
   RotateCcwIcon,
 } from 'lucide-react';
-import type { CommentDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
+import type { CommentDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@pindrop/shared/schemas';
 import { api, apiBlob } from '../api';
 import { environmentLines, StatusBadges } from './comment-parts';
 import { ErrorText } from '@/components/page';

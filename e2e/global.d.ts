@@ -1,3 +1,3 @@
 interface Window {
-  __stagepin?: { version: string; signIn: () => void };
+  __pindrop?: { version: string; signIn: () => void };
 }

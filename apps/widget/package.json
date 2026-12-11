@@ -1,5 +1,5 @@
 {
-  "name": "@stagepin/widget",
+  "name": "@pindrop/widget",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,7 +9,7 @@
     "test": "echo 'Widget logic is covered by packages/shared unit tests and e2e'"
   },
   "dependencies": {
-    "@stagepin/shared": "workspace:*",
+    "@pindrop/shared": "workspace:*",
     "heic-to": "^1.6.7",
     "modern-screenshot": "^4.7.0",
     "preact": "^11.3.0"

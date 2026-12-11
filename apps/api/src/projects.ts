@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ProjectDTO } from '@stagepin/shared/schemas';
+import type { ProjectDTO } from '@pindrop/shared/schemas';
 import { ApiFailure } from './errors';
 import type { Env, Project } from './env';
 

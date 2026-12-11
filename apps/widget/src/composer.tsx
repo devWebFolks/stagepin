@@ -17,7 +17,7 @@ type Props = {
 };
 
 const WIDTH = 320;
-const AUTO_KEY = 'stagepin:auto-screenshot';
+const AUTO_KEY = 'pindrop:auto-screenshot';
 
 // On by default; remembers the reviewer's choice on this browser once they turn it off.
 function readAuto(): boolean {

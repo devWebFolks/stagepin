@@ -5,7 +5,7 @@ let child: ChildProcess | undefined;
 
 export async function setup() {
   child = spawn('node', ['scripts/e2e-serve.mjs'], {
-    env: { ...process.env, API_PORT: String(API_PORT), MAIL_LOG, STAGEPIN_TEST: '1' },
+    env: { ...process.env, API_PORT: String(API_PORT), MAIL_LOG, PINDROP_TEST: '1' },
     stdio: 'ignore',
     detached: true,
   });

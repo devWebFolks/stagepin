@@ -3,7 +3,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-// DASHBOARD_BASE is the path GitHub Pages serves the dashboard from, e.g. /stagepin/.
+// DASHBOARD_BASE is the path GitHub Pages serves the dashboard from, e.g. /pindrop/.
 export default defineConfig({
   base: process.env.DASHBOARD_BASE ?? '/',
   plugins: [react(), tailwindcss()],

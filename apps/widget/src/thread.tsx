@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { browserLabel, deviceLabel, osLabel, viewportLabel } from '@stagepin/shared/context';
-import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
+import { browserLabel, deviceLabel, osLabel, viewportLabel } from '@pindrop/shared/context';
+import type { CommentDTO, CommentReplyDTO } from '@pindrop/shared/schemas';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import type { CardActions, PlacementStatus } from './panel';

@@ -121,4 +121,4 @@ const captureViewport: CaptureViewport = async (exclude, mark, pins = []) => {
   );
 };
 
-(window as unknown as { __stagepinCapture?: CaptureViewport }).__stagepinCapture = captureViewport;
+(window as unknown as { __pindropCapture?: CaptureViewport }).__pindropCapture = captureViewport;

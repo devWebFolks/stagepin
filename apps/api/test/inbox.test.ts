@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { nextRoundName } from '@stagepin/shared/schemas';
+import { nextRoundName } from '@pindrop/shared/schemas';
 import { digestMail } from '../src/digest';
 import { anchor, BASE, context, CRON_SECRET, dash, MAIL_LOG, signIn, STAGING, widget } from './helpers';
 

@@ -26,7 +26,7 @@ test.afterAll(async () => {
 });
 
 async function openComposerOn(selector: string) {
-  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
+  const toolbar = page.getByRole('toolbar', { name: 'Pindrop' });
   await pickMode(page);
   const target = page.locator(selector).first();
   await target.scrollIntoViewIfNeeded();

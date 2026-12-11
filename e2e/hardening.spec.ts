@@ -160,12 +160,12 @@ test('budget: one global, no styles in the host document', async ({ browser }) =
     });
   });
   await p.goto(PAGE);
-  await p.waitForFunction(() => '__stagepin' in window);
+  await p.waitForFunction(() => '__pindrop' in window);
   const added = await p.evaluate(() => {
     const before = new Set((window as unknown as { __before: string[] }).__before);
     return Object.keys(window).filter((k) => !before.has(k) && k !== '__before');
   });
-  expect(added).toEqual(['__stagepin']);
+  expect(added).toEqual(['__pindrop']);
   expect(await p.locator('head style, body > style, link[rel=stylesheet]').count()).toBe(1); // the fixture's own <style>
   await ctx.close();
 });

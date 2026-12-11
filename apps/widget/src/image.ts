@@ -39,7 +39,7 @@ async function decode(file: Blob): Promise<ImageBitmap> {
     return await createImageBitmap(file);
   } catch (err) {
     if (!isHeic(file)) throw new Error('This browser cannot read that image. Try PNG, JPEG or WebP.');
-    const toJpeg = await loadSibling<HeicToJpeg>('review-heic.js', '__stagepinHeic').catch(() => {
+    const toJpeg = await loadSibling<HeicToJpeg>('review-heic.js', '__pindropHeic').catch(() => {
       throw new Error('Could not load the HEIC converter. Try a JPEG or PNG instead.');
     });
     return createImageBitmap(await toJpeg(file));

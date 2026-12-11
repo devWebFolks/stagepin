@@ -1,6 +1,6 @@
 # Spike: one-click screenshot (M3)
 
-**Status:** experiment behind the build flag `STAGEPIN_SCREENSHOT_SPIKE=1`. It is off by default, and esbuild drops the code from the production bundle when the flag is off.
+**Status:** experiment behind the build flag `PINDROP_SCREENSHOT_SPIKE=1`. It is off by default, and esbuild drops the code from the production bundle when the flag is off.
 
 ## Approach tried
 

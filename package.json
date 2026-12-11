@@ -1,5 +1,5 @@
 {
-  "name": "stagepin",
+  "name": "pindrop",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.8.1",
@@ -8,8 +8,8 @@
     "typecheck": "pnpm -r typecheck && tsc -p e2e --noEmit",
     "test": "pnpm -r test",
     "e2e": "playwright test",
-    "dev:api": "pnpm --filter @stagepin/api dev",
-    "dev:widget": "pnpm --filter @stagepin/widget dev",
+    "dev:api": "pnpm --filter @pindrop/api dev",
+    "dev:widget": "pnpm --filter @pindrop/widget dev",
     "dev:fixtures": "node e2e/serve.mjs",
     "deploy:api": "node scripts/deploy-supabase.mjs"
   },

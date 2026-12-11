@@ -6,7 +6,7 @@ export const API = 'http://localhost:8787';
 export const DASHBOARD = 'http://localhost:5173';
 export const STAGING = 'http://localhost:5174';
 export const PROJECT_KEY = 'proj_dev0000000000001';
-export const DEV_EMAIL = 'dev@stagepin.local';
+export const DEV_EMAIL = 'dev@pindrop.local';
 
 const MAIL_LOG = fileURLToPath(new URL('../apps/api/.test/mail-8787.log', import.meta.url));
 
@@ -41,7 +41,7 @@ export async function expectPinOn(page: Page, pin: Locator, target: Locator) {
   expect(p.y).toBeLessThanOrEqual(box.y + box.height);
 }
 
-export const widgetRoot = (page: Page) => page.locator('stagepin-root');
+export const widgetRoot = (page: Page) => page.locator('pindrop-root');
 
 /** Signs a browser context in to the dashboard through the magic link. */
 export async function signInDashboard(context: BrowserContext, email: string): Promise<void> {
@@ -57,7 +57,7 @@ export async function signInDashboard(context: BrowserContext, email: string): P
 export async function dashboardSession(context: BrowserContext): Promise<string> {
   const page = await context.newPage();
   await page.goto(`${DASHBOARD}/projects`);
-  const token = await page.evaluate(() => localStorage.getItem('stagepin:dashboard-session'));
+  const token = await page.evaluate(() => localStorage.getItem('pindrop:dashboard-session'));
   await page.close();
   if (!token) throw new Error('not signed in to the dashboard');
   return token;
@@ -77,14 +77,14 @@ export async function createReviewLink(context: BrowserContext, targetPath = '/p
 
 /** Signs a member in to the widget through the dashboard popup on the given page. */
 export async function widgetSignIn(page: Page, path = '/plain/'): Promise<void> {
-  await page.goto(`${path}?stagepin=signin`);
+  await page.goto(`${path}?pindrop=signin`);
   const popup = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Sign in to Stagepin' }).click();
+  await page.getByRole('button', { name: 'Sign in to Pindrop' }).click();
   await (await popup).waitForEvent('close');
   await expect(modeSwitch(page)).toBeVisible();
 }
 
-export const modeSwitch = (page: Page) => page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('switch', { name: 'Comment mode' });
+export const modeSwitch = (page: Page) => page.getByRole('toolbar', { name: 'Pindrop' }).getByRole('switch', { name: 'Comment mode' });
 const sidebar = (page: Page) => page.getByRole('complementary', { name: 'Comments' });
 
 /** Turns Comment mode on if it is off. On a wide screen that also opens the sidebar. */

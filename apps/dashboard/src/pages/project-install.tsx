@@ -6,7 +6,7 @@ import {
   type InstallCheckResponse,
   type ProjectDTO,
   type ProjectResponse,
-} from '@stagepin/shared/schemas';
+} from '@pindrop/shared/schemas';
 import { api, WIDGET_URL } from '../api';
 import { CopyButton } from '@/components/copy-button';
 import { ErrorText } from '@/components/page';

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArchiveIcon, ArchiveRestoreIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
+import type { ProjectDTO, ProjectResponse } from '@pindrop/shared/schemas';
 import { api } from '../api';
 import { HostsField, InstallCheck, SnippetField } from './project-install';
 import { ErrorText } from '@/components/page';

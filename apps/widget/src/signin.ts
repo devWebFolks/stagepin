@@ -1,4 +1,4 @@
-import { BRAND } from '@stagepin/shared/brand';
+import { BRAND } from '@pindrop/shared/brand';
 
 export const MEMBER_TOKEN_MESSAGE = `${BRAND.slug}:member-token`;
 

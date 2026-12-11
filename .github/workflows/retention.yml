@@ -1,6 +1,7 @@
 # Daily retention job (spec section 8): asks the API to delete resolved comments older
-# than a year and unattached uploads. Needs the STAGEPIN_API_URL repository variable and
-# the STAGEPIN_CRON_SECRET repository secret (the same value as the function secret).
+# than a year and unattached uploads. Needs the PINDROP_API_URL repository variable and
+# the PINDROP_CRON_SECRET repository secret (the same value as the function secret).
+# Values stored before the rename under STAGEPIN_ names still work.
 name: Retention
 
 on:
@@ -16,7 +17,7 @@ jobs:
     steps:
       - name: Call the retention endpoint
         env:
-          API_URL: ${{ vars.STAGEPIN_API_URL }}
-          CRON_SECRET: ${{ secrets.STAGEPIN_CRON_SECRET }}
+          API_URL: ${{ vars.PINDROP_API_URL || vars.STAGEPIN_API_URL }}
+          CRON_SECRET: ${{ secrets.PINDROP_CRON_SECRET || secrets.STAGEPIN_CRON_SECRET }}
         run: |
           curl --fail-with-body -sS -X POST "$API_URL/v1/internal/retention" -H "X-Cron-Secret: $CRON_SECRET"

@@ -5,7 +5,7 @@ import { loadSibling } from './lazy';
 
 /** Starts loading the capture bundle; safe to call many times. */
 export function loadCapture(): Promise<CaptureViewport> {
-  return loadSibling<CaptureViewport>('review-capture.js', '__stagepinCapture');
+  return loadSibling<CaptureViewport>('review-capture.js', '__pindropCapture');
 }
 
 function nextFrame(): Promise<void> {

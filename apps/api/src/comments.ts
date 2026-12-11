@@ -6,8 +6,8 @@ import {
   type CommentStatus,
   type PageCount,
   type ProjectCommentRow,
-} from '@stagepin/shared/schemas';
-import { browserLabel, deviceLabel, osLabel } from '@stagepin/shared/context';
+} from '@pindrop/shared/schemas';
+import { browserLabel, deviceLabel, osLabel } from '@pindrop/shared/context';
 import type { Env, WidgetPrincipal } from './env';
 import { moveThreadToCurrent } from './versions';
 
