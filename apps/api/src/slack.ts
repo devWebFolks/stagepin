@@ -48,6 +48,8 @@ async function post(webhookUrl: string, payload: unknown): Promise<void> {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+    // Slack redirects some unknown webhooks to its website; following that would look like success.
+    redirect: 'manual',
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   // Slack answers with a plain-text reason such as `no_service` or `channel_is_archived`.
