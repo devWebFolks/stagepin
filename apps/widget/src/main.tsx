@@ -5,7 +5,7 @@ import { WidgetApi, WidgetApiError } from './api';
 import { App, SignInPrompt } from './app';
 import { warmUpContext } from './context';
 import { hintDone } from './onboarding';
-import { clearSession, loadSession, saveSession, tokenKind, type Session } from './session';
+import { clearSession, loadKnownMember, loadSession, saveKnownMember, saveSession, tokenKind, type KnownMember, type Session } from './session';
 import { openMemberSignIn } from './signin';
 import { STYLES } from './styles';
 
@@ -61,6 +61,8 @@ class Widget {
   private viewing: number | null = null;
   /** Set when a review link has just started a guest session. */
   firstRun = false;
+  /** Who the sign-in button greets: "Continue as <name>". */
+  knownMember: KnownMember | null = null;
 
   constructor(private readonly api: WidgetApi) {}
 
@@ -157,13 +159,18 @@ class Widget {
 
   showSignIn() {
     const { mount } = this.ensureMount();
-    render(<SignInPrompt onSignIn={() => this.signIn()} />, mount);
+    render(<SignInPrompt onSignIn={() => this.signIn()} member={this.knownMember} />, mount);
   }
 
   async signIn(): Promise<void> {
-    const token = await openMemberSignIn(this.api.projectKey);
+    const { token, displayName, avatarUrl } = await openMemberSignIn(this.api.projectKey);
     if (tokenKind(token) !== 'member') return;
     const session: Session = { token, kind: 'member' };
+    if (displayName) {
+      session.displayName = displayName;
+      saveKnownMember(avatarUrl ? { name: displayName, avatarUrl } : { name: displayName });
+    }
+    if (avatarUrl) session.avatarUrl = avatarUrl;
     saveSession(this.api.projectKey, session);
     await this.loadVersions(session, null);
     const comments = await this.loadComments(session);
@@ -194,6 +201,11 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
   // comment link; only without one is the token exchanged for a new guest session.
   const reviewToken = stripParam('review');
   const wantsSignIn = stripParam(BRAND.slug) === 'signin';
+  // The dashboard's "Open site" link names the member, for "Continue as <name>". It is only
+  // a label: signing in still goes through the dashboard popup.
+  const asName = stripParam(`${BRAND.slug}-as`)?.trim().slice(0, 80);
+  const known = loadKnownMember();
+  widget.knownMember = asName ? (known?.name === asName ? known : { name: asName }) : known;
   // Links from the dashboard to a comment in an earlier version open that version.
   const wantedVersion = Number(stripParam(`${BRAND.slug}-version`)) || null;
 

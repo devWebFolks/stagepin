@@ -132,7 +132,7 @@ function Reply({ reply, isMember, readOnly, actions }: { reply: CommentReplyDTO;
   const [editing, setEditing] = useState(false);
   return (
     <li class="msg reply">
-      <Avatar name={reply.authorName} />
+      <Avatar name={reply.authorName} src={reply.authorAvatar} />
       <div class="msg-main">
         <span class="msg-head">
           <span class="author">{reply.authorName}</span>
@@ -187,6 +187,8 @@ type ThreadProps = {
   readOnly?: boolean;
   needsName: boolean;
   myName: string;
+  /** Avatar path of the person writing, when they are a member with a picture. */
+  myAvatar?: string | null;
   actions: CardActions;
   onClose: () => void;
 };
@@ -199,7 +201,7 @@ function clamp(value: number, min: number, max: number): number {
  * The comment popover next to its pin: the whole thread, the reply field, and the
  * actions on the comment. The sidebar only lists comments; reading and replying happen here.
  */
-export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly = false, needsName, myName, actions, onClose }: ThreadProps) {
+export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly = false, needsName, myName, myAvatar, actions, onClose }: ThreadProps) {
   const [editing, setEditing] = useState(false);
   const [menu, setMenu] = useState(false);
   const [replyBody, setReplyBody] = useState('');
@@ -350,7 +352,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
       <div class="thread-body" ref={listRef}>
         <ul class="msgs">
           <li class="msg">
-            <Avatar name={c.authorName} />
+            <Avatar name={c.authorName} src={c.authorAvatar} />
             <div class="msg-main">
               <span class="msg-head">
                 <span class="author">{c.authorName}</span>
@@ -394,7 +396,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
           sendReply();
         }}
       >
-        <Avatar name={needsName ? name : myName} />
+        <Avatar name={needsName ? name : myName} src={needsName ? null : myAvatar} />
         <div class="reply-fields">
           {needsName && (
             <input

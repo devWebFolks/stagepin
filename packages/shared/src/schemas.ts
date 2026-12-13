@@ -144,6 +144,8 @@ export type CommentReplyDTO = {
   parentId: string;
   authorName: string;
   authorKind: AuthorKind;
+  /** Avatar path under the API base (`/v1/avatars/...`), or null for guests and members without one. */
+  authorAvatar: string | null;
   body: string;
   createdAt: string;
   /** True when the caller wrote it. */
@@ -157,6 +159,8 @@ export type CommentDTO = {
   pagePath: string;
   authorName: string;
   authorKind: AuthorKind;
+  /** Avatar path under the API base (`/v1/avatars/...`), or null for guests and members without one. */
+  authorAvatar: string | null;
   body: string;
   status: CommentStatus;
   resolvedAt: string | null;
@@ -205,7 +209,13 @@ export const MemberTokenRequestSchema = z.object({
   projectKey: ProjectKeySchema,
   origin: z.url().max(2000),
 });
-export type MemberTokenResponse = { token: string; expiresAt: string };
+export type MemberTokenResponse = {
+  token: string;
+  expiresAt: string;
+  /** The member's profile, so the widget can show their name and avatar at once. */
+  displayName?: string;
+  avatarUrl?: string | null;
+};
 
 // ---- Dashboard auth ----
 
@@ -231,9 +241,23 @@ export type PasswordLoginResponse = { session: string };
 export type AuthProvidersResponse = { google: boolean; password: boolean };
 
 export type MeResponse = {
-  user: { id: string; email: string };
+  /** `avatarUrl` is a path under the API base (`/v1/avatars/...`). */
+  user: { id: string; email: string; displayName?: string | null; avatarUrl?: string | null };
   workspace: { id: string; name: string };
 };
+
+/** Profile update from the dashboard. A null avatar removes it. */
+export const AVATAR_MAX_LENGTH = 200_000;
+export const UpdateProfileSchema = z.object({
+  displayName: z.string().trim().min(1).max(80).nullable().optional(),
+  avatar: z
+    .string()
+    .max(AVATAR_MAX_LENGTH)
+    .regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/, 'Must be a PNG, JPEG or WebP data URL')
+    .nullable()
+    .optional(),
+});
+export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>;
 
 // ---- Projects and review links ----
 
@@ -361,6 +385,8 @@ export type ProjectCommentRow = {
   pageUrl: string;
   pagePath: string;
   authorName: string;
+  /** Avatar path under the API base; absent from an API deployed before profiles. */
+  authorAvatar?: string | null;
   /** The comment's text. Absent from an API deployed before the dashboard showed it. */
   body?: string;
   status: CommentStatus;

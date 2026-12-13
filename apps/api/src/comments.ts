@@ -10,6 +10,7 @@ import {
 import { browserLabel, deviceLabel, osLabel } from '@stagepin/shared/context';
 import type { Env, WidgetPrincipal } from './env';
 import { moveThreadToCurrent } from './versions';
+import { avatarPath } from './profile';
 
 export type CommentRow = {
   id: string;
@@ -29,12 +30,15 @@ export type CommentRow = {
   screenshot_path: string | null;
   version_id: string | null;
   created_at: string;
+  /** The member author's avatar version, looked up from users; null for guests. */
+  author_avatar_v: string | null;
 };
 
 export type Author = { userId: string } | { guestId: string };
 
 const COLUMNS = `id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
-  author_name, body, status, resolved_at, anchor, context, screenshot_path, version_id, created_at`;
+  author_name, body, status, resolved_at, anchor, context, screenshot_path, version_id, created_at,
+  (SELECT u.avatar_updated_at FROM users u WHERE u.id = comments.author_user_id) AS author_avatar_v`;
 
 // What the widget may see: not deleted, not archived, and not a reply of an archived thread.
 const LIVE = `deleted_at IS NULL AND archived_at IS NULL
@@ -60,6 +64,7 @@ function toReply(row: CommentRow, viewer: Author): CommentReplyDTO {
     parentId: row.parent_id ?? '',
     authorName: row.author_name,
     authorKind: row.author_user_id ? 'member' : 'guest',
+    authorAvatar: avatarPath(row.author_user_id, row.author_avatar_v),
     body: row.body,
     createdAt: row.created_at,
     mine: isMine(row, viewer),
@@ -74,6 +79,7 @@ function toRoot(row: CommentRow, replies: CommentReplyDTO[], viewer: Author): Co
     pagePath: row.page_path,
     authorName: row.author_name,
     authorKind: row.author_user_id ? 'member' : 'guest',
+    authorAvatar: avatarPath(row.author_user_id, row.author_avatar_v),
     body: row.body,
     status: row.status ?? 'open',
     resolvedAt: row.resolved_at,
@@ -276,11 +282,12 @@ export async function recentWrites(env: Env, author: Author): Promise<number> {
 export async function listProjectCommentRows(env: Env, projectId: string): Promise<ProjectCommentRow[]> {
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.body, c.status, c.context, c.archived_at, c.created_at,
-            c.screenshot_path IS NOT NULL AS has_screenshot,
+            c.screenshot_path IS NOT NULL AS has_screenshot, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
             (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL) AS replies,
             v.number AS version_number, v.name AS version_name
        FROM comments c
        LEFT JOIN versions v ON v.id = c.version_id
+       LEFT JOIN users u ON u.id = c.author_user_id
       WHERE c.project_id = ? AND c.parent_id IS NULL AND c.deleted_at IS NULL
       ORDER BY c.number DESC`,
   )
@@ -297,6 +304,8 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       archived_at: string | null;
       created_at: string;
       has_screenshot: boolean;
+      author_user_id: string | null;
+      author_avatar_v: string | null;
       replies: number;
       version_number: number | null;
       version_name: string | null;
@@ -309,6 +318,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       pageUrl: r.page_url,
       pagePath: r.page_path,
       authorName: r.author_name,
+      authorAvatar: avatarPath(r.author_user_id, r.author_avatar_v),
       body: r.body,
       status: r.status,
       viewport: context?.viewport ?? null,

@@ -13,14 +13,14 @@ import type { CommentDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjec
 import { api, apiBlob } from '../api';
 import { environmentLines, StatusBadges } from './comment-parts';
 import { ErrorText } from '@/components/page';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorText } from '@/lib/errors';
-import { formatDateTime, formatRelative, initials } from '@/lib/format';
+import { formatDateTime, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { PersonAvatar } from '@/components/person-avatar';
 
 type SheetProps = {
   projectId: string;
@@ -100,7 +100,7 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
             </SheetHeader>
 
             <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4">
-              <Message name={row.authorName} at={row.createdAt} body={thread?.body ?? row.body ?? ''} />
+              <Message name={row.authorName} avatar={thread?.authorAvatar ?? row.authorAvatar} at={row.createdAt} body={thread?.body ?? row.body ?? ''} />
 
               {error && <ErrorText>{error}</ErrorText>}
               {thread?.hasScreenshot &&
@@ -138,7 +138,7 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                       {thread.replies.length} {thread.replies.length === 1 ? 'reply' : 'replies'}
                     </h3>
                     {thread.replies.map((r) => (
-                      <Message key={r.id} name={r.authorName} at={r.createdAt} body={r.body} />
+                      <Message key={r.id} name={r.authorName} avatar={r.authorAvatar} at={r.createdAt} body={r.body} />
                     ))}
                   </section>
                 )
@@ -171,12 +171,10 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
   );
 }
 
-function Message({ name, at, body }: { name: string; at: string; body: string }) {
+function Message({ name, avatar, at, body }: { name: string; avatar?: string | null | undefined; at: string; body: string }) {
   return (
     <article className="flex gap-3">
-      <Avatar className="size-8">
-        <AvatarFallback className="text-xs">{initials(name)}</AvatarFallback>
-      </Avatar>
+      <PersonAvatar name={name} src={avatar} className="size-8" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="flex items-baseline gap-2 text-sm">
           <span className="font-medium">{name}</span>

@@ -22,8 +22,12 @@ export function WidgetAuth({ signedIn }: { signedIn: boolean }) {
       return;
     }
     api<MemberTokenResponse>('POST', '/widget/member-token', { projectKey, origin })
-      .then(({ token }) => {
-        (window.opener as Window).postMessage({ type: `${BRAND.slug}:member-token`, token }, new URL(origin).origin);
+      .then(({ token, displayName, avatarUrl }) => {
+        // The profile lets the widget show the member's name and picture at once.
+        (window.opener as Window).postMessage(
+          { type: `${BRAND.slug}:member-token`, token, displayName, avatarUrl },
+          new URL(origin).origin,
+        );
         window.close();
       })
       .catch((err) => {

@@ -1,4 +1,5 @@
 import { ApiFailure } from './errors';
+import { memberName } from './profile';
 import { sha256Hex, signJwt, verifyJwt } from './crypto';
 import type { Env, Project, SessionUser, WidgetPrincipal } from './env';
 
@@ -73,9 +74,11 @@ export async function authenticateWidget(env: Env, authorization: string | undef
 /** Display name snapshot for a new comment. Guests must have set one first. */
 export async function authorName(env: Env, principal: WidgetPrincipal): Promise<string> {
   if (principal.kind === 'member') {
-    const row = await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(principal.userId).first<{ email: string }>();
+    const row = await env.DB.prepare('SELECT email, display_name FROM users WHERE id = ?')
+      .bind(principal.userId)
+      .first<{ email: string; display_name: string | null }>();
     if (!row) throw new ApiFailure('unauthorized', 'Unknown user');
-    return row.email.split('@')[0] ?? row.email;
+    return memberName(row.email, row.display_name);
   }
   const row = await env.DB.prepare('SELECT display_name FROM guests WHERE id = ?')
     .bind(principal.guestId)

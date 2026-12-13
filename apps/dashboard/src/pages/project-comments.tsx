@@ -46,6 +46,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { errorText } from '@/lib/errors';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { markSeen } from '@/lib/seen';
+import { PersonAvatar } from '@/components/person-avatar';
 
 const STATUSES = ['open', 'resolved', 'archived'] as const;
 type Status = (typeof STATUSES)[number];
@@ -309,7 +310,12 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
                       </div>
                     </div>
                   </TableCell>
-                  <TableCell>{r.authorName}</TableCell>
+                  <TableCell>
+                    <span className="flex items-center gap-2">
+                      <PersonAvatar name={r.authorName} src={r.authorAvatar} className="size-6" />
+                      <span className="truncate">{r.authorName}</span>
+                    </span>
+                  </TableCell>
                   {filters.status === 'archived' && (
                     <TableCell>
                       <StatusBadges row={r} />

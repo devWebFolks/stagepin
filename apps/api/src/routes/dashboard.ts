@@ -23,6 +23,7 @@ import {
   type ReviewLinksResponse,
 } from '@stagepin/shared/schemas';
 import { issueMemberToken, requireSession } from '../auth';
+import { loadProfile, memberName } from '../profile';
 import { listProjectCommentRows, loadDashboardThread, updateRootComment } from '../comments';
 import { sendSlackTest } from '../slack';
 import { screenshotStore } from '../storage';
@@ -173,7 +174,12 @@ dashboardRoutes.post('/widget/member-token', async (c) => {
     throw new ApiFailure('host_not_allowed', 'That site is not a staging host of the project');
   }
   const { token, exp } = await issueMemberToken(c.env, user.userId, project.id);
-  return c.json<MemberTokenResponse>({ token, expiresAt: new Date(exp * 1000).toISOString() });
+  const profile = await loadProfile(c.env, user.userId);
+  return c.json<MemberTokenResponse>({
+    token,
+    expiresAt: new Date(exp * 1000).toISOString(),
+    ...(profile ? { displayName: memberName(profile.email, profile.displayName), avatarUrl: profile.avatarUrl } : {}),
+  });
 });
 
 dashboardRoutes.get('/projects/:id/comments', async (c) => {

@@ -45,7 +45,7 @@ test('member signs in, sees the setup and creates a review link', async () => {
 
   // Open site goes to staging with the team's sign-in.
   await page.getByRole('button', { name: 'Open site' }).click();
-  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', 'https://localhost/?stagepin=signin');
+  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', /^https:\/\/localhost\/\?stagepin=signin&stagepin-as=/);
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Share' }).click();
@@ -175,6 +175,9 @@ test('without a session the widget renders nothing', async ({ browser }) => {
   await context.close();
 });
 
+// A 1x1 PNG for the profile picture.
+const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
 test('a member signs in to the widget through the dashboard popup', async () => {
   const page = await member.newPage();
   await page.goto('/plain/?stagepin=signin');
@@ -187,6 +190,43 @@ test('a member signs in to the widget through the dashboard popup', async () => 
   await commentMode(page);
   await expectPinOn(page, page.locator(`[data-pin-number="${danaPin}"]`), page.locator('#get-started'));
   await page.close();
+});
+
+test('a member sets a profile; the site greets them by name and shows their avatar', async () => {
+  const page = await member.newPage();
+  await page.goto(`${DASHBOARD}/projects`);
+  await page.getByRole('button', { name: /^Account,/ }).click();
+  await page.getByRole('menuitem', { name: 'Profile' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Profile' });
+  await dialog.getByLabel('Name').fill('Alex Lebid');
+  await dialog.getByLabel('Upload a picture').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(PNG_BASE64, 'base64') });
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Account,/ })).toContainText('Alex Lebid');
+
+  // Open site carries the name for the sign-in button.
+  await page.getByRole('link', { name: 'Plain fixture' }).click();
+  await page.getByRole('button', { name: 'Open site' }).click();
+  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', /stagepin-as=Alex\+Lebid/);
+  await page.close();
+
+  const site = await member.newPage();
+  await site.goto('/plain/');
+  // Forget the widget session so the sign-in button shows again.
+  await site.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('stagepin:')).forEach((k) => localStorage.removeItem(k)));
+  await site.goto('/plain/?stagepin=signin&stagepin-as=Alex+Lebid');
+  const button = site.getByRole('button', { name: 'Continue as Alex Lebid' });
+  await expect(button).toBeVisible();
+  await expect(site.getByRole('toolbar', { name: 'Stagepin' })).toHaveCount(0);
+  const popupPromise = site.waitForEvent('popup');
+  await button.click();
+  await (await popupPromise).waitForEvent('close');
+
+  // The reply field shows the member's picture straight after sign-in.
+  await commentMode(site);
+  await site.locator(`[data-pin-number="${danaPin}"]`).click();
+  await expect(site.locator('.reply-box img.avatar')).toBeVisible();
+  await site.close();
 });
 
 test('a reset link returns link_revoked and the guest loses the widget', async ({ browser }) => {

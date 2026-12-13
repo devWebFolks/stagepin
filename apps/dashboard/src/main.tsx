@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LogOutIcon } from 'lucide-react';
+import { LogOutIcon, UserRoundIcon } from 'lucide-react';
 import { BRAND } from '@stagepin/shared/brand';
 import type { MeResponse } from '@stagepin/shared/schemas';
 import { api, RequestError, setSession } from './api';
@@ -12,7 +12,8 @@ import { Projects } from './pages/Projects';
 import { ProjectPage } from './pages/Project';
 import { WidgetAuth } from './pages/WidgetAuth';
 import { Logo } from '@/components/logo';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { PersonAvatar } from '@/components/person-avatar';
+import { ProfileDialog } from '@/components/profile-dialog';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -25,7 +26,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { initials } from '@/lib/format';
+import { MeContext, memberName } from '@/lib/me';
 import './styles.css';
 
 type MeState = { status: 'loading' } | { status: 'signed-out' } | { status: 'signed-in'; me: MeResponse };
@@ -33,6 +34,7 @@ type MeState = { status: 'loading' } | { status: 'signed-out' } | { status: 'sig
 function App() {
   const path = usePath();
   const [me, setMe] = useState<MeState>({ status: 'loading' });
+  const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
     // Arriving from a magic link: store the session from the fragment first.
@@ -67,8 +69,10 @@ function App() {
   };
 
   const email = me.me.user.email;
+  const name = memberName(me.me);
   const match = path.match(/^\/projects\/([^/]+)(?:\/(settings|links|comments))?$/);
   return (
+    <MeContext value={me.me}>
     <div className="min-h-dvh bg-muted/40">
       <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
@@ -84,16 +88,23 @@ function App() {
           </a>
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="ghost" className="h-9 gap-2 px-1.5" aria-label={`Account, ${email}`} />}>
-              <Avatar className="size-7">
-                <AvatarFallback className="text-xs">{initials(email)}</AvatarFallback>
-              </Avatar>
-              <span className="hidden max-w-56 truncate text-sm font-normal text-muted-foreground sm:inline">{email}</span>
+              <PersonAvatar name={me.me.user.displayName || email} src={me.me.user.avatarUrl} />
+              <span className="hidden max-w-56 truncate text-sm font-normal text-muted-foreground sm:inline">
+                {me.me.user.displayName || email}
+              </span>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-56">
               <DropdownMenuGroup>
-                <DropdownMenuLabel className="truncate">{email}</DropdownMenuLabel>
+                <DropdownMenuLabel className="flex flex-col">
+                  <span className="truncate text-foreground">{name}</span>
+                  <span className="truncate text-xs font-normal">{email}</span>
+                </DropdownMenuLabel>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setProfileOpen(true)}>
+                <UserRoundIcon />
+                Profile
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={signOut}>
                 <LogOutIcon />
                 Sign out
@@ -107,7 +118,14 @@ function App() {
           <ProjectPage key={match[1]} id={match[1]} tab={match[2] === 'settings' ? 'settings' : 'comments'} share={match[2] === 'links'} />
         ) : <Projects />}
       </main>
+      <ProfileDialog
+        me={me.me}
+        open={profileOpen}
+        onOpenChange={setProfileOpen}
+        onSaved={(updated) => setMe({ status: 'signed-in', me: updated })}
+      />
     </div>
+    </MeContext>
   );
 }
 

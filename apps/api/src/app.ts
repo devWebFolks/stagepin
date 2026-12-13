@@ -2,6 +2,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import type { AppEnv } from './env';
 import { sha256Hex } from './crypto';
 import { runDigest } from './digest';
+import { decodeDataUrl } from './profile';
 import { runRetention } from './retention';
 import { ApiFailure, errorBody } from './errors';
 import { dashboardOrigin, setCors } from './http';
@@ -72,6 +73,21 @@ app.post('/internal/digest', async (c) => {
   const result = await runDigest(c.env);
   console.log(`[digest] sent=${result.sent} failed=${result.failed}`);
   return c.json(result);
+});
+
+// Avatars are public images (the URL holds a random user id and a version), served to
+// <img> tags on the dashboard and on staging sites, so no origin check applies.
+app.get('/avatars/:userId', async (c) => {
+  const row = await c.env.DB.prepare('SELECT avatar FROM users WHERE id = ?')
+    .bind(c.req.param('userId'))
+    .first<{ avatar: string | null }>();
+  const image = row?.avatar ? decodeDataUrl(row.avatar) : null;
+  if (!image) return c.body(null, 404);
+  c.header('Content-Type', image.contentType);
+  // The URL changes with every new avatar, so a long cache is safe.
+  c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  c.header('X-Content-Type-Options', 'nosniff');
+  return c.body(image.bytes.buffer as ArrayBuffer);
 });
 
 app.route('/', authRoutes);

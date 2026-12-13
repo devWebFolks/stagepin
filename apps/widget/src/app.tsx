@@ -5,13 +5,14 @@ import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/
 import type { CommentDTO, CommentReplyDTO, WidgetVersionsResponse } from '@stagepin/shared/schemas';
 import type { WidgetApi } from './api';
 import { captureViewport } from './auto-capture';
+import { Avatar, avatarSrc } from './avatar';
 import { Composer } from './composer';
 import { captureContext } from './context';
 import { useFrameTick, useResolvedAnchors } from './hooks';
 import { prepareScreenshot } from './image';
 import { Panel, type CardActions, type PlacementStatus, type Scope, type Tab } from './panel';
 import { finishHint, hintDone } from './onboarding';
-import type { Session } from './session';
+import type { KnownMember, Session } from './session';
 import { Thread } from './thread';
 import { currentPageUrl, PIN_HASH, pinHash } from './util';
 
@@ -176,6 +177,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     session.displayName ||
     comments.flatMap((c) => [c, ...c.replies]).find((m) => m.mine)?.authorName ||
     'You';
+  const myAvatar =
+    session.avatarUrl ?? comments.flatMap((c) => [c, ...c.replies]).find((m) => m.mine)?.authorAvatar ?? null;
   const panelWidth = panelOpen && wideEnoughForSidebar() ? PANEL_WIDTH : 0;
 
   const source = scope === 'page' ? comments : (all ?? []);
@@ -420,7 +423,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
               aria-expanded={c.id === selectedId}
               onClick={() => setSelectedId(c.id === selectedId ? null : c.id)}
             >
-              {initial(c.authorName)}
+              {avatarSrc(c.authorAvatar) ? <PinAvatar comment={c} /> : initial(c.authorName)}
             </button>
           );
         })}
@@ -494,6 +497,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           readOnly={readOnly}
           needsName={needsName}
           myName={myName}
+          myAvatar={myAvatar}
           actions={actions}
           onClose={() => setSelectedId(null)}
         />
@@ -591,20 +595,32 @@ function ChevronIcon() {
   );
 }
 
-/** Shown with ?stagepin=signin when there is no session: lets a member open the sign-in popup. */
-export function SignInPrompt({ onSignIn }: { onSignIn: () => Promise<void> }) {
+/** A member's picture inside a pin; falls back to the letter if it fails to load. */
+function PinAvatar({ comment: c }: { comment: CommentDTO }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <>{initial(c.authorName)}</>;
+  return <img class="pin-avatar" src={avatarSrc(c.authorAvatar) ?? ''} alt="" onError={() => setFailed(true)} />;
+}
+
+/**
+ * Shown with ?stagepin=signin when there is no session: lets a member open the sign-in popup.
+ * With a known member (from the dashboard link or an earlier sign-in here) it reads
+ * "Continue as <name>" with their avatar.
+ */
+export function SignInPrompt({ onSignIn, member }: { onSignIn: () => Promise<void>; member: KnownMember | null }) {
   const [error, setError] = useState<string | null>(null);
   return (
-    <div class="toolbar" role="toolbar" aria-label={BRAND.name}>
+    <div class="signin-cta">
       <button
         type="button"
-        class="btn primary"
+        class="signin-button"
         onClick={() => {
           setError(null);
           onSignIn().catch(() => setError('Sign-in did not finish'));
         }}
       >
-        Sign in to {BRAND.name}
+        {member && <Avatar name={member.name} src={member.avatarUrl} />}
+        {member ? `Continue as ${member.name}` : `Sign in to ${BRAND.name}`}
       </button>
       {error && (
         <span class="error" role="alert">

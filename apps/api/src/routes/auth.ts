@@ -3,9 +3,11 @@ import {
   MagicLinkRequestSchema,
   NextPathSchema,
   PasswordLoginSchema,
+  UpdateProfileSchema,
   type MeResponse,
   type PasswordLoginResponse,
 } from '@stagepin/shared/schemas';
+import { loadProfile, memberName } from '../profile';
 import { bearerToken, requireSession, SESSION_TTL_MS } from '../auth';
 import { isoIn, nowIso, passwordMatches, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env } from '../env';
@@ -158,5 +160,31 @@ authRoutes.get('/auth/me', async (c) => {
     .bind(session.workspaceId)
     .first<{ id: string; name: string }>();
   if (!ws) throw new ApiFailure('unauthorized', 'Workspace missing');
-  return c.json<MeResponse>({ user: { id: session.userId, email: session.email }, workspace: ws });
+  const profile = await loadProfile(c.env, session.userId);
+  if (!profile) throw new ApiFailure('unauthorized', 'Unknown user');
+  return c.json<MeResponse>({ user: profile, workspace: ws });
+});
+
+// Profile: display name and avatar. The name also replaces the author name on the
+// member's earlier comments, so the team sees one name everywhere.
+authRoutes.patch('/auth/me', async (c) => {
+  const session = await requireSession(c.env, c.req.header('Authorization'));
+  const input = parse(UpdateProfileSchema, await readJson(c));
+  if (input.displayName !== undefined) {
+    await c.env.DB.prepare('UPDATE users SET display_name = ? WHERE id = ?').bind(input.displayName, session.userId).run();
+    await c.env.DB.prepare('UPDATE comments SET author_name = ? WHERE author_user_id = ?')
+      .bind(memberName(session.email, input.displayName), session.userId)
+      .run();
+  }
+  if (input.avatar !== undefined) {
+    await c.env.DB.prepare('UPDATE users SET avatar = ?, avatar_updated_at = ? WHERE id = ?')
+      .bind(input.avatar, input.avatar === null ? null : nowIso(), session.userId)
+      .run();
+  }
+  const ws = await c.env.DB.prepare('SELECT id, name FROM workspaces WHERE id = ?')
+    .bind(session.workspaceId)
+    .first<{ id: string; name: string }>();
+  const profile = await loadProfile(c.env, session.userId);
+  if (!ws || !profile) throw new ApiFailure('unauthorized', 'Unknown user');
+  return c.json<MeResponse>({ user: profile, workspace: ws });
 });

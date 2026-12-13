@@ -247,6 +247,37 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   width: 24px; height: 24px; border-radius: 50%;
   color: #fff; font-size: 12px; font-weight: 600; line-height: 1;
 }
+img.avatar { object-fit: cover; background: var(--line); }
+.pin-avatar { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+/* Team sign-in on ?stagepin=signin: one button, no toolbar frame around it. */
+.signin-cta {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.signin-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+.signin-button:hover { filter: brightness(1.08); }
+.signin-button .avatar { margin-left: -8px; width: 28px; height: 28px; }
+.signin-cta .error { margin: 0; padding: 2px 8px; border-radius: 6px; background: var(--surface); }
 .author { color: var(--ink); font-weight: 600; }
 .time { color: var(--muted); }
 .tool {

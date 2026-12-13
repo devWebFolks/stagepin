@@ -170,7 +170,7 @@ function CommentCard({ comment: c, selected, status, showPage, isMember, actions
         aria-label={`Show comment ${c.number} on the page`}
       >
         <span class="who">
-          <Avatar name={c.authorName} />
+          <Avatar name={c.authorName} src={c.authorAvatar} />
           <span class="author">{c.authorName}</span>
           <span class="time" title={exactTime(c.createdAt)}>
             {relativeTime(c.createdAt)}
