@@ -43,6 +43,7 @@ import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, setCors, type Ctx } from '../http';
 import { markWidgetSeen, requireWidgetProject } from '../projects';
+import { notifySlack } from '../slack';
 import { currentVersion, moveThreadToCurrent, viewVersion } from '../versions';
 import type { WidgetPrincipal } from '../env';
 
@@ -207,6 +208,17 @@ widgetRoutes.post('/comments', async (c) => {
       context: input.context,
       screenshotPath: input.screenshotPath ?? null,
     });
+    notifySlack(c.env, {
+      projectId: project.id,
+      projectName: project.name,
+      number: root.number ?? 0,
+      isReply: true,
+      isGuest: principal.kind === 'guest',
+      author: name,
+      body: input.body,
+      pageUrl: root.page_url,
+      pagePath: root.page_path,
+    });
     return c.json<CreateReplyResponse>({ reply }, 201);
   }
 
@@ -227,6 +239,17 @@ widgetRoutes.post('/comments', async (c) => {
     anchor: input.anchor,
     context: input.context,
     screenshotPath: input.screenshotPath ?? null,
+  });
+  notifySlack(c.env, {
+    projectId: project.id,
+    projectName: project.name,
+    number: comment.number,
+    isReply: false,
+    isGuest: principal.kind === 'guest',
+    author: name,
+    body: input.body,
+    pageUrl: pageUrl.toString(),
+    pagePath: pageUrl.pathname,
   });
   return c.json<CreateCommentResponse>({ comment }, 201);
 });
