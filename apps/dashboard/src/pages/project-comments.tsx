@@ -23,7 +23,7 @@ import type {
   VersionsResponse,
 } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { EnvironmentLine, StatusBadges, Thumbnail } from './comment-parts';
+import { EnvironmentLine, ResolvedLine, StatusBadges, Thumbnail } from './comment-parts';
 import { CommentSheet } from './comment-sheet';
 import { NextRoundDialog } from './next-round-dialog';
 import { EmptyState, ErrorText, TableSkeleton } from '@/components/page';
@@ -301,6 +301,7 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
                           <span className="truncate font-mono">{r.pagePath}</span>
                           <EnvironmentLine row={r} />
+                          <ResolvedLine row={r} />
                           {r.replies > 0 && (
                             <span>
                               {r.replies} {r.replies === 1 ? 'reply' : 'replies'}

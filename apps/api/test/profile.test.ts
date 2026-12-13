@@ -12,7 +12,7 @@ let project: { id: string; publicKey: string };
 let member: string;
 
 beforeAll(async () => {
-  owner = await signIn('profile-owner@example.com');
+  owner = await signIn('profile-owner@example.com', '203.0.113.82'); // own address, away from the shared per-IP limit
   project = (await dash('POST', '/projects', owner, { name: 'Profile', allowedHosts: ['localhost'] })).body.project;
   member = (await dash('POST', '/widget/member-token', owner, { projectKey: project.publicKey, origin: STAGING })).body.token;
 });

@@ -183,6 +183,12 @@ function CommentCard({ comment: c, selected, status, showPage, isMember, actions
           </span>
         )}
         {status === 'detached' && <span class="badge">Location not found</span>}
+        {c.status === 'resolved' && c.resolvedBy && (
+          <span class="resolved-by" title={c.resolvedAt ? exactTime(c.resolvedAt) : undefined}>
+            Resolved by {c.resolvedBy.name}
+            {c.resolvedAt && ` · ${relativeTime(c.resolvedAt)}`}
+          </span>
+        )}
         <span class="foot">
           {c.hasScreenshot && <Thumb id={c.id} load={actions.screenshot} />}
           <span class="meta">

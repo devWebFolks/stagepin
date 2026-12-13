@@ -152,6 +152,12 @@ export type CommentReplyDTO = {
   mine: boolean;
 };
 
+export type ResolvedByDTO = {
+  name: string;
+  /** Avatar path under the API base, or null without one. */
+  avatar: string | null;
+};
+
 export type CommentDTO = {
   id: string;
   number: number;
@@ -164,6 +170,8 @@ export type CommentDTO = {
   body: string;
   status: CommentStatus;
   resolvedAt: string | null;
+  /** Who resolved it; null while open, or for threads resolved before this was recorded. */
+  resolvedBy: ResolvedByDTO | null;
   anchor: Anchor;
   context: Context | null;
   hasScreenshot: boolean;
@@ -320,7 +328,12 @@ export type ProjectDTO = {
   lastCommentAt: string | null;
   lastGuestCommentAt: string | null;
   createdAt: string;
+  /** 'owner': a project of the caller's workspace. 'member': the caller was invited into it. */
+  role: ProjectRole;
+  /** Display name of the workspace owner, shown on projects shared with the caller. */
+  ownerName: string;
 };
+export type ProjectRole = 'owner' | 'member';
 export type ProjectsResponse = { projects: ProjectDTO[] };
 export type ProjectResponse = { project: ProjectDTO };
 
@@ -390,6 +403,9 @@ export type ProjectCommentRow = {
   /** The comment's text. Absent from an API deployed before the dashboard showed it. */
   body?: string;
   status: CommentStatus;
+  /** Absent from an API deployed before "resolved by" was shown. */
+  resolvedAt?: string | null;
+  resolvedBy?: ResolvedByDTO | null;
   viewport: { w: number; h: number } | null;
   /** Display labels from the stored context, such as `Chrome 131.0.6778.86`, `macOS 15.1`, `iPhone (mobile)`. */
   browser: string | null;
@@ -433,3 +449,42 @@ export const ConnectSlackSchema = z.object({ webhookUrl: SlackWebhookUrlSchema }
 export type NotificationChannelDTO = { connected: boolean; hint: string | null; connectedAt: string | null };
 /** Dashboard: notification settings of a project. More channels (email, ...) are added here later. */
 export type ProjectNotificationsResponse = { slack: NotificationChannelDTO };
+
+// ---- Team: project members and invite links ----
+
+/** Invite tokens have the same shape as review tokens (32 random bytes, base64url). */
+export const InviteTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+export type ProjectMemberDTO = {
+  userId: string;
+  name: string;
+  email: string;
+  /** Avatar path under the API base, or null without one. */
+  avatarUrl: string | null;
+  role: ProjectRole;
+  /** When they joined the project; for the owner, when the project was created. */
+  joinedAt: string;
+  /** True for the caller. */
+  me: boolean;
+};
+
+export type ProjectInviteDTO = {
+  id: string;
+  /** The link to send; it works once. */
+  url: string | null;
+  createdAt: string;
+  expiresAt: string;
+};
+
+/** Pending invites are listed for the owner only; members get an empty list. */
+export type ProjectTeamResponse = { members: ProjectMemberDTO[]; invites: ProjectInviteDTO[] };
+export type CreateInviteResponse = { invite: ProjectInviteDTO; team: ProjectTeamResponse };
+
+/** What the invite page shows before joining. */
+export type InvitePreviewResponse = {
+  projectName: string;
+  inviterName: string;
+  inviterAvatar: string | null;
+  status: 'valid' | 'expired' | 'used' | 'revoked';
+};
+export type AcceptInviteResponse = { projectId: string };

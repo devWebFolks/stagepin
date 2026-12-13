@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LogOutIcon, UserRoundIcon } from 'lucide-react';
 import { BRAND } from '@stagepin/shared/brand';
-import type { MeResponse } from '@stagepin/shared/schemas';
+import { NextPathSchema, type MeResponse } from '@stagepin/shared/schemas';
 import { api, RequestError, setSession } from './api';
 import { href, navigate, usePath } from './router';
 import { AuthCallback, takeSessionFromFragment } from './pages/AuthCallback';
@@ -11,6 +11,7 @@ import { SignUp } from './pages/SignUp';
 import { Projects } from './pages/Projects';
 import { ProjectPage } from './pages/Project';
 import { WidgetAuth } from './pages/WidgetAuth';
+import { InvitePage } from './pages/Invite';
 import { Logo } from '@/components/logo';
 import { PersonAvatar } from '@/components/person-avatar';
 import { ProfileDialog } from '@/components/profile-dialog';
@@ -59,7 +60,13 @@ function App() {
   if (me.status === 'loading' || path === '/auth/callback') return <AuthCallback loading={me.status === 'loading'} />;
 
   if (path === '/widget-auth') return <WidgetAuth signedIn={me.status === 'signed-in'} />;
-  if (me.status === 'signed-out') return path === '/sign-up' ? <SignUp /> : <SignIn />;
+  const invite = path.match(/^\/invite\/([A-Za-z0-9_-]+)$/)?.[1];
+  if (invite) return <InvitePage token={invite} signedIn={me.status === 'signed-in'} />;
+  if (me.status === 'signed-out') {
+    // `?next=` brings people back where they came from, such as an invite link.
+    const next = NextPathSchema.safeParse(new URLSearchParams(location.search).get('next'));
+    return path === '/sign-up' ? <SignUp /> : <SignIn {...(next.success ? { next: next.data } : {})} />;
+  }
 
   const signOut = async () => {
     await api('POST', '/auth/logout').catch(() => {});
@@ -70,7 +77,7 @@ function App() {
 
   const email = me.me.user.email;
   const name = memberName(me.me);
-  const match = path.match(/^\/projects\/([^/]+)(?:\/(settings|links|comments))?$/);
+  const match = path.match(/^\/projects\/([^/]+)(?:\/(settings|team|links|comments))?$/);
   return (
     <MeContext value={me.me}>
     <div className="min-h-dvh bg-muted/40">
@@ -115,7 +122,7 @@ function App() {
       </header>
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         {match?.[1] ? (
-          <ProjectPage key={match[1]} id={match[1]} tab={match[2] === 'settings' ? 'settings' : 'comments'} share={match[2] === 'links'} />
+          <ProjectPage key={match[1]} id={match[1]} tab={match[2] === 'settings' || match[2] === 'team' ? match[2] : 'comments'} share={match[2] === 'links'} />
         ) : <Projects />}
       </main>
       <ProfileDialog

@@ -6,6 +6,7 @@ import {
   type CommentStatus,
   type PageCount,
   type ProjectCommentRow,
+  type ResolvedByDTO,
 } from '@stagepin/shared/schemas';
 import { browserLabel, deviceLabel, osLabel } from '@stagepin/shared/context';
 import type { Env, WidgetPrincipal } from './env';
@@ -32,13 +33,30 @@ export type CommentRow = {
   created_at: string;
   /** The member author's avatar version, looked up from users; null for guests. */
   author_avatar_v: string | null;
+} & ResolverColumns;
+
+/** Who resolved a thread (only members can), looked up from users. */
+type ResolverColumns = {
+  resolved_by: string | null;
+  resolver_member: string | null;
+  resolver_avatar_v: string | null;
 };
+
+function resolvedBy(row: ResolverColumns & { status: CommentStatus | null }): ResolvedByDTO | null {
+  if (row.status !== 'resolved') return null;
+  if (row.resolver_member) return { name: row.resolver_member, avatar: avatarPath(row.resolved_by, row.resolver_avatar_v) };
+  return null;
+}
 
 export type Author = { userId: string } | { guestId: string };
 
+const RESOLVER = `(SELECT COALESCE(ru.display_name, split_part(ru.email, '@', 1)) FROM users ru WHERE ru.id = comments.resolved_by) AS resolver_member,
+  (SELECT ru.avatar_updated_at FROM users ru WHERE ru.id = comments.resolved_by) AS resolver_avatar_v`;
+
 const COLUMNS = `id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
   author_name, body, status, resolved_at, anchor, context, screenshot_path, version_id, created_at,
-  (SELECT u.avatar_updated_at FROM users u WHERE u.id = comments.author_user_id) AS author_avatar_v`;
+  (SELECT u.avatar_updated_at FROM users u WHERE u.id = comments.author_user_id) AS author_avatar_v,
+  resolved_by, ${RESOLVER}`;
 
 // What the widget may see: not deleted, not archived, and not a reply of an archived thread.
 const LIVE = `deleted_at IS NULL AND archived_at IS NULL
@@ -83,6 +101,7 @@ function toRoot(row: CommentRow, replies: CommentReplyDTO[], viewer: Author): Co
     body: row.body,
     status: row.status ?? 'open',
     resolvedAt: row.resolved_at,
+    resolvedBy: resolvedBy(row),
     anchor: AnchorSchema.parse(JSON.parse(row.anchor ?? 'null')),
     context: parseContext(row.context),
     hasScreenshot: row.screenshot_path !== null,
@@ -282,6 +301,7 @@ export async function recentWrites(env: Env, author: Author): Promise<number> {
 export async function listProjectCommentRows(env: Env, projectId: string): Promise<ProjectCommentRow[]> {
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.body, c.status, c.context, c.archived_at, c.created_at,
+            c.resolved_at, c.resolved_by, ${RESOLVER.replaceAll('comments.', 'c.')},
             c.screenshot_path IS NOT NULL AS has_screenshot, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
             (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL) AS replies,
             v.number AS version_number, v.name AS version_name
@@ -309,7 +329,8 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       replies: number;
       version_number: number | null;
       version_name: string | null;
-    }>();
+      resolved_at: string | null;
+    } & ResolverColumns>();
   return results.map((r) => {
     const context = parseContext(r.context);
     return {
@@ -321,6 +342,8 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       authorAvatar: avatarPath(r.author_user_id, r.author_avatar_v),
       body: r.body,
       status: r.status,
+      resolvedAt: r.resolved_at,
+      resolvedBy: resolvedBy(r),
       viewport: context?.viewport ?? null,
       browser: context?.browser ? browserLabel(context) : null,
       os: context?.os ? osLabel(context) : null,

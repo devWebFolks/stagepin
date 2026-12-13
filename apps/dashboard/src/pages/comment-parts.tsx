@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ImageIcon, LaptopIcon, SmartphoneIcon } from 'lucide-react';
+import { CircleCheckIcon, ImageIcon, LaptopIcon, SmartphoneIcon } from 'lucide-react';
 import type { ProjectCommentRow } from '@stagepin/shared/schemas';
 import { apiBlob } from '../api';
+import { PersonAvatar } from '@/components/person-avatar';
 import { Badge } from '@/components/ui/badge';
+import { formatDateTime, formatRelative } from '@/lib/format';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 /** Open is the normal state, so it stays quiet. */
@@ -11,6 +13,22 @@ export function StatusBadges({ row }: { row: ProjectCommentRow }) {
     <span className="flex flex-wrap gap-1">
       {row.status === 'open' ? <Badge variant="outline">Open</Badge> : <Badge variant="secondary">Resolved</Badge>}
       {row.archivedAt && <Badge variant="secondary">Archived</Badge>}
+    </span>
+  );
+}
+
+/** "Resolved by Dana · 2 hours ago" on a resolved thread; nothing while open or when unknown. */
+export function ResolvedLine({ row: r, withAvatar = false }: { row: ProjectCommentRow; withAvatar?: boolean }) {
+  if (r.status !== 'resolved' || !r.resolvedBy) return null;
+  return (
+    <span className="inline-flex flex-none items-center gap-1" title={r.resolvedAt ? formatDateTime(r.resolvedAt) : undefined}>
+      {withAvatar ? (
+        <PersonAvatar name={r.resolvedBy.name} src={r.resolvedBy.avatar} className="size-5" />
+      ) : (
+        <CircleCheckIcon className="size-3.5" aria-hidden="true" />
+      )}
+      Resolved by {r.resolvedBy.name}
+      {r.resolvedAt && <> · {formatRelative(r.resolvedAt)}</>}
     </span>
   );
 }

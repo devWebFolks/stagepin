@@ -373,6 +373,9 @@ img.avatar { object-fit: cover; background: var(--line); }
 .thumb-shot { flex: none; width: 64px; height: 40px; border: 1px solid var(--line); border-radius: 6px; background: #f3f4f6; overflow: hidden; }
 .thumb-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .replies-link { color: var(--accent); font-weight: 500; }
+/* "Resolved by Dana · 2h ago": a quiet line with a check, under the comment text. */
+.resolved-by { display: flex; align-items: center; gap: 4px; margin-top: 6px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resolved-by::before { content: '✓'; color: var(--accent); font-weight: 600; }
 /* Resolve sits in the card's top right corner, shown for the hovered or selected card. */
 .card .resolve { position: absolute; top: 10px; right: 10px; opacity: 0; }
 .card:hover .resolve, .card.selected .resolve, .card .resolve:focus-visible, .card .resolve.on { opacity: 1; }

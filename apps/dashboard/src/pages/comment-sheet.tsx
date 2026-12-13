@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import type { CommentDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
 import { api, apiBlob } from '../api';
-import { environmentLines, StatusBadges } from './comment-parts';
+import { ResolvedLine, StatusBadges, environmentLines } from './comment-parts';
 import { ErrorText } from '@/components/page';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -118,6 +118,14 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                 <dd className="truncate font-mono text-xs leading-5">{row.pageUrl}</dd>
                 <dt className="text-muted-foreground">Round</dt>
                 <dd>{row.versionName ?? '—'}</dd>
+                {row.status === 'resolved' && row.resolvedBy && (
+                  <>
+                    <dt className="text-muted-foreground">Resolved</dt>
+                    <dd>
+                      <ResolvedLine row={row} withAvatar />
+                    </dd>
+                  </>
+                )}
                 <dt className="text-muted-foreground">Environment</dt>
                 <dd>
                   {environmentLines(row).map((line) => (

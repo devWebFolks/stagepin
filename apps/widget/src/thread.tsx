@@ -378,6 +378,12 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
                 </span>
               )}
               {status === 'detached' && <span class="badge">Location not found</span>}
+              {c.status === 'resolved' && c.resolvedBy && (
+                <span class="resolved-by" title={c.resolvedAt ? exactTime(c.resolvedAt) : undefined}>
+                  Resolved by {c.resolvedBy.name}
+                  {c.resolvedAt && ` · ${relativeTime(c.resolvedAt)}`}
+                </span>
+              )}
               {c.hasScreenshot && <Screenshot id={c.id} load={actions.screenshot} />}
               {isMember && <Details comment={c} />}
             </div>

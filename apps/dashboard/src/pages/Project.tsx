@@ -7,7 +7,9 @@ import { Comments } from './project-comments';
 import { FirstSteps, InstallStatus, useInstallWatch } from './project-install';
 import { Settings } from './project-settings';
 import { Sharing } from './project-sharing';
+import { Team } from './project-team';
 import { ErrorText, PageHeader, TableSkeleton } from '@/components/page';
+import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -16,7 +18,7 @@ import { errorText } from '@/lib/errors';
 import { isInstalled, siteUrl } from '@/lib/install';
 import { memberName, useMe } from '@/lib/me';
 
-export type Tab = 'comments' | 'settings';
+export type Tab = 'comments' | 'team' | 'settings';
 
 /** `share` opens the Share popover straight away, for the old Sharing tab's address. */
 export function ProjectPage({ id, tab, share = false }: { id: string; tab: Tab; share?: boolean }) {
@@ -33,6 +35,8 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: Tab; 
 
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!project) return <TableSkeleton rows={4} />;
+  // Invited members work on comments; settings stay with the owner.
+  const owner = project.role === 'owner';
 
   return (
     <section className="flex flex-col gap-6">
@@ -50,7 +54,16 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: Tab; 
         </a>
         <PageHeader
           title={project.name}
-          description={<InstallStatus project={project} />}
+          description={
+            owner ? (
+              <InstallStatus project={project} />
+            ) : (
+              <span className="flex flex-wrap items-center gap-2">
+                <InstallStatus project={project} />
+                <Badge variant="secondary">Shared by {project.ownerName}</Badge>
+              </span>
+            )
+          }
           action={
             !project.archivedAt && (
               <div className="flex flex-wrap gap-2">
@@ -74,14 +87,21 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: Tab; 
           <TabsTrigger value="comments" className="flex-none px-3">
             Comments
           </TabsTrigger>
-          <TabsTrigger value="settings" className="flex-none px-3">
-            Settings
+          <TabsTrigger value="team" className="flex-none px-3">
+            Team
           </TabsTrigger>
+          {owner && (
+            <TabsTrigger value="settings" className="flex-none px-3">
+              Settings
+            </TabsTrigger>
+          )}
         </TabsList>
       </Tabs>
-      {tab === 'settings' ? (
+      {tab === 'team' ? (
+        <Team project={project} />
+      ) : tab === 'settings' && owner ? (
         <Settings project={project} onChange={setProject} />
-      ) : isInstalled(project) || project.archivedAt ? (
+      ) : isInstalled(project) || project.archivedAt || !owner ? (
         <Comments project={project} onShare={() => setShareOpen(true)} />
       ) : (
         <FirstSteps project={project} onChange={setProject} onShare={() => setShareOpen(true)} />

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { ProjectDTO } from '@stagepin/shared/schemas';
 import { ApiFailure } from './errors';
-import type { Env, Project } from './env';
+import type { Env, Project, SessionUser } from './env';
 
 const HostsSchema = z.array(z.string());
 
@@ -78,7 +78,11 @@ export async function markWidgetSeen(env: Env, projectId: string, now = Date.now
 // ---- Dashboard ----
 
 const DTO_SELECT = `
-  SELECT projects.*, (
+  SELECT projects.*,
+  CASE WHEN projects.workspace_id = ? THEN 'owner' ELSE 'member' END AS role, (
+    SELECT COALESCE(u.display_name, split_part(u.email, '@', 1)) FROM workspace_members m JOIN users u ON u.id = m.user_id
+     WHERE m.workspace_id = projects.workspace_id AND m.role = 'owner' LIMIT 1
+  ) AS owner_name, (
     SELECT COUNT(*) FROM comments
      WHERE comments.project_id = projects.id AND comments.parent_id IS NULL
        AND comments.status = 'open' AND comments.deleted_at IS NULL AND comments.archived_at IS NULL
@@ -90,7 +94,13 @@ const DTO_SELECT = `
   ) AS last_guest_comment_at
   FROM projects`;
 
-type DashboardRow = ProjectRow & { open_comments: number; last_comment_at: string | null; last_guest_comment_at: string | null };
+type DashboardRow = ProjectRow & {
+  role: 'owner' | 'member';
+  owner_name: string | null;
+  open_comments: number;
+  last_comment_at: string | null;
+  last_guest_comment_at: string | null;
+};
 
 function toDto(row: DashboardRow): ProjectDTO {
   return {
@@ -104,21 +114,49 @@ function toDto(row: DashboardRow): ProjectDTO {
     lastCommentAt: row.last_comment_at,
     lastGuestCommentAt: row.last_guest_comment_at,
     createdAt: row.created_at,
+    role: row.role,
+    ownerName: row.owner_name ?? '',
   };
 }
 
-export async function listWorkspaceProjects(env: Env, workspaceId: string): Promise<ProjectDTO[]> {
-  const { results } = await env.DB.prepare(`${DTO_SELECT} WHERE workspace_id = ? ORDER BY archived_at IS NOT NULL, created_at DESC`)
-    .bind(workspaceId)
+/**
+ * Where the caller can see a project: projects of their own workspace (as owner) plus the
+ * projects they were invited into (as member). The workspace id is bound first, then the user id.
+ */
+const ACCESS = `(projects.workspace_id = ? OR projects.id IN (SELECT project_id FROM project_members WHERE user_id = ?))`;
+
+export async function listWorkspaceProjects(env: Env, user: SessionUser): Promise<ProjectDTO[]> {
+  const { results } = await env.DB.prepare(
+    `${DTO_SELECT} WHERE ${ACCESS} ORDER BY archived_at IS NOT NULL, created_at DESC`,
+  )
+    .bind(user.workspaceId, user.workspaceId, user.userId)
     .all<DashboardRow>();
   return results.map(toDto);
 }
 
-/** A project of the caller's workspace, or 403. Archived projects stay readable. */
-export async function requireWorkspaceProject(env: Env, workspaceId: string, projectId: string): Promise<ProjectDTO> {
-  const row = await env.DB.prepare(`${DTO_SELECT} WHERE id = ? AND workspace_id = ?`)
-    .bind(projectId, workspaceId)
+/** A project the caller can open (own workspace or invited), or 403. Archived projects stay readable. */
+export async function requireProjectAccess(env: Env, user: SessionUser, projectId: string): Promise<ProjectDTO> {
+  const row = await env.DB.prepare(`${DTO_SELECT} WHERE projects.id = ? AND ${ACCESS}`)
+    .bind(user.workspaceId, projectId, user.workspaceId, user.userId)
     .first<DashboardRow>();
   if (!row) throw new ApiFailure('forbidden', 'No access to this project');
   return toDto(row);
+}
+
+/** Like requireProjectAccess, but only the owner (the project's workspace) passes: settings, team, archive. */
+export async function requireOwnerProject(env: Env, user: SessionUser, projectId: string): Promise<ProjectDTO> {
+  const project = await requireProjectAccess(env, user, projectId);
+  if (project.role !== 'owner') throw new ApiFailure('forbidden', 'Only the project owner can do this');
+  return project;
+}
+
+/** True when the user may use the project in the widget: workspace member or invited to the project. */
+export async function canUseProject(env: Env, project: Project, userId: string): Promise<boolean> {
+  const row = await env.DB.prepare(
+    `SELECT 1 AS ok WHERE EXISTS (SELECT 1 FROM workspace_members WHERE workspace_id = ? AND user_id = ?)
+        OR EXISTS (SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?)`,
+  )
+    .bind(project.workspaceId, userId, project.id, userId)
+    .first<{ ok: number }>();
+  return row !== null;
 }

@@ -90,7 +90,7 @@ describe('Google sign-in', () => {
   });
 
   it('signs an existing email user into the same workspace', async () => {
-    const viaLink = await signIn('both@example.com');
+    const viaLink = await signIn('both@example.com', '203.0.113.83'); // own address, away from the shared per-IP limit
     const { cookie, state } = await start();
     codes.set('code-existing', claimsFor('both@example.com'));
     const res = await callback({ code: 'code-existing', state }, cookie);

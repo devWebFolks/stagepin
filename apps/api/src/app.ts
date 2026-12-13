@@ -10,6 +10,7 @@ import { isHostKnown, originHost } from './projects';
 import { authRoutes } from './routes/auth';
 import { googleRoutes } from './routes/google';
 import { dashboardRoutes } from './routes/dashboard';
+import { teamRoutes } from './routes/team';
 import { widgetRoutes } from './routes/widget';
 
 const app = new Hono<AppEnv>().basePath('/v1');
@@ -48,6 +49,7 @@ app.use('/auth/*', dashboardOnly);
 app.use('/projects', dashboardOnly);
 app.use('/projects/*', dashboardOnly);
 app.use('/widget/member-token', dashboardOnly);
+app.use('/invites/*', dashboardOnly);
 
 /** Scheduled jobs are called by GitHub Actions with a shared secret. */
 const cronOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -93,6 +95,7 @@ app.get('/avatars/:userId', async (c) => {
 app.route('/', authRoutes);
 app.route('/', googleRoutes);
 app.route('/', dashboardRoutes);
+app.route('/', teamRoutes);
 app.route('/', widgetRoutes);
 
 app.notFound((c) => c.json(errorBody('validation', 'Unknown route'), 404));

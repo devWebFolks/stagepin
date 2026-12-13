@@ -149,6 +149,11 @@ export function Projects() {
                         Archived
                       </Badge>
                     )}
+                    {p.role === 'member' && (
+                      <Badge variant="secondary" className="ml-2 font-normal" title="You were invited to this project">
+                        Shared by {p.ownerName}
+                      </Badge>
+                    )}
                   </TableCell>
                   <TableCell className="text-muted-foreground">
                     {p.allowedHosts.length === 0 ? (
@@ -173,23 +178,25 @@ export function Projects() {
                     {p.openComments}
                   </TableCell>
                   <TableCell className="pr-4 text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`Actions for ${p.name}`} />}>
-                        <MoreHorizontalIcon />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => openDialog({ mode: 'rename', project: p })}>
-                          <PencilIcon />
-                          Rename
-                        </DropdownMenuItem>
-                        {!p.archivedAt && (
-                          <DropdownMenuItem variant="destructive" onClick={() => setToArchive(p)}>
-                            <ArchiveIcon />
-                            Archive
+                    {p.role === 'owner' && (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`Actions for ${p.name}`} />}>
+                          <MoreHorizontalIcon />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => openDialog({ mode: 'rename', project: p })}>
+                            <PencilIcon />
+                            Rename
                           </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                          {!p.archivedAt && (
+                            <DropdownMenuItem variant="destructive" onClick={() => setToArchive(p)}>
+                              <ArchiveIcon />
+                              Archive
+                            </DropdownMenuItem>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

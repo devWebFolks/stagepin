@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 
@@ -43,13 +43,45 @@ export async function expectPinOn(page: Page, pin: Locator, target: Locator) {
 
 export const widgetRoot = (page: Page) => page.locator('stagepin-root');
 
-/** Signs a browser context in to the dashboard through the magic link. */
-export async function signInDashboard(context: BrowserContext, email: string): Promise<void> {
+const SESSION_KEY = 'stagepin:dashboard-session';
+/** Session tokens kept between spec files, so one email does not run into the per-email magic-link limit. */
+const sessionFile = (email: string) => fileURLToPath(new URL(`../apps/api/.test/e2e-session-${email}.txt`, import.meta.url));
+
+async function cachedSession(context: BrowserContext, email: string): Promise<string | null> {
+  let token: string;
+  try {
+    token = readFileSync(sessionFile(email), 'utf8').trim();
+  } catch {
+    return null;
+  }
+  // The API starts with a fresh database on every run, so an older token is checked first.
+  const me = await context.request.get(`${API}/v1/auth/me`, { headers: { Origin: DASHBOARD, Authorization: `Bearer ${token}` } });
+  return me.ok() && (await me.json()).user?.email === email ? token : null;
+}
+
+/**
+ * Signs a browser context in to the dashboard through the magic link, or with a session
+ * this email already got earlier in the run. `ip` lets a spec sign people in from its own
+ * address, away from the shared per-IP limit.
+ */
+export async function signInDashboard(context: BrowserContext, email: string, ip?: string): Promise<void> {
   const page = await context.newPage();
-  const res = await page.request.post(`${API}/v1/auth/magic-link`, { headers: { Origin: DASHBOARD }, data: { email } });
+  const cached = await cachedSession(context, email);
+  if (cached) {
+    // Stored before the app's own scripts run, so its first /auth/me already uses it.
+    await page.addInitScript(([key, token]) => localStorage.setItem(key!, token!), [SESSION_KEY, cached]);
+    await page.goto(`${DASHBOARD}/projects`);
+    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+    await page.close();
+    return;
+  }
+  const headers: Record<string, string> = { Origin: DASHBOARD, ...(ip ? { 'CF-Connecting-IP': ip } : {}) };
+  const res = await page.request.post(`${API}/v1/auth/magic-link`, { headers, data: { email } });
   expect(res.status()).toBe(200);
   await page.goto(await magicLinkFor(email));
   await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  const token = await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY);
+  if (token) writeFileSync(sessionFile(email), token);
   await page.close();
 }
 
@@ -57,7 +89,7 @@ export async function signInDashboard(context: BrowserContext, email: string): P
 export async function dashboardSession(context: BrowserContext): Promise<string> {
   const page = await context.newPage();
   await page.goto(`${DASHBOARD}/projects`);
-  const token = await page.evaluate(() => localStorage.getItem('stagepin:dashboard-session'));
+  const token = await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY);
   await page.close();
   if (!token) throw new Error('not signed in to the dashboard');
   return token;

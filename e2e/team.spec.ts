@@ -1,0 +1,112 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { commentOn, DASHBOARD, DEV_EMAIL, openThread, showPanel, signInDashboard, widgetSignIn } from './helpers';
+
+// Invites: the owner creates a one-time link in the Team tab, a developer joins the one
+// project with it, works in the widget, and everyone sees who resolved a thread.
+// SHOTS=<dir> also saves screenshots for review.
+
+test.describe.configure({ mode: 'serial' });
+
+const TEAMMATE = 'teammate@stagepin.local';
+// Own address for magic-link sign-ins, so the other specs keep their per-IP allowance.
+const IP = '203.0.113.72';
+let owner: BrowserContext;
+let teammate: BrowserContext;
+let inviteUrl = '';
+let number = 0;
+
+async function shot(page: Page, name: string) {
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+}
+
+test.beforeAll(async ({ browser }) => {
+  owner = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  teammate = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  owner.setDefaultTimeout(8000);
+  teammate.setDefaultTimeout(8000);
+  await signInDashboard(owner, DEV_EMAIL, IP);
+});
+
+test.afterAll(async () => {
+  await owner.close();
+  await teammate.close();
+});
+
+test('the owner creates a one-time invite link in the Team tab', async () => {
+  const page = await owner.newPage();
+  await page.goto(`${DASHBOARD}/projects`);
+  await page.getByRole('link', { name: 'Plain fixture' }).click();
+  await page.getByRole('tab', { name: 'Team' }).click();
+  await expect(page.getByRole('heading', { name: 'People on this project' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create invite link' }).click();
+  const link = page.getByRole('textbox', { name: 'Invite link' }).first();
+  await expect(link).toHaveValue(/\/invite\/[A-Za-z0-9_-]{43}$/);
+  inviteUrl = await link.inputValue();
+  await shot(page, 'team-owner');
+  await page.close();
+});
+
+test('a developer opens the link, signs in and joins that project', async () => {
+  const page = await teammate.newPage();
+  await page.goto(inviteUrl);
+  await expect(page.getByRole('heading', { name: 'Join Plain fixture' })).toBeVisible();
+  await expect(page.getByText(/Invited by/)).toBeVisible();
+  await shot(page, 'invite-signed-out');
+  await page.close();
+
+  await signInDashboard(teammate, TEAMMATE, IP);
+  const join = await teammate.newPage();
+  await join.goto(inviteUrl);
+  await join.getByRole('button', { name: 'Join project' }).click();
+  await expect(join.getByRole('heading', { name: 'Plain fixture' })).toBeVisible();
+  await expect(join.getByText(/^Shared by /)).toBeVisible();
+  // Settings stay with the owner.
+  await expect(join.getByRole('tab', { name: 'Settings' })).toHaveCount(0);
+  await join.getByRole('tab', { name: 'Team' }).click();
+  await expect(join.getByRole('button', { name: 'Create invite link' })).toHaveCount(0);
+  await expect(join.getByRole('listitem').filter({ hasText: TEAMMATE })).toContainText('Member');
+  await shot(join, 'team-member');
+
+  // The link worked once.
+  await join.goto(`${DASHBOARD}/projects`);
+  await expect(join.getByText(/^Shared by /)).toBeVisible();
+  await shot(join, 'projects-shared');
+  await join.close();
+});
+
+test('the developer resolves in the widget and everyone sees who did it', async () => {
+  const site = await teammate.newPage();
+  await widgetSignIn(site, '/plain/');
+  number = await commentOn(site, site.getByRole('button', { name: 'Get started' }), 'Team: please fix the spacing');
+  const thread = await openThread(site, number);
+  await thread.getByRole('button', { name: 'Resolve', exact: true }).click();
+  await expect(thread).toHaveCount(0);
+  await showPanel(site);
+  await site.getByRole('tab', { name: /Resolved/ }).click();
+  const card = site.getByRole('article', { name: `Comment ${number}` });
+  await expect(card).toContainText('Resolved by teammate');
+  await shot(site, 'widget-resolved-by');
+  await site.close();
+
+  const dash = await owner.newPage();
+  await dash.goto(`${DASHBOARD}/projects`);
+  await dash.getByRole('link', { name: 'Plain fixture' }).click();
+  await dash.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'Resolved' }).click();
+  const row = dash.getByRole('row', { name: `Open comment ${number}` });
+  await expect(row).toContainText('Resolved by teammate');
+  await shot(dash, 'dashboard-resolved-by');
+  await row.click();
+  const sheet = dash.getByRole('dialog', { name: `Comment #${number}` });
+  await expect(sheet).toContainText('Resolved by teammate');
+  await shot(dash, 'sheet-resolved-by');
+  await dash.close();
+});
+
+test('a used link does not let a second person in', async ({ browser }) => {
+  const other = await browser.newContext();
+  await signInDashboard(other, 'second@stagepin.local', IP);
+  const page = await other.newPage();
+  await page.goto(inviteUrl);
+  await expect(page.getByText('This invite link was already used. Ask for a new one.')).toBeVisible();
+  await other.close();
+});

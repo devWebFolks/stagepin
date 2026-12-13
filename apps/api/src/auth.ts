@@ -1,5 +1,6 @@
 import { ApiFailure } from './errors';
 import { memberName } from './profile';
+import { canUseProject } from './projects';
 import { sha256Hex, signJwt, verifyJwt } from './crypto';
 import type { Env, Project, SessionUser, WidgetPrincipal } from './env';
 
@@ -46,12 +47,7 @@ export async function authenticateWidget(env: Env, authorization: string | undef
   if (claims.pid !== project.id) throw new ApiFailure('forbidden', 'Token is for another project');
 
   if (claims.kind === 'member') {
-    const member = await env.DB.prepare(
-      'SELECT 1 AS ok FROM workspace_members WHERE workspace_id = ? AND user_id = ?',
-    )
-      .bind(project.workspaceId, claims.sub)
-      .first<{ ok: number }>();
-    if (!member) throw new ApiFailure('forbidden', 'No access to this project');
+    if (!(await canUseProject(env, project, claims.sub))) throw new ApiFailure('forbidden', 'No access to this project');
     return { kind: 'member', userId: claims.sub, projectId: project.id };
   }
 

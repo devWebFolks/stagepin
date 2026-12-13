@@ -20,7 +20,7 @@ describe('password sign-in', () => {
   });
 
   it('lands in the same workspace as a magic-link sign-in for that email', async () => {
-    const viaLink = await signIn(EMAIL);
+    const viaLink = await signIn(EMAIL, '203.0.113.81'); // own address, away from the shared per-IP limit
     const viaPassword = (await login({ email: EMAIL, password: PASSWORD }, '10.9.0.2')).body.session as string;
     const a = await dash('GET', '/auth/me', viaLink);
     const b = await dash('GET', '/auth/me', viaPassword);
