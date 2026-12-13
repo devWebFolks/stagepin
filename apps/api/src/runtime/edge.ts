@@ -59,6 +59,9 @@ const env: Env = {
   CRON_SECRET: Deno.env.get('STAGEPIN_CRON_SECRET'),
   TEST_LOGIN_EMAIL: Deno.env.get('STAGEPIN_TEST_LOGIN_EMAIL'),
   TEST_LOGIN_PASSWORD: Deno.env.get('STAGEPIN_TEST_LOGIN_PASSWORD'),
+  SLACK_WEBHOOK_URL: Deno.env.get('STAGEPIN_SLACK_WEBHOOK_URL'),
+  // Supabase's EdgeRuntime keeps the isolate alive until background promises settle.
+  waitUntil: (promise) => (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(promise),
 };
 
 Deno.serve((req) => {
