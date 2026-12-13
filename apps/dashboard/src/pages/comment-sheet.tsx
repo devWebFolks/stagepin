@@ -21,6 +21,7 @@ import { errorText } from '@/lib/errors';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { PersonAvatar } from '@/components/person-avatar';
+import { ScreenshotLightbox } from '@/components/screenshot-lightbox';
 
 type SheetProps = {
   projectId: string;
@@ -105,9 +106,7 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
               {error && <ErrorText>{error}</ErrorText>}
               {thread?.hasScreenshot &&
                 (shot ? (
-                  <a href={shot} target="_blank" rel="noopener" className="group block overflow-hidden rounded-lg border outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-                    <img src={shot} alt={`Screenshot attached to comment ${row.number}`} className="w-full transition-opacity group-hover:opacity-90" />
-                  </a>
+                  <ScreenshotLightbox src={shot} alt={`Screenshot attached to comment ${row.number}`} />
                 ) : (
                   <Skeleton className="flex aspect-video w-full items-center justify-center text-muted-foreground">
                     <ImageIcon />

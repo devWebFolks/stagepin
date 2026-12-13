@@ -41,6 +41,14 @@ test('the dashboard reads a comment in a sheet and starts a new version that kee
   const sheet = dash.getByRole('dialog', { name: `Comment #${kept}` });
   await expect(sheet).toContainText('Versions: still open');
   await expect(sheet.getByRole('img', { name: `Screenshot attached to comment ${kept}` })).toBeVisible();
+  // The screenshot opens full size in a popup that closes back to the sheet.
+  await sheet.getByRole('button', { name: 'Open screenshot' }).click();
+  const lightbox = dash.getByRole('dialog', { name: `Screenshot attached to comment ${kept}` });
+  await expect(lightbox.getByRole('img')).toBeVisible();
+  await expect(lightbox.getByRole('link', { name: 'Open in new tab' })).toBeVisible();
+  await dash.keyboard.press('Escape');
+  await expect(lightbox).toBeHidden();
+  await expect(sheet).toBeVisible();
   await expect(sheet.getByRole('link', { name: 'Open on page' })).toHaveAttribute('href', `${STAGING}/plain/#stagepin-${kept}`);
   await dash.keyboard.press('Escape');
   await expect(sheet).toHaveCount(0);
