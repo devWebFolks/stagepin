@@ -28,7 +28,7 @@ test('member signs in, sees the setup and creates a review link', async () => {
   const page = await member.newPage();
   await page.goto(DASHBOARD);
   await page.getByRole('tab', { name: 'Email link' }).click();
-  await page.getByLabel('Email').fill(DEV_EMAIL);
+  await page.getByRole('tabpanel', { name: 'Email link' }).getByLabel('Email').fill(DEV_EMAIL);
   await page.getByRole('button', { name: 'Send sign-in link' }).click();
   await expect(page.getByText('Check your email')).toBeVisible();
 
