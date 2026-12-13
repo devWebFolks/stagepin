@@ -227,6 +227,9 @@ export const PasswordLoginSchema = z.object({
 
 export type PasswordLoginResponse = { session: string };
 
+/** Which sign-in methods the API has switched on. */
+export type AuthProvidersResponse = { google: boolean; password: boolean };
+
 export type MeResponse = {
   user: { id: string; email: string };
   workspace: { id: string; name: string };

@@ -4,11 +4,10 @@ import { BRAND } from '@stagepin/shared/brand';
 import type { PasswordLoginResponse } from '@stagepin/shared/schemas';
 import { api, RequestError, setSession } from '../api';
 import { navigate } from '../router';
-import { Logo } from '@/components/logo';
+import { AuthShell, AuthSwitch, GoogleButton, OrDivider, useProviders } from '@/components/auth-parts';
 import { ErrorText } from '@/components/page';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -74,11 +73,21 @@ function PasswordForm({ next }: { next?: string }) {
   );
 }
 
-export function SignIn({ next }: { next?: string }) {
+/** Email field that sends a magic link. Used for both signing in and signing up. */
+export function EmailLinkForm({
+  next,
+  inputId,
+  submitLabel,
+  sentText,
+}: {
+  next?: string | undefined;
+  inputId: string;
+  submitLabel: string;
+  sentText: string;
+}) {
   const [email, setEmail] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [error, setError] = useState<string | null>(null);
-  const linkInvalid = new URLSearchParams(location.search).get('error') === 'link_invalid';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -93,60 +102,81 @@ export function SignIn({ next }: { next?: string }) {
     }
   };
 
+  if (state === 'sent') {
+    return (
+      <Alert>
+        <MailCheckIcon />
+        <AlertTitle>Check your email</AlertTitle>
+        <AlertDescription>{sentText}</AlertDescription>
+      </Alert>
+    );
+  }
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-muted/40 p-4">
-      <Logo />
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>
-            <h1>Sign in to {BRAND.name}</h1>
-          </CardTitle>
-          <CardDescription>Use the team password, or get a sign-in link by email.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Tabs defaultValue={linkInvalid ? 'link' : 'password'} className="flex flex-col gap-4">
-            <TabsList className="w-full">
-              <TabsTrigger value="password">Password</TabsTrigger>
-              <TabsTrigger value="link">Email link</TabsTrigger>
-            </TabsList>
-            <TabsContent value="password">
-              <PasswordForm {...(next ? { next } : {})} />
-            </TabsContent>
-            <TabsContent value="link" className="flex flex-col gap-4">
-              {linkInvalid && state !== 'sent' && <ErrorText>That sign-in link is invalid or expired. Request a new one.</ErrorText>}
-              {state === 'sent' ? (
-                <Alert>
-                  <MailCheckIcon />
-                  <AlertTitle>Check your email</AlertTitle>
-                  <AlertDescription>
-                    We sent you a sign-in link. It works once and expires in 15 minutes.
-                  </AlertDescription>
-                </Alert>
-              ) : (
-                <form onSubmit={submit} className="flex flex-col gap-4">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="signin-email">Email</Label>
-                    <Input
-                      id="signin-email"
-                      type="email"
-                      required
-                      autoComplete="email"
-                      placeholder="you@company.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                    />
-                  </div>
-                  <Button type="submit" size="lg" disabled={state === 'sending'}>
-                    {state === 'sending' && <Loader2Icon data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />}
-                    Send sign-in link
-                  </Button>
-                  {error && <ErrorText>{error}</ErrorText>}
-                </form>
-              )}
-            </TabsContent>
-          </Tabs>
-        </CardContent>
-      </Card>
-    </div>
+    <form onSubmit={submit} className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={inputId}>Email</Label>
+        <Input
+          id={inputId}
+          type="email"
+          required
+          autoComplete="email"
+          placeholder="you@company.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+      </div>
+      <Button type="submit" size="lg" disabled={state === 'sending'}>
+        {state === 'sending' && <Loader2Icon data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />}
+        {submitLabel}
+      </Button>
+      {error && <ErrorText>{error}</ErrorText>}
+    </form>
+  );
+}
+
+const ERRORS: Record<string, string> = {
+  link_invalid: 'That sign-in link is invalid or expired. Request a new one.',
+  google_failed: 'Google sign-in did not finish. Try again.',
+  google_off: 'Google sign-in is not available yet.',
+};
+
+export function SignIn({ next }: { next?: string }) {
+  const providers = useProviders();
+  const errorCode = new URLSearchParams(location.search).get('error');
+  const linkInvalid = errorCode === 'link_invalid';
+  const errorText = errorCode ? ERRORS[errorCode] : undefined;
+
+  return (
+    <AuthShell
+      title={`Sign in to ${BRAND.name}`}
+      description="Continue with Google, use the team password, or get a sign-in link by email."
+      footer={<AuthSwitch question={`New to ${BRAND.name}?`} label="Create an account" to="/sign-up" />}
+    >
+      {errorText && !linkInvalid && <ErrorText>{errorText}</ErrorText>}
+      {providers?.google && (
+        <>
+          <GoogleButton next={next} />
+          <OrDivider />
+        </>
+      )}
+      <Tabs defaultValue={linkInvalid ? 'link' : 'password'} className="flex flex-col gap-4">
+        <TabsList className="w-full">
+          <TabsTrigger value="password">Password</TabsTrigger>
+          <TabsTrigger value="link">Email link</TabsTrigger>
+        </TabsList>
+        <TabsContent value="password">
+          <PasswordForm {...(next ? { next } : {})} />
+        </TabsContent>
+        <TabsContent value="link" className="flex flex-col gap-4">
+          {linkInvalid && <ErrorText>{errorText}</ErrorText>}
+          <EmailLinkForm
+            next={next}
+            inputId="signin-email"
+            submitLabel="Send sign-in link"
+            sentText="We sent you a sign-in link. It works once and expires in 15 minutes."
+          />
+        </TabsContent>
+      </Tabs>
+    </AuthShell>
   );
 }

@@ -20,10 +20,10 @@ const PER_IP_PER_HOUR = 20;
 export const authRoutes = new Hono<AppEnv>();
 
 /**
- * Finds the user for a verified email (creating user, workspace and owner membership on the
+ * Finds the user for a verified email (magic link, test password or Google) (creating user, workspace and owner membership on the
  * first sign-in) and opens a dashboard session. Returns the opaque session token.
  */
-async function openSession(env: Env, email: string): Promise<string> {
+export async function openSession(env: Env, email: string): Promise<string> {
   let user = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
   if (!user) {
     const userId = crypto.randomUUID();

@@ -40,6 +40,10 @@ const env: Env = {
   CRON_SECRET: process.env.CRON_SECRET ?? 'dev-cron-secret',
   TEST_LOGIN_EMAIL: process.env.TEST_LOGIN_EMAIL,
   TEST_LOGIN_PASSWORD: process.env.TEST_LOGIN_PASSWORD,
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+  GOOGLE_AUTH_URL: process.env.GOOGLE_AUTH_URL,
+  GOOGLE_TOKEN_URL: process.env.GOOGLE_TOKEN_URL,
 };
 
 serve({ fetch: (req) => app.fetch(req, env), port }, () => {

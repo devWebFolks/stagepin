@@ -26,6 +26,13 @@ export type Env = {
   TEST_LOGIN_EMAIL?: string;
   /** Kept only in Supabase secrets, never in the repo. */
   TEST_LOGIN_PASSWORD?: string;
+  /** Google OAuth client ("Continue with Google"). Both must be set, otherwise it is off. */
+  GOOGLE_CLIENT_ID?: string;
+  /** Kept only in Supabase secrets, never in the repo. */
+  GOOGLE_CLIENT_SECRET?: string;
+  /** Test-only overrides of Google's endpoints (a fake Google in the API tests). */
+  GOOGLE_AUTH_URL?: string;
+  GOOGLE_TOKEN_URL?: string;
   /** Shared secret the database cron sends to run the daily retention job. */
   CRON_SECRET?: string;
 };

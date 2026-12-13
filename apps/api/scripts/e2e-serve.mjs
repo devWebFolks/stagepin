@@ -41,6 +41,11 @@ const child = spawn(process.execPath, [outfile], {
     // Shared test login used by test/password-login.test.ts.
     TEST_LOGIN_EMAIL: 'Team@Example.com',
     TEST_LOGIN_PASSWORD: 'correct horse battery staple',
+    // Fake Google used by test/google-login.test.ts (the test starts it on this port).
+    GOOGLE_CLIENT_ID: 'test-client.apps.googleusercontent.com',
+    GOOGLE_CLIENT_SECRET: 'test-google-secret',
+    GOOGLE_AUTH_URL: 'http://localhost:8799/auth',
+    GOOGLE_TOKEN_URL: 'http://localhost:8799/token',
   },
 });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => child.kill(sig));

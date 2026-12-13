@@ -7,6 +7,7 @@ import { api, RequestError, setSession } from './api';
 import { href, navigate, usePath } from './router';
 import { AuthCallback, takeSessionFromFragment } from './pages/AuthCallback';
 import { SignIn } from './pages/SignIn';
+import { SignUp } from './pages/SignUp';
 import { Projects } from './pages/Projects';
 import { ProjectPage } from './pages/Project';
 import { WidgetAuth } from './pages/WidgetAuth';
@@ -48,10 +49,15 @@ function App() {
     document.title = BRAND.name;
   }, []);
 
+  // Signed-in users who open the sign-in or sign-up page go to their projects.
+  useEffect(() => {
+    if (me.status === 'signed-in' && (path === '/sign-in' || path === '/sign-up')) navigate('/', true);
+  }, [me.status, path]);
+
   if (me.status === 'loading' || path === '/auth/callback') return <AuthCallback loading={me.status === 'loading'} />;
 
   if (path === '/widget-auth') return <WidgetAuth signedIn={me.status === 'signed-in'} />;
-  if (me.status === 'signed-out') return <SignIn />;
+  if (me.status === 'signed-out') return path === '/sign-up' ? <SignUp /> : <SignIn />;
 
   const signOut = async () => {
     await api('POST', '/auth/logout').catch(() => {});

@@ -7,6 +7,7 @@ import { ApiFailure, errorBody } from './errors';
 import { dashboardOrigin, setCors } from './http';
 import { isHostKnown, originHost } from './projects';
 import { authRoutes } from './routes/auth';
+import { googleRoutes } from './routes/google';
 import { dashboardRoutes } from './routes/dashboard';
 import { widgetRoutes } from './routes/widget';
 
@@ -74,6 +75,7 @@ app.post('/internal/digest', async (c) => {
 });
 
 app.route('/', authRoutes);
+app.route('/', googleRoutes);
 app.route('/', dashboardRoutes);
 app.route('/', widgetRoutes);
 
