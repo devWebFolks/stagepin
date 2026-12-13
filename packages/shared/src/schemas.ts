@@ -395,3 +395,15 @@ export const UpdateProjectCommentsSchema = z
 export type UpdateProjectCommentInput = z.infer<typeof UpdateProjectCommentSchema>;
 
 export type ProjectCommentsResponse = { comments: ProjectCommentRow[] };
+
+/** Slack Incoming Webhook URLs only: anything else would let the API post to arbitrary hosts. */
+export const SlackWebhookUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .regex(/^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]+$/, 'Paste a Slack Incoming Webhook URL (https://hooks.slack.com/services/…)');
+export const ConnectSlackSchema = z.object({ webhookUrl: SlackWebhookUrlSchema });
+/** One connected notification channel; the secret itself never leaves the API. */
+export type NotificationChannelDTO = { connected: boolean; hint: string | null; connectedAt: string | null };
+/** Dashboard: notification settings of a project. More channels (email, ...) are added here later. */
+export type ProjectNotificationsResponse = { slack: NotificationChannelDTO };

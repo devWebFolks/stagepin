@@ -49,9 +49,10 @@ function mailLines(email: string): string[] {
 }
 
 /** Requests a magic link and returns the URL from the dev mail log. */
-export async function requestMagicLink(email: string, next?: string): Promise<string> {
+/** `ip` lets a test file sign people in from its own address, away from the shared per-IP limit. */
+export async function requestMagicLink(email: string, next?: string, ip?: string): Promise<string> {
   const before = mailLines(email).length;
-  const res = await dash('POST', '/auth/magic-link', undefined, next ? { email, next } : { email });
+  const res = await call('POST', '/auth/magic-link', { origin: DASHBOARD, body: next ? { email, next } : { email }, ...(ip ? { ip } : {}) });
   if (res.status !== 200) throw new Error(`magic-link ${res.status}`);
   for (let i = 0; i < 40; i++) {
     const lines = mailLines(email);
@@ -71,8 +72,8 @@ export function sessionFromLocation(location: string | null): { session: string;
 }
 
 /** Signs in through the magic link and returns the dashboard session token. */
-export async function signIn(email: string): Promise<string> {
-  const link = await requestMagicLink(email);
+export async function signIn(email: string, ip?: string): Promise<string> {
+  const link = await requestMagicLink(email, undefined, ip);
   const verify = await fetch(link, { redirect: 'manual' });
   const found = sessionFromLocation(verify.headers.get('location'));
   if (!found) throw new Error('no session token');

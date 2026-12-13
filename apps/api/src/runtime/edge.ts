@@ -61,7 +61,6 @@ const env: Env = {
   TEST_LOGIN_PASSWORD: Deno.env.get('STAGEPIN_TEST_LOGIN_PASSWORD'),
   GOOGLE_CLIENT_ID: Deno.env.get('STAGEPIN_GOOGLE_CLIENT_ID'),
   GOOGLE_CLIENT_SECRET: Deno.env.get('STAGEPIN_GOOGLE_CLIENT_SECRET'),
-  SLACK_WEBHOOK_URL: Deno.env.get('STAGEPIN_SLACK_WEBHOOK_URL'),
   // Supabase's EdgeRuntime keeps the isolate alive until background promises settle.
   waitUntil: (promise) => (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(promise),
 };

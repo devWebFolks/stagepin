@@ -35,8 +35,6 @@ export type Env = {
   GOOGLE_TOKEN_URL?: string;
   /** Shared secret the database cron sends to run the daily retention job. */
   CRON_SECRET?: string;
-  /** Slack Incoming Webhook for new-comment alerts. Unset turns the alerts off. */
-  SLACK_WEBHOOK_URL?: string;
   /** Keeps background work (Slack alerts) alive after the response is sent, where the runtime allows it. */
   waitUntil?: (promise: Promise<unknown>) => void;
 };

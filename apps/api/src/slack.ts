@@ -1,5 +1,6 @@
 import { BRAND } from '@stagepin/shared/brand';
 import type { Env } from './env';
+import { slackWebhookFor } from './notifications';
 
 /** Longest comment text shown in Slack; the rest is cut with an ellipsis. */
 const EXCERPT = 500;
@@ -41,27 +42,45 @@ export function slackMessage(alert: SlackCommentAlert, dashboardUrl: string): { 
   return { text, blocks: [{ type: 'section', text: { type: 'mrkdwn', text: mrkdwn } }] };
 }
 
-/** Posts one alert to the Slack Incoming Webhook. Never throws: a Slack outage must not fail a comment. */
-async function post(env: Env, alert: SlackCommentAlert): Promise<void> {
+/** Posts one payload to a Slack Incoming Webhook. Throws with a short reason when Slack refuses it. */
+async function post(webhookUrl: string, payload: unknown): Promise<void> {
+  const res = await fetch(webhookUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  // Slack answers with a plain-text reason such as `no_service` or `channel_is_archived`.
+  if (!res.ok) throw new Error(`Slack responded ${res.status}: ${(await res.text()).slice(0, 100)}`);
+}
+
+/** Looks up the project's webhook and posts the alert. Never throws: a Slack outage must not fail a comment. */
+async function deliver(env: Env, alert: SlackCommentAlert): Promise<void> {
   try {
-    const res = await fetch(env.SLACK_WEBHOOK_URL as string, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...slackMessage(alert, env.DASHBOARD_URL), unfurl_links: false, unfurl_media: false }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (!res.ok) console.error(`[slack] webhook responded ${res.status}`);
+    const webhookUrl = await slackWebhookFor(env, alert.projectId);
+    if (!webhookUrl) return;
+    await post(webhookUrl, { ...slackMessage(alert, env.DASHBOARD_URL), unfurl_links: false, unfurl_media: false });
   } catch (error) {
-    console.error('[slack] webhook failed', error);
+    console.error('[slack] alert failed', error);
   }
 }
 
 /**
- * Sends a new-comment alert to Slack without delaying the response. Off when
- * SLACK_WEBHOOK_URL is not set (local dev, tests, or after the secret is deleted).
+ * Sends a new-comment alert to the project's Slack channel, if one is connected in the
+ * project settings, without delaying the response.
  */
 export function notifySlack(env: Env, alert: SlackCommentAlert): void {
-  if (!env.SLACK_WEBHOOK_URL) return;
-  const sending = post(env, alert);
+  const sending = deliver(env, alert);
   env.waitUntil?.(sending);
+}
+
+/** Sends a test message, so people see right away whether the webhook works. Throws on failure. */
+export async function sendSlackTest(webhookUrl: string, projectName: string): Promise<void> {
+  const name = escape(oneLine(projectName));
+  await post(webhookUrl, {
+    text: `${BRAND.name} is connected: new comments on ${oneLine(projectName)} will show up here.`,
+    blocks: [
+      { type: 'section', text: { type: 'mrkdwn', text: `:white_check_mark: *${BRAND.name} is connected.* New comments and replies on *${name}* will show up here.` } },
+    ],
+  });
 }
