@@ -57,6 +57,8 @@ const env: Env = {
   RESEND_API_KEY: Deno.env.get('RESEND_API_KEY'),
   EMAIL_FROM: Deno.env.get('STAGEPIN_EMAIL_FROM') ?? 'Stagepin <onboarding@resend.dev>',
   CRON_SECRET: Deno.env.get('STAGEPIN_CRON_SECRET'),
+  TEST_LOGIN_EMAIL: Deno.env.get('STAGEPIN_TEST_LOGIN_EMAIL'),
+  TEST_LOGIN_PASSWORD: Deno.env.get('STAGEPIN_TEST_LOGIN_PASSWORD'),
 };
 
 Deno.serve((req) => {

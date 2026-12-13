@@ -19,6 +19,13 @@ export type Env = {
   /** Resend. Without a key in development, magic links are written to the log instead. */
   RESEND_API_KEY?: string;
   EMAIL_FROM: string;
+  /**
+   * Shared test login (email + password) for the team while sign-in mail only reaches one
+   * address. Both must be set, otherwise POST /auth/password is off.
+   */
+  TEST_LOGIN_EMAIL?: string;
+  /** Kept only in Supabase secrets, never in the repo. */
+  TEST_LOGIN_PASSWORD?: string;
   /** Shared secret the database cron sends to run the daily retention job. */
   CRON_SECRET?: string;
 };

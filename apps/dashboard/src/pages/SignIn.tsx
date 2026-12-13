@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Loader2Icon, MailCheckIcon } from 'lucide-react';
 import { BRAND } from '@stagepin/shared/brand';
-import { api, RequestError } from '../api';
+import type { PasswordLoginResponse } from '@stagepin/shared/schemas';
+import { api, RequestError, setSession } from '../api';
+import { navigate } from '../router';
 import { Logo } from '@/components/logo';
 import { ErrorText } from '@/components/page';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -9,6 +11,68 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
+/** Email + password form for the shared test login. */
+function PasswordForm({ next }: { next?: string }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSending(true);
+    setError(null);
+    try {
+      const { session } = await api<PasswordLoginResponse>('POST', '/auth/password', { email, password });
+      setSession(session);
+      // The app loads the signed-in user once on start, so reload on the target page.
+      navigate(next ?? '/', true);
+      location.reload();
+    } catch (err) {
+      setError(
+        err instanceof RequestError && (err.code === 'rate_limited' || err.code === 'unauthorized')
+          ? err.message
+          : 'Could not sign in',
+      );
+      setSending(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="signin-password-email">Email</Label>
+        <Input
+          id="signin-password-email"
+          type="email"
+          required
+          autoComplete="username"
+          placeholder="you@company.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="signin-password">Password</Label>
+        <Input
+          id="signin-password"
+          type="password"
+          required
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </div>
+      <Button type="submit" size="lg" disabled={sending}>
+        {sending && <Loader2Icon data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />}
+        Sign in
+      </Button>
+      {error && <ErrorText>{error}</ErrorText>}
+    </form>
+  );
+}
 
 export function SignIn({ next }: { next?: string }) {
   const [email, setEmail] = useState('');
@@ -37,39 +101,50 @@ export function SignIn({ next }: { next?: string }) {
           <CardTitle>
             <h1>Sign in to {BRAND.name}</h1>
           </CardTitle>
-          <CardDescription>We email you a link. No password needed.</CardDescription>
+          <CardDescription>Use the team password, or get a sign-in link by email.</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          {linkInvalid && state !== 'sent' && <ErrorText>That sign-in link is invalid or expired. Request a new one.</ErrorText>}
-          {state === 'sent' ? (
-            <Alert>
-              <MailCheckIcon />
-              <AlertTitle>Check your email</AlertTitle>
-              <AlertDescription>
-                We sent you a sign-in link. It works once and expires in 15 minutes.
-              </AlertDescription>
-            </Alert>
-          ) : (
-            <form onSubmit={submit} className="flex flex-col gap-4">
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="signin-email">Email</Label>
-                <Input
-                  id="signin-email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  placeholder="you@company.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-              <Button type="submit" size="lg" disabled={state === 'sending'}>
-                {state === 'sending' && <Loader2Icon data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />}
-                Send sign-in link
-              </Button>
-              {error && <ErrorText>{error}</ErrorText>}
-            </form>
-          )}
+        <CardContent>
+          <Tabs defaultValue={linkInvalid ? 'link' : 'password'} className="flex flex-col gap-4">
+            <TabsList className="w-full">
+              <TabsTrigger value="password">Password</TabsTrigger>
+              <TabsTrigger value="link">Email link</TabsTrigger>
+            </TabsList>
+            <TabsContent value="password">
+              <PasswordForm {...(next ? { next } : {})} />
+            </TabsContent>
+            <TabsContent value="link" className="flex flex-col gap-4">
+              {linkInvalid && state !== 'sent' && <ErrorText>That sign-in link is invalid or expired. Request a new one.</ErrorText>}
+              {state === 'sent' ? (
+                <Alert>
+                  <MailCheckIcon />
+                  <AlertTitle>Check your email</AlertTitle>
+                  <AlertDescription>
+                    We sent you a sign-in link. It works once and expires in 15 minutes.
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <form onSubmit={submit} className="flex flex-col gap-4">
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="signin-email">Email</Label>
+                    <Input
+                      id="signin-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      placeholder="you@company.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                  </div>
+                  <Button type="submit" size="lg" disabled={state === 'sending'}>
+                    {state === 'sending' && <Loader2Icon data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />}
+                    Send sign-in link
+                  </Button>
+                  {error && <ErrorText>{error}</ErrorText>}
+                </form>
+              )}
+            </TabsContent>
+          </Tabs>
         </CardContent>
       </Card>
     </div>

@@ -78,6 +78,20 @@ export async function verifyJwt(token: string, secret: string): Promise<Record<s
   }
 }
 
+// ---- Shared test login ----
+
+/**
+ * Compares a submitted password with the expected one in constant time. Both sides are
+ * hashed first, so the comparison does not leak the length of the secret either.
+ */
+export async function passwordMatches(given: string, expected: string): Promise<boolean> {
+  if (!expected) return false;
+  const [a, b] = await Promise.all([sha256Hex(given), sha256Hex(expected)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 export function nowIso(): string {
   return new Date().toISOString();
 }

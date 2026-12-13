@@ -1,8 +1,14 @@
 import { Hono } from 'hono';
-import { MagicLinkRequestSchema, NextPathSchema, type MeResponse } from '@stagepin/shared/schemas';
+import {
+  MagicLinkRequestSchema,
+  NextPathSchema,
+  PasswordLoginSchema,
+  type MeResponse,
+  type PasswordLoginResponse,
+} from '@stagepin/shared/schemas';
 import { bearerToken, requireSession, SESSION_TTL_MS } from '../auth';
-import { isoIn, nowIso, randomToken, sha256Hex } from '../crypto';
-import type { AppEnv } from '../env';
+import { isoIn, nowIso, passwordMatches, randomToken, sha256Hex } from '../crypto';
+import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
 import { clientIp, joinUrl, parse, readJson } from '../http';
 import { sendMagicLink } from '../mail';
@@ -12,6 +18,36 @@ const PER_EMAIL_PER_HOUR = 5;
 const PER_IP_PER_HOUR = 20;
 
 export const authRoutes = new Hono<AppEnv>();
+
+/**
+ * Finds the user for a verified email (creating user, workspace and owner membership on the
+ * first sign-in) and opens a dashboard session. Returns the opaque session token.
+ */
+async function openSession(env: Env, email: string): Promise<string> {
+  let user = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first<{ id: string }>();
+  if (!user) {
+    const userId = crypto.randomUUID();
+    const workspaceId = crypto.randomUUID();
+    const local = email.split('@')[0] ?? 'My';
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO users (id, email) VALUES (?, ?)').bind(userId, email),
+      env.DB.prepare('INSERT INTO workspaces (id, name) VALUES (?, ?)').bind(workspaceId, `${local}'s workspace`),
+      env.DB.prepare('INSERT INTO workspace_members (id, workspace_id, user_id, role) VALUES (?, ?, ?, ?)').bind(
+        crypto.randomUUID(),
+        workspaceId,
+        userId,
+        'owner',
+      ),
+    ]);
+    user = { id: userId };
+  }
+
+  const sessionToken = randomToken();
+  await env.DB.prepare('INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), user.id, await sha256Hex(sessionToken), isoIn(SESSION_TTL_MS))
+    .run();
+  return sessionToken;
+}
 
 authRoutes.post('/auth/magic-link', async (c) => {
   const input = parse(MagicLinkRequestSchema, await readJson(c));
@@ -63,33 +99,49 @@ authRoutes.get('/auth/verify', async (c) => {
     .first<{ email: string }>();
   if (!login) return fail();
 
-  let user = await c.env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(login.email).first<{ id: string }>();
-  if (!user) {
-    // First verified sign-in: user, workspace and owner membership together.
-    const userId = crypto.randomUUID();
-    const workspaceId = crypto.randomUUID();
-    const local = login.email.split('@')[0] ?? 'My';
-    await c.env.DB.batch([
-      c.env.DB.prepare('INSERT INTO users (id, email) VALUES (?, ?)').bind(userId, login.email),
-      c.env.DB.prepare('INSERT INTO workspaces (id, name) VALUES (?, ?)').bind(workspaceId, `${local}'s workspace`),
-      c.env.DB.prepare('INSERT INTO workspace_members (id, workspace_id, user_id, role) VALUES (?, ?, ?, ?)').bind(
-        crypto.randomUUID(),
-        workspaceId,
-        userId,
-        'owner',
-      ),
-    ]);
-    user = { id: userId };
-  }
-
-  const sessionToken = randomToken();
-  await c.env.DB.prepare('INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), user.id, await sha256Hex(sessionToken), isoIn(SESSION_TTL_MS))
-    .run();
+  const sessionToken = await openSession(c.env, login.email);
   // The token travels in the fragment, which browsers never send to a server. The
   // dashboard stores it and removes it from the address bar.
   const fragment = new URLSearchParams({ session: sessionToken, next });
   return c.redirect(`${dashboard}/auth/callback#${fragment.toString()}`, 302);
+});
+
+/**
+ * Shared test login: one email + password from Supabase secrets, so the team can sign in
+ * while sign-in mail only reaches one address. Off unless both secrets are set. Failed
+ * attempts are logged in login_tokens (already used, never valid) and share the per-IP
+ * limit with magic-link requests.
+ */
+authRoutes.post('/auth/password', async (c) => {
+  const expectedEmail = c.env.TEST_LOGIN_EMAIL?.trim().toLowerCase();
+  const expectedPassword = c.env.TEST_LOGIN_PASSWORD;
+  if (!expectedEmail || !expectedPassword) throw new ApiFailure('forbidden', 'Password sign-in is off');
+
+  const input = parse(PasswordLoginSchema, await readJson(c));
+  const email = input.email.toLowerCase();
+  const ip = clientIp(c);
+  const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+
+  const counts = await c.env.DB.prepare('SELECT COUNT(*) AS by_ip FROM login_tokens WHERE request_ip = ?1 AND created_at > ?2')
+    .bind(ip, hourAgo)
+    .first<{ by_ip: number }>();
+  if ((counts?.by_ip ?? 0) >= PER_IP_PER_HOUR) {
+    throw new ApiFailure('rate_limited', 'Too many sign-in attempts, try again later');
+  }
+
+  // Check the password even for a wrong email, so both fail in the same time.
+  const passwordOk = await passwordMatches(input.password, expectedPassword);
+  if (email !== expectedEmail || !passwordOk) {
+    const now = nowIso();
+    await c.env.DB.prepare(
+      'INSERT INTO login_tokens (id, email, token_hash, expires_at, used_at, request_ip) VALUES (?, ?, ?, ?, ?, ?)',
+    )
+      .bind(crypto.randomUUID(), `password:${email}`, await sha256Hex(randomToken()), now, now, ip)
+      .run();
+    throw new ApiFailure('unauthorized', 'Wrong email or password');
+  }
+
+  return c.json<PasswordLoginResponse>({ session: await openSession(c.env, email) });
 });
 
 authRoutes.post('/auth/logout', async (c) => {

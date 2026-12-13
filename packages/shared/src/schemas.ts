@@ -220,6 +220,13 @@ export const MagicLinkRequestSchema = z.object({
   next: NextPathSchema.optional(),
 });
 
+export const PasswordLoginSchema = z.object({
+  email: z.email().max(320),
+  password: z.string().min(1).max(200),
+});
+
+export type PasswordLoginResponse = { session: string };
+
 export type MeResponse = {
   user: { id: string; email: string };
   workspace: { id: string; name: string };
