@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import {
+  ConnectSlackSchema,
   CreateProjectSchema,
   CreateVersionSchema,
   CreateReviewLinkSchema,
@@ -13,6 +14,7 @@ import {
   type InstallCheckResponse,
   type MemberTokenResponse,
   type ProjectCommentsResponse,
+  type ProjectNotificationsResponse,
   type ProjectResponse,
   type ProjectThreadResponse,
   type VersionsResponse,
@@ -22,12 +24,14 @@ import {
 } from '@stagepin/shared/schemas';
 import { issueMemberToken, requireSession } from '../auth';
 import { listProjectCommentRows, loadDashboardThread, updateRootComment } from '../comments';
+import { sendSlackTest } from '../slack';
 import { screenshotStore } from '../storage';
 import { createVersion, currentVersion, listVersions } from '../versions';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, type Ctx } from '../http';
+import { loadNotifications, removeNotification, saveSlackWebhook, slackWebhookFor } from '../notifications';
 import { findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireWorkspaceProject } from '../projects';
 
 export const dashboardRoutes = new Hono<AppEnv>();
@@ -236,4 +240,47 @@ dashboardRoutes.get('/projects/:id/comments/:commentId/screenshot', async (c) =>
     'Cache-Control': 'private, max-age=3600',
     'X-Content-Type-Options': 'nosniff',
   });
+});
+
+// Notifications: where a project sends alerts about new comments (Slack for now).
+dashboardRoutes.get('/projects/:id/notifications', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
+});
+
+// Connecting sends a test message first, so a wrong or revoked webhook is never saved.
+dashboardRoutes.post('/projects/:id/notifications/slack', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  const { webhookUrl } = parse(ConnectSlackSchema, await readJson(c));
+  try {
+    await sendSlackTest(webhookUrl, project.name);
+  } catch (error) {
+    console.error('[slack] test on connect failed', error);
+    throw new ApiFailure('validation', 'Slack did not accept a test message. Check the webhook URL and try again.');
+  }
+  await saveSlackWebhook(c.env, project.id, webhookUrl, user.userId);
+  return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
+});
+
+dashboardRoutes.post('/projects/:id/notifications/slack/test', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  const webhookUrl = await slackWebhookFor(c.env, project.id);
+  if (!webhookUrl) throw new ApiFailure('validation', 'Slack is not connected');
+  try {
+    await sendSlackTest(webhookUrl, project.name);
+  } catch (error) {
+    console.error('[slack] test failed', error);
+    throw new ApiFailure('validation', 'Slack did not accept the test message. The webhook may have been removed in Slack.');
+  }
+  return c.body(null, 204);
+});
+
+dashboardRoutes.delete('/projects/:id/notifications/slack', async (c) => {
+  const user = await session(c);
+  const project = await requireWorkspaceProject(c.env, user.workspaceId, param(c, 'id'));
+  await removeNotification(c.env, project.id, 'slack');
+  return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
 });

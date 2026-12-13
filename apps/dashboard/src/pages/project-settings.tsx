@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { HostsField, InstallCheck, SnippetField } from './project-install';
+import { NotificationsCard } from './project-notifications';
 import { ErrorText } from '@/components/page';
 import {
   AlertDialog,
@@ -41,6 +42,7 @@ export function Settings({ project, onChange }: { project: ProjectDTO; onChange:
           <InstallCheck project={project} onChange={onChange} />
         </CardContent>
       </Card>
+      <NotificationsCard project={project} />
       <DangerZone project={project} onChange={onChange} />
     </div>
   );
