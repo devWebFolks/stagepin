@@ -1,6 +1,7 @@
 import { screenshotStore } from '../storage';
 import { Hono } from 'hono';
 import {
+  ApproveRoundSchema,
   BootRequestSchema,
   CreateCommentSchema,
   SCREENSHOT_MAX_BYTES,
@@ -19,6 +20,7 @@ import {
   type ListCommentsResponse,
   type ListPagesResponse,
   SHARE_LINK_LABEL,
+  type RoundApproval,
   type ShareTokenResponse,
   type WidgetVersionsResponse,
 } from '@stagepin/shared/schemas';
@@ -43,7 +45,8 @@ import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, setCors, type Ctx } from '../http';
 import { markWidgetSeen, requireWidgetProject } from '../projects';
-import { notifySlack } from '../slack';
+import { notifySlack, notifySlackApproval } from '../slack';
+import { approveRound, roundApproval, withdrawApproval } from '../approvals';
 import { currentVersion, moveThreadToCurrent, viewVersion } from '../versions';
 import type { WidgetPrincipal } from '../env';
 
@@ -156,12 +159,62 @@ widgetRoutes.get('/versions', async (c) => {
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
   const current = await currentVersion(c.env, project.id);
   if (principal.kind !== 'member') {
-    return c.json<WidgetVersionsResponse>({ versions: [{ number: current.number, name: current.name }], current: current.number });
+    return c.json<WidgetVersionsResponse>({
+      versions: [{ number: current.number, name: current.name }],
+      current: current.number,
+      approval: await roundApproval(c.env, current.id, principal.guestId),
+    });
   }
   const { results } = await c.env.DB.prepare('SELECT number, name FROM versions WHERE project_id = ? ORDER BY number DESC')
     .bind(project.id)
     .all<{ number: number; name: string }>();
   return c.json<WidgetVersionsResponse>({ versions: results, current: current.number });
+});
+
+/** The guest, the project and the round an approval is about. Only clients approve, and only the current round. */
+async function approvalRequest(c: Ctx) {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  if (principal.kind !== 'guest') throw new ApiFailure('forbidden', 'Only clients approve a round');
+  const { round } = parse(ApproveRoundSchema, await readJson(c));
+  const current = await currentVersion(c.env, project.id);
+  if (round !== current.number) throw new ApiFailure('validation', 'A new round has started. Reload the page to see it.');
+  return { project, guestId: principal.guestId, name: await authorName(c.env, principal), current };
+}
+
+// "Approve round": the client signs the current round off, and can take it back.
+widgetRoutes.post('/approval', async (c) => {
+  const { project, guestId, name, current } = await approvalRequest(c);
+  const changed = await approveRound(c.env, current.id, guestId, name);
+  const approval = await roundApproval(c.env, current.id, guestId);
+  if (changed) {
+    notifySlackApproval(c.env, {
+      projectId: project.id,
+      projectName: project.name,
+      author: name,
+      round: current,
+      approved: true,
+      openComments: approval.open,
+    });
+  }
+  return c.json<RoundApproval>(approval);
+});
+
+widgetRoutes.post('/approval/withdraw', async (c) => {
+  const { project, guestId, name, current } = await approvalRequest(c);
+  const changed = await withdrawApproval(c.env, current.id, guestId);
+  const approval = await roundApproval(c.env, current.id, guestId);
+  if (changed) {
+    notifySlackApproval(c.env, {
+      projectId: project.id,
+      projectName: project.name,
+      author: name,
+      round: current,
+      approved: false,
+      openComments: approval.open,
+    });
+  }
+  return c.json<RoundApproval>(approval);
 });
 
 widgetRoutes.get('/comments', async (c) => {

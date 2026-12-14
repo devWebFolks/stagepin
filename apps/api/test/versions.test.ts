@@ -44,7 +44,11 @@ describe('versions', () => {
   it('a new project starts at Round 1', async () => {
     const res = await dash('GET', `/projects/${project.id}/versions`, owner);
     expect(res.body.versions).toEqual([expect.objectContaining({ number: 1, name: 'Round 1', open: 0, total: 0 })]);
-    expect((await widget('GET', q('/versions'), guest)).body).toEqual({ versions: [{ number: 1, name: 'Round 1' }], current: 1 });
+    expect((await widget('GET', q('/versions'), guest)).body).toEqual({
+      versions: [{ number: 1, name: 'Round 1' }],
+      current: 1,
+      approval: { open: 0, approvedAt: null },
+    });
   });
 
   it('a new version carries unresolved threads with their replies and leaves resolved ones', async () => {

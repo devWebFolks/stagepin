@@ -377,6 +377,15 @@ export type VersionDTO = {
   /** Root comments in this version, not deleted or archived. */
   open: number;
   total: number;
+  /** Clients who approved this round, earliest first. Absent from an API deployed before approvals. */
+  approvals?: ApprovalDTO[];
+};
+/** A client's sign-off of a round. */
+export type ApprovalDTO = {
+  name: string;
+  approvedAt: string;
+  /** Comments that were still open at that moment. */
+  openComments: number;
 };
 /** "Round 4" after "Round 3", whatever the version's own number is; otherwise the next number. */
 export function nextRoundName(current: { number: number; name: string }): string {
@@ -388,7 +397,21 @@ export const CreateVersionSchema = z.object({ name: z.string().trim().max(60).op
 
 /** Widget: guests get only the current version. */
 export type WidgetVersion = { number: number; name: string };
-export type WidgetVersionsResponse = { versions: WidgetVersion[]; current: number };
+export type WidgetVersionsResponse = {
+  versions: WidgetVersion[];
+  current: number;
+  /** Guests only: where the current round stands. Absent from an API deployed before approvals. */
+  approval?: RoundApproval;
+};
+/** The current round as the client sees it in the approval dialog. */
+export type RoundApproval = {
+  /** Open comments on all pages of the round. */
+  open: number;
+  /** When this guest approved the round, or null. */
+  approvedAt: string | null;
+};
+/** Widget: the round a guest approves. Sent so that a round started meanwhile is not approved unseen. */
+export const ApproveRoundSchema = z.object({ round: z.number().int().min(1).max(100_000) });
 
 // ---- Dashboard comments table ----
 

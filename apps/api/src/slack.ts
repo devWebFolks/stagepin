@@ -56,12 +56,39 @@ async function post(webhookUrl: string, payload: unknown): Promise<void> {
   if (!res.ok) throw new Error(`Slack responded ${res.status}: ${(await res.text()).slice(0, 100)}`);
 }
 
-/** Looks up the project's webhook and posts the alert. Never throws: a Slack outage must not fail a comment. */
-async function deliver(env: Env, alert: SlackCommentAlert): Promise<void> {
+export type SlackApprovalAlert = {
+  projectId: string;
+  projectName: string;
+  author: string;
+  round: { number: number; name: string };
+  /** False when the client took the approval back. */
+  approved: boolean;
+  openComments: number;
+};
+
+/** "Dana approved Round 2", with a link to the round's report. */
+export function slackApprovalMessage(alert: SlackApprovalAlert, dashboardUrl: string): { text: string; blocks: unknown[] } {
+  const did = alert.approved ? 'approved' : 'withdrew the approval of';
+  const round = oneLine(alert.round.name);
+  const left = alert.openComments === 1 ? '1 comment is still open.' : `${alert.openComments} comments are still open.`;
+  const report = `${dashboardUrl.replace(/\/$/, '')}/projects/${alert.projectId}/rounds/${alert.round.number}`;
+  const lines = [
+    `${alert.approved ? ':white_check_mark: ' : ''}*${escape(oneLine(alert.projectName))}* · ${escape(oneLine(alert.author))} (guest) ${did} *${escape(round)}*`,
+    ...(alert.approved && alert.openComments > 0 ? [left] : []),
+    `<${report}|Open the round report>`,
+  ];
+  return {
+    text: `${oneLine(alert.projectName)}: ${oneLine(alert.author)} ${did} ${round}`,
+    blocks: [{ type: 'section', text: { type: 'mrkdwn', text: lines.join('\n') } }],
+  };
+}
+
+/** Looks up the project's webhook and posts the message. Never throws: a Slack outage must not fail a comment. */
+async function deliver(env: Env, projectId: string, message: { text: string; blocks: unknown[] }): Promise<void> {
   try {
-    const webhookUrl = await slackWebhookFor(env, alert.projectId);
+    const webhookUrl = await slackWebhookFor(env, projectId);
     if (!webhookUrl) return;
-    await post(webhookUrl, { ...slackMessage(alert, env.DASHBOARD_URL), unfurl_links: false, unfurl_media: false });
+    await post(webhookUrl, { ...message, unfurl_links: false, unfurl_media: false });
   } catch (error) {
     console.error('[slack] alert failed', error);
   }
@@ -72,7 +99,13 @@ async function deliver(env: Env, alert: SlackCommentAlert): Promise<void> {
  * project settings, without delaying the response.
  */
 export function notifySlack(env: Env, alert: SlackCommentAlert): void {
-  const sending = deliver(env, alert);
+  const sending = deliver(env, alert.projectId, slackMessage(alert, env.DASHBOARD_URL));
+  env.waitUntil?.(sending);
+}
+
+/** Tells the project's Slack channel that a client approved a round or took that back. */
+export function notifySlackApproval(env: Env, alert: SlackApprovalAlert): void {
+  const sending = deliver(env, alert.projectId, slackApprovalMessage(alert, env.DASHBOARD_URL));
   env.waitUntil?.(sending);
 }
 

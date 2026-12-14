@@ -109,6 +109,13 @@ class Widget {
     this.api.setVersion(this.viewing);
   }
 
+  /** A guest gets the current round and whether they approved it. Without it there is no Approve button. */
+  async loadRound(session: Session): Promise<void> {
+    if (session.kind !== 'guest') return;
+    this.api.setToken(session.token);
+    this.versions = await this.api.versions().catch(() => null);
+  }
+
   /** Switches the version on screen and reloads this page's comments for it. */
   async showVersion(number: number | null): Promise<void> {
     const session = this.session;
@@ -135,6 +142,10 @@ class Widget {
           this.showVersion(n).catch(() => {});
         }}
         initialComments={comments}
+        onApproval={(approval) => {
+          // Kept here too, because moving to another page remounts the app.
+          if (this.versions) this.versions = { ...this.versions, approval };
+        }}
         firstRun={this.firstRun}
         onSessionChange={(next) => {
           this.session = next;
@@ -215,14 +226,16 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
 
   let session = loadSession(projectKey);
   if (session) await widget.loadVersions(session, wantedVersion);
-  let comments = session ? await widget.loadComments(session) : null;
+  // A guest's round does not change which comments load, so the two go together.
+  const load = async (s: Session) => (await Promise.all([widget.loadComments(s), widget.loadRound(s)]))[0];
+  let comments = session ? await load(session) : null;
   if (!comments && reviewToken) {
     try {
       const { token } = await api.guestSession(reviewToken);
       session = { token, kind: 'guest' };
       widget.firstRun = !hintDone();
       saveSession(projectKey, session);
-      comments = await widget.loadComments(session);
+      comments = await load(session);
     } catch {
       // Revoked or unknown link: nothing to show.
     }

@@ -120,3 +120,55 @@ test('a guest sees only the current version', async ({ browser }) => {
   await expect(page.getByRole('combobox', { name: 'Round' })).toHaveCount(0);
   await guest.close();
 });
+
+test('a client approves the round, the team sees it and opens the report', async ({ browser }) => {
+  const reviewUrl = await createReviewLink(member, '/plain/');
+  const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await guest.newPage();
+  await page.goto(reviewUrl);
+
+  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
+  await toolbar.getByRole('button', { name: 'Approve round' }).click();
+  const ask = page.getByRole('dialog', { name: 'Approve Round 2?' });
+  await expect(ask).toContainText(/still open/);
+  const confirm = ask.getByRole('button', { name: 'Approve', exact: true });
+  await expect(confirm).toBeDisabled();
+  // Typing a "c" into the name must not reach the Comment mode shortcut.
+  await ask.getByRole('textbox', { name: 'Your name' }).pressSequentially('Cecilia Client');
+  await confirm.click();
+
+  const record = page.getByRole('dialog', { name: 'You approved Round 2' });
+  await expect(record).toBeVisible();
+  await record.getByRole('button', { name: 'Done' }).click();
+  await expect(record).toHaveCount(0);
+  await page.reload();
+  await expect(toolbar.getByRole('button', { name: 'Approved' })).toBeVisible();
+
+  const dash = await member.newPage();
+  await dash.goto(`${DASHBOARD}/projects`);
+  await dash.getByRole('link', { name: 'Plain fixture' }).click();
+  await expect(dash.getByRole('note')).toContainText('Cecilia Client approved Round 2');
+  await dash.getByRole('link', { name: 'Round report' }).click();
+  await expect(dash.getByRole('heading', { name: 'Round 2 report' })).toBeVisible();
+  await expect(dash.getByRole('note')).toContainText('Cecilia Client approved Round 2');
+  await expect(dash.getByText('Versions: still open')).toBeVisible();
+
+  // The earlier round has its own report, with what was settled in it.
+  await dash.goto(`${dash.url().replace(/\/rounds\/2$/, '/rounds/1')}`);
+  await expect(dash.getByRole('row', { name: /Versions: settled/ })).toBeVisible();
+  await expect(dash.getByText('No client has approved this round.')).toBeVisible();
+
+  // Taking the approval back removes it for the team as well.
+  await page.setViewportSize({ width: 375, height: 700 });
+  await toolbar.getByRole('button', { name: 'Approved' }).click();
+  await record.getByRole('button', { name: 'Withdraw approval' }).click();
+  await expect(ask).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(toolbar.getByRole('button', { name: 'Approve round' })).toBeVisible();
+  await dash.getByRole('link', { name: 'Plain fixture' }).click();
+  await expect(dash.getByRole('row', { name: `Open comment ${kept}` })).toBeVisible();
+  await expect(dash.getByRole('note')).toHaveCount(0);
+
+  await dash.close();
+  await guest.close();
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { slackMessage, type SlackCommentAlert } from '../../src/slack';
+import { slackApprovalMessage, slackMessage, type SlackCommentAlert } from '../../src/slack';
 
 const alert: SlackCommentAlert = {
   projectId: 'p1',
@@ -28,5 +28,23 @@ describe('slackMessage', () => {
     const mrkdwn = (blocks[0] as { text: { text: string } }).text.text;
     expect(mrkdwn).toContain('Anna &amp; Co replied in #7');
     expect(mrkdwn).toContain(`>${'x'.repeat(500)}…`);
+  });
+});
+
+describe('slackApprovalMessage', () => {
+  const approval = { projectId: 'p1', projectName: 'Acme', author: 'Anna <x>', round: { number: 2, name: 'Round 2' }, approved: true, openComments: 1 };
+  const mrkdwn = (message: { blocks: unknown[] }) => (message.blocks[0] as { text: { text: string } }).text.text;
+
+  it('says who approved which round, what is still open, and links the report', () => {
+    const message = slackApprovalMessage(approval, 'https://d/');
+    expect(message.text).toBe('Acme: Anna <x> approved Round 2');
+    expect(mrkdwn(message)).toContain('Anna &lt;x&gt; (guest) approved *Round 2*\n1 comment is still open.');
+    expect(mrkdwn(message)).toContain('<https://d/projects/p1/rounds/2|');
+  });
+
+  it('says when the approval was taken back', () => {
+    const message = slackApprovalMessage({ ...approval, approved: false }, 'https://d');
+    expect(message.text).toBe('Acme: Anna <x> withdrew the approval of Round 2');
+    expect(mrkdwn(message)).not.toContain('still open');
   });
 });
