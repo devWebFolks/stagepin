@@ -201,11 +201,9 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
   // comment link; only without one is the token exchanged for a new guest session.
   const reviewToken = stripParam('review');
   const wantsSignIn = stripParam(BRAND.slug) === 'signin';
-  // The dashboard's "Open site" link names the member, for "Continue as <name>". It is only
-  // a label: signing in still goes through the dashboard popup.
-  const asName = stripParam(`${BRAND.slug}-as`)?.trim().slice(0, 80);
-  const known = loadKnownMember();
-  widget.knownMember = asName ? (known?.name === asName ? known : { name: asName }) : known;
+  // "Continue as <name>" only for a member who has signed in on this site in this browser
+  // before; anyone else (a fresh or private window) sees "Sign in to Stagepin".
+  widget.knownMember = loadKnownMember();
   // Links from the dashboard to a comment in an earlier version open that version.
   const wantedVersion = Number(stripParam(`${BRAND.slug}-version`)) || null;
 

@@ -608,8 +608,8 @@ function PinAvatar({ comment: c }: { comment: CommentDTO }) {
 
 /**
  * Shown with ?stagepin=signin when there is no session: lets a member open the sign-in popup.
- * With a known member (from the dashboard link or an earlier sign-in here) it reads
- * "Continue as <name>" with their avatar.
+ * With a member who signed in here before in this browser it reads "Continue as <name>"
+ * with their avatar.
  */
 export function SignInPrompt({ onSignIn, member }: { onSignIn: () => Promise<void>; member: KnownMember | null }) {
   const [error, setError] = useState<string | null>(null);
