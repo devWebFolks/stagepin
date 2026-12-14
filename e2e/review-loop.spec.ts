@@ -69,6 +69,42 @@ test('a guest comments on a mobile viewport with a pasted screenshot', async () 
   await page.close();
 });
 
+test('a member marks a comment as in review; the client sees who did, the inbox lists it apart', async () => {
+  const site = await member.newPage();
+  await widgetSignIn(site, '/plain/');
+  const thread = await openThread(site, pinNumber);
+  const mark = thread.getByRole('button', { name: 'In review' });
+  await expect(mark).toHaveAttribute('aria-pressed', 'false');
+  await mark.click();
+  await expect(mark).toHaveAttribute('aria-pressed', 'true');
+  await expect(thread).toContainText(/In review by \S/);
+  await site.close();
+
+  // The client sees the mark and has no button for it.
+  const page = await guest.newPage();
+  await page.goto('/plain/');
+  const seen = await openThread(page, pinNumber);
+  await expect(seen).toContainText(/In review by \S/);
+  await expect(seen.getByRole('button', { name: 'In review' })).toHaveCount(0);
+  await page.close();
+
+  const dash = await member.newPage();
+  await dash.goto(`${DASHBOARD}/projects`);
+  await dash.getByRole('link', { name: 'Plain fixture' }).click();
+  const row = dash.getByRole('row', { name: `Open comment ${pinNumber}` });
+  const status = (name: string) => dash.getByRole('group', { name: 'Status' }).getByRole('button', { name });
+  await expect(status('Open')).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await status('In review').click();
+  await expect(row).toContainText(/In review by \S/);
+  // Resolving and taking it back keeps it in review.
+  await row.getByRole('button', { name: `Resolve comment ${pinNumber}` }).click();
+  await expect(row).toHaveCount(0);
+  await dash.getByRole('button', { name: 'Undo' }).click();
+  await expect(row).toContainText(/In review by \S/);
+  await dash.close();
+});
+
 test('a guest resolves a comment, sees their name on it and reopens it', async () => {
   const page = await guest.newPage();
   await page.goto('/plain/');
@@ -98,7 +134,8 @@ test('a guest resolves a comment, sees their name on it and reopens it', async (
 
 test('a member on desktop lands on the element, sees the context and screenshot, resolves', async () => {
   const page = await member.newPage();
-  await widgetSignIn(page, '/plain/');
+  // Signed in by the test above; the session stays in the browser.
+  await page.goto('/plain/');
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 
   await showPanel(page);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CircleCheckIcon, ImageIcon, LaptopIcon, SmartphoneIcon } from 'lucide-react';
+import { CircleCheckIcon, EyeIcon, ImageIcon, LaptopIcon, SmartphoneIcon } from 'lucide-react';
 import type { ProjectCommentRow } from '@stagepin/shared/schemas';
 import { apiBlob } from '../api';
 import { PersonAvatar } from '@/components/person-avatar';
@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 export function StatusBadges({ row }: { row: ProjectCommentRow }) {
   return (
     <span className="flex flex-wrap gap-1">
-      {row.status === 'open' ? <Badge variant="outline">Open</Badge> : <Badge variant="secondary">Resolved</Badge>}
+      {row.status === 'resolved' ? <Badge variant="secondary">Resolved</Badge> : <Badge variant="outline">{row.inReview ? 'In review' : 'Open'}</Badge>}
       {row.archivedAt && <Badge variant="secondary">Archived</Badge>}
     </span>
   );
@@ -29,6 +29,21 @@ export function ResolvedLine({ row: r, withAvatar = false }: { row: ProjectComme
       )}
       Resolved by {r.resolvedBy.name}
       {r.resolvedAt && <> · {formatRelative(r.resolvedAt)}</>}
+    </span>
+  );
+}
+
+/** "In review by Alex · 2 hours ago" on an open thread that waits for the client's check. */
+export function InReviewLine({ row: r, withAvatar = false }: { row: ProjectCommentRow; withAvatar?: boolean }) {
+  if (!r.inReview) return null;
+  return (
+    <span className="inline-flex flex-none items-center gap-1" title={formatDateTime(r.inReview.at)}>
+      {withAvatar ? (
+        <PersonAvatar name={r.inReview.name} src={r.inReview.avatar} className="size-5" />
+      ) : (
+        <EyeIcon className="size-3.5" aria-hidden="true" />
+      )}
+      In review by {r.inReview.name} · {formatRelative(r.inReview.at)}
     </span>
   );
 }

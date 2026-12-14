@@ -35,7 +35,9 @@ import {
   listPages,
   loadThread,
   recentWrites,
+  reopenStatement,
   replyDto,
+  reviewStatement,
 } from '../comments';
 import { decryptText, encryptText, nowIso, randomToken, sha256Hex } from '../crypto';
 import { recentUploads, requireOwnUpload, storeUpload, UPLOADS_PER_MINUTE } from '../uploads';
@@ -254,7 +256,7 @@ widgetRoutes.post('/comments', async (c) => {
   return c.json<CreateCommentResponse>({ comment }, 201);
 });
 
-// Author edits the body or attaches a screenshot once; members and clients change status (root comments only).
+// Author edits the body or attaches a screenshot once; members and clients change status, members put a thread in review (root comments only).
 widgetRoutes.patch('/comments/:id', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
@@ -262,13 +264,17 @@ widgetRoutes.patch('/comments/:id', async (c) => {
   const input = parse(UpdateCommentSchema, await readJson(c));
   const { row, inCurrent } = await commentFor(c, project.id, principal, c.req.param('id'));
   // An earlier version is a record: the only change is reopening, which brings the thread back.
-  const reopening = input.status === 'open' && input.body === undefined && input.screenshotPath === undefined;
+  const reopening = input.status === 'open' && input.body === undefined && input.inReview === undefined && input.screenshotPath === undefined;
   if (!inCurrent && !reopening) throw new ApiFailure('validation', READ_ONLY);
 
   if (input.body !== undefined && !isMine(row, viewer)) {
     throw new ApiFailure('forbidden', 'Only the author can edit a comment');
   }
   if (input.status !== undefined) {
+    if (row.parent_id !== null) throw new ApiFailure('validation', 'Replies have no status');
+  }
+  if (input.inReview !== undefined) {
+    if (principal.kind !== 'member') throw new ApiFailure('forbidden', 'Only the team can mark a comment as in review');
     if (row.parent_id !== null) throw new ApiFailure('validation', 'Replies have no status');
   }
 
@@ -300,10 +306,11 @@ widgetRoutes.patch('/comments/:id', async (c) => {
       ),
     );
   } else if (input.status === 'open' && row.status !== 'open') {
-    statements.push(
-      c.env.DB.prepare("UPDATE comments SET status = 'open', resolved_by = NULL, resolved_by_guest = NULL, resolved_at = NULL WHERE id = ?").bind(row.id),
-    );
+    statements.push(reopenStatement(c.env, row.id, input.inReview === true));
     if (!inCurrent) statements.push(await moveThreadToCurrent(c.env, project.id, row.id));
+  }
+  if (input.inReview !== undefined && principal.kind === 'member') {
+    statements.push(reviewStatement(c.env, row.id, principal.userId, input.inReview));
   }
   if (statements.length > 0) await c.env.DB.batch(statements);
 

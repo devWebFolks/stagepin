@@ -121,7 +121,7 @@ export class WidgetApi {
     return `${path}?${new URLSearchParams({ projectKey: this.projectKey }).toString()}`;
   }
 
-  updateComment(id: string, patch: { body?: string; status?: 'open' | 'resolved'; screenshotPath?: string }): Promise<UpdateCommentResponse> {
+  updateComment(id: string, patch: { body?: string; status?: 'open' | 'resolved'; inReview?: boolean; screenshotPath?: string }): Promise<UpdateCommentResponse> {
     return this.request('PATCH', this.withKey(`/comments/${encodeURIComponent(id)}`), patch);
   }
 

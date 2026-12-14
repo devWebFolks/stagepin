@@ -109,11 +109,13 @@ export const UpdateCommentSchema = z
   .object({
     body: z.string().trim().min(1).max(5000).optional(),
     status: z.enum(['open', 'resolved']).optional(),
+    /** Members only: marks an open thread as done and waiting for the client's check. */
+    inReview: z.boolean().optional(),
     // Attaches a screenshot after creation (the automatic screenshot shows the comment's
     // own numbered pin, and the number only exists once the comment does).
     screenshotPath: z.string().regex(SCREENSHOT_PATH).optional(),
   })
-  .refine((v) => v.body !== undefined || v.status !== undefined || v.screenshotPath !== undefined, {
+  .refine((v) => v.body !== undefined || v.status !== undefined || v.inReview !== undefined || v.screenshotPath !== undefined, {
     message: 'Nothing to update',
   });
 
@@ -158,6 +160,9 @@ export type ResolvedByDTO = {
   avatar: string | null;
 };
 
+/** The member who marked an open thread as in review, and when. */
+export type InReviewDTO = ResolvedByDTO & { at: string };
+
 export type CommentDTO = {
   id: string;
   number: number;
@@ -172,6 +177,8 @@ export type CommentDTO = {
   resolvedAt: string | null;
   /** Who resolved it; null while open, or for threads resolved before this was recorded. */
   resolvedBy: ResolvedByDTO | null;
+  /** Set while an open thread waits for the client's check; absent from an older API. */
+  inReview?: InReviewDTO | null;
   anchor: Anchor;
   context: Context | null;
   hasScreenshot: boolean;
@@ -406,6 +413,7 @@ export type ProjectCommentRow = {
   /** Absent from an API deployed before "resolved by" was shown. */
   resolvedAt?: string | null;
   resolvedBy?: ResolvedByDTO | null;
+  inReview?: InReviewDTO | null;
   viewport: { w: number; h: number } | null;
   /** Display labels from the stored context, such as `Chrome 131.0.6778.86`, `macOS 15.1`, `iPhone (mobile)`. */
   browser: string | null;
@@ -422,18 +430,19 @@ export type ProjectCommentRow = {
 };
 /** Dashboard: one thread with its replies, for the comment sheet. */
 export type ProjectThreadResponse = { comment: CommentDTO };
-/** Dashboard: resolve or reopen, archive or restore a root comment. */
+/** Dashboard: resolve or reopen, mark as in review, archive or restore a root comment. */
 export const UpdateProjectCommentSchema = z
-  .object({ status: z.enum(['open', 'resolved']).optional(), archived: z.boolean().optional() })
-  .refine((v) => v.status !== undefined || v.archived !== undefined, { message: 'Nothing to update' });
+  .object({ status: z.enum(['open', 'resolved']).optional(), inReview: z.boolean().optional(), archived: z.boolean().optional() })
+  .refine((v) => v.status !== undefined || v.inReview !== undefined || v.archived !== undefined, { message: 'Nothing to update' });
 /** The same change for several comments. */
 export const UpdateProjectCommentsSchema = z
   .object({
     ids: z.array(z.uuid()).min(1).max(200),
     status: z.enum(['open', 'resolved']).optional(),
+    inReview: z.boolean().optional(),
     archived: z.boolean().optional(),
   })
-  .refine((v) => v.status !== undefined || v.archived !== undefined, { message: 'Nothing to update' });
+  .refine((v) => v.status !== undefined || v.inReview !== undefined || v.archived !== undefined, { message: 'Nothing to update' });
 export type UpdateProjectCommentInput = z.infer<typeof UpdateProjectCommentSchema>;
 
 export type ProjectCommentsResponse = { comments: ProjectCommentRow[] };

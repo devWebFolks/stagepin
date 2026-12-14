@@ -6,12 +6,14 @@ import {
   ChevronUpIcon,
   CircleCheckIcon,
   ExternalLinkIcon,
+  EyeIcon,
+  EyeOffIcon,
   ImageIcon,
   RotateCcwIcon,
 } from 'lucide-react';
 import type { CommentDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
 import { api, apiBlob } from '../api';
-import { ResolvedLine, StatusBadges, environmentLines } from './comment-parts';
+import { InReviewLine, ResolvedLine, StatusBadges, environmentLines } from './comment-parts';
 import { ErrorText } from '@/components/page';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -118,6 +120,14 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                 <dd className="truncate font-mono text-xs leading-5">{row.pageUrl}</dd>
                 <dt className="text-muted-foreground">Round</dt>
                 <dd>{row.versionName ?? '—'}</dd>
+                {row.inReview && (
+                  <>
+                    <dt className="text-muted-foreground">In review</dt>
+                    <dd>
+                      <InReviewLine row={row} withAvatar />
+                    </dd>
+                  </>
+                )}
                 {row.status === 'resolved' && row.resolvedBy && (
                   <>
                     <dt className="text-muted-foreground">Resolved</dt>
@@ -160,6 +170,12 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                 {row.status === 'open' ? <CircleCheckIcon data-icon="inline-start" /> : <RotateCcwIcon data-icon="inline-start" />}
                 {row.status === 'open' ? 'Resolve' : 'Reopen'}
               </Button>
+              {row.status === 'open' && !row.archivedAt && (
+                <Button variant="outline" disabled={busy} onClick={() => onUpdate({ inReview: !row.inReview })}>
+                  {row.inReview ? <EyeOffIcon data-icon="inline-start" /> : <EyeIcon data-icon="inline-start" />}
+                  {row.inReview ? 'Back to open' : 'In review'}
+                </Button>
+              )}
               <Button variant="outline" disabled={busy} onClick={() => onUpdate({ archived: !row.archivedAt })}>
                 {row.archivedAt ? <ArchiveRestoreIcon data-icon="inline-start" /> : <ArchiveIcon data-icon="inline-start" />}
                 {row.archivedAt ? 'Restore' : 'Archive'}

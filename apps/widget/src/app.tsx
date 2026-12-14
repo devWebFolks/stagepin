@@ -336,6 +336,10 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       // Like Figma: a resolved comment leaves the canvas, so its popover closes.
       if (status === 'resolved' && c.id === selectedId) setSelectedId(null);
     },
+    setInReview: async (c, on) => {
+      const res = await api.updateComment(c.id, { inReview: on });
+      if ('comment' in res) update((list) => replaceRoot(list, res.comment));
+    },
     editBody: async (id, body) => {
       const res = await api.updateComment(id, { body });
       if ('comment' in res) update((list) => replaceRoot(list, res.comment));

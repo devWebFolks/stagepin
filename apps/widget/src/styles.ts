@@ -376,6 +376,10 @@ img.avatar { object-fit: cover; background: var(--line); }
 /* "Resolved by Dana · 2h ago": a quiet line with a check, under the comment text. */
 .resolved-by { display: flex; align-items: center; gap: 4px; margin-top: 6px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resolved-by::before { content: '✓'; color: var(--accent); font-weight: 600; }
+/* "In review by Alex · 2h ago" on an open comment that waits for a check. */
+.in-review { display: flex; align-items: center; gap: 5px; margin-top: 6px; color: var(--accent); font-size: 12px; font-weight: 500; min-width: 0; }
+.in-review svg { flex: none; }
+.in-review span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Resolve sits in the card's top right corner, shown for the hovered or selected card. */
 .card .resolve { position: absolute; top: 10px; right: 10px; opacity: 0; }
 .card:hover .resolve, .card.selected .resolve, .card .resolve:focus-visible, .card .resolve.on { opacity: 1; }

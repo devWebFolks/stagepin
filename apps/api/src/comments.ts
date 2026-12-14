@@ -4,6 +4,7 @@ import {
   type CommentDTO,
   type CommentReplyDTO,
   type CommentStatus,
+  type InReviewDTO,
   type PageCount,
   type ProjectCommentRow,
   type ResolvedByDTO,
@@ -35,13 +36,17 @@ export type CommentRow = {
   author_avatar_v: string | null;
 } & ResolverColumns;
 
-/** Who resolved a thread: a member, looked up from users, or a client. */
+/** Who resolved a thread (a member, looked up from users, or a client) and who put it in review. */
 type ResolverColumns = {
   resolved_by: string | null;
   resolver_member: string | null;
   resolver_avatar_v: string | null;
   resolved_by_guest: string | null;
   resolver_guest: string | null;
+  review_by: string | null;
+  review_at: string | null;
+  reviewer_name: string | null;
+  reviewer_avatar_v: string | null;
 };
 
 function resolvedBy(row: ResolverColumns & { status: CommentStatus | null }): ResolvedByDTO | null {
@@ -52,16 +57,23 @@ function resolvedBy(row: ResolverColumns & { status: CommentStatus | null }): Re
   return null;
 }
 
+function inReview(row: ResolverColumns & { status: CommentStatus | null }): InReviewDTO | null {
+  if (row.status !== 'open' || !row.review_at) return null;
+  return { name: row.reviewer_name ?? 'the team', avatar: avatarPath(row.review_by, row.reviewer_avatar_v), at: row.review_at };
+}
+
 export type Author = { userId: string } | { guestId: string };
 
 const RESOLVER = `(SELECT COALESCE(ru.display_name, split_part(ru.email, '@', 1)) FROM users ru WHERE ru.id = comments.resolved_by) AS resolver_member,
   (SELECT ru.avatar_updated_at FROM users ru WHERE ru.id = comments.resolved_by) AS resolver_avatar_v,
-  (SELECT rg.display_name FROM guests rg WHERE rg.id = comments.resolved_by_guest) AS resolver_guest`;
+  (SELECT rg.display_name FROM guests rg WHERE rg.id = comments.resolved_by_guest) AS resolver_guest,
+  (SELECT COALESCE(rv.display_name, split_part(rv.email, '@', 1)) FROM users rv WHERE rv.id = comments.review_by) AS reviewer_name,
+  (SELECT rv.avatar_updated_at FROM users rv WHERE rv.id = comments.review_by) AS reviewer_avatar_v`;
 
 const COLUMNS = `id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
   author_name, body, status, resolved_at, anchor, context, screenshot_path, version_id, created_at,
   (SELECT u.avatar_updated_at FROM users u WHERE u.id = comments.author_user_id) AS author_avatar_v,
-  resolved_by, resolved_by_guest, ${RESOLVER}`;
+  resolved_by, resolved_by_guest, review_by, review_at, ${RESOLVER}`;
 
 // What the widget may see: not deleted, not archived, and not a reply of an archived thread.
 const LIVE = `deleted_at IS NULL AND archived_at IS NULL
@@ -107,6 +119,7 @@ function toRoot(row: CommentRow, replies: CommentReplyDTO[], viewer: Author): Co
     status: row.status ?? 'open',
     resolvedAt: row.resolved_at,
     resolvedBy: resolvedBy(row),
+    inReview: inReview(row),
     anchor: AnchorSchema.parse(JSON.parse(row.anchor ?? 'null')),
     context: parseContext(row.context),
     hasScreenshot: row.screenshot_path !== null,
@@ -306,7 +319,7 @@ export async function recentWrites(env: Env, author: Author): Promise<number> {
 export async function listProjectCommentRows(env: Env, projectId: string): Promise<ProjectCommentRow[]> {
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.body, c.status, c.context, c.archived_at, c.created_at,
-            c.resolved_at, c.resolved_by, c.resolved_by_guest, ${RESOLVER.replaceAll('comments.', 'c.')},
+            c.resolved_at, c.resolved_by, c.resolved_by_guest, c.review_by, c.review_at, ${RESOLVER.replaceAll('comments.', 'c.')},
             c.screenshot_path IS NOT NULL AS has_screenshot, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
             (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL) AS replies,
             v.number AS version_number, v.name AS version_name
@@ -349,6 +362,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       status: r.status,
       resolvedAt: r.resolved_at,
       resolvedBy: resolvedBy(r),
+      inReview: inReview(r),
       viewport: context?.viewport ?? null,
       browser: context?.browser ? browserLabel(context) : null,
       os: context?.os ? osLabel(context) : null,
@@ -363,7 +377,27 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
 }
 
 /**
- * Dashboard actions on a root comment: resolve or reopen (same effect as in the widget),
+ * Opens a resolved thread again. It needs work again, so a mark from before it was
+ * resolved goes too, unless `keepReview` takes a resolve back.
+ */
+export function reopenStatement(env: Env, id: string, keepReview: boolean) {
+  const review = keepReview ? '' : ', review_by = NULL, review_at = NULL';
+  return env.DB.prepare(
+    `UPDATE comments SET status = 'open', resolved_by = NULL, resolved_by_guest = NULL, resolved_at = NULL${review} WHERE id = ?`,
+  ).bind(id);
+}
+
+/** Puts an open thread in review or takes it out. Who did it first stays on record. */
+export function reviewStatement(env: Env, id: string, userId: string, on: boolean) {
+  return on
+    ? env.DB.prepare(
+        "UPDATE comments SET review_by = ?, review_at = ? WHERE id = ? AND status = 'open' AND review_at IS NULL",
+      ).bind(userId, new Date().toISOString(), id)
+    : env.DB.prepare("UPDATE comments SET review_by = NULL, review_at = NULL WHERE id = ? AND status = 'open'").bind(id);
+}
+
+/**
+ * Dashboard actions on a root comment: resolve or reopen, put in review (same effect as in the widget),
  * archive or restore. Returns false when the project has no such root comment.
  */
 export async function updateRootComment(
@@ -371,7 +405,7 @@ export async function updateRootComment(
   projectId: string,
   id: string,
   userId: string,
-  input: { status?: CommentStatus; archived?: boolean },
+  input: { status?: CommentStatus | undefined; inReview?: boolean | undefined; archived?: boolean | undefined },
 ): Promise<boolean> {
   const row = await env.DB.prepare(
     'SELECT status, archived_at FROM comments WHERE id = ? AND project_id = ? AND parent_id IS NULL AND deleted_at IS NULL',
@@ -386,9 +420,10 @@ export async function updateRootComment(
       env.DB.prepare("UPDATE comments SET status = 'resolved', resolved_by = ?, resolved_at = ? WHERE id = ?").bind(userId, now, id),
     );
   } else if (input.status === 'open' && row.status !== 'open') {
-    statements.push(env.DB.prepare("UPDATE comments SET status = 'open', resolved_by = NULL, resolved_by_guest = NULL, resolved_at = NULL WHERE id = ?").bind(id));
+    statements.push(reopenStatement(env, id, input.inReview === true));
     statements.push(await moveThreadToCurrent(env, projectId, id));
   }
+  if (input.inReview !== undefined) statements.push(reviewStatement(env, id, userId, input.inReview));
   if (input.archived === true && !row.archived_at) {
     statements.push(env.DB.prepare('UPDATE comments SET archived_at = ? WHERE id = ?').bind(now, id));
   } else if (input.archived === false && row.archived_at) {

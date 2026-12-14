@@ -4,6 +4,8 @@ import {
   ArchiveRestoreIcon,
   ChevronDownIcon,
   CircleCheckIcon,
+  EyeIcon,
+  EyeOffIcon,
   LayersIcon,
   MessageSquareIcon,
   PlusIcon,
@@ -23,7 +25,7 @@ import type {
   VersionsResponse,
 } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { EnvironmentLine, ResolvedLine, StatusBadges, Thumbnail } from './comment-parts';
+import { EnvironmentLine, InReviewLine, ResolvedLine, StatusBadges, Thumbnail } from './comment-parts';
 import { CommentSheet } from './comment-sheet';
 import { NextRoundDialog } from './next-round-dialog';
 import { EmptyState, ErrorText, TableSkeleton } from '@/components/page';
@@ -48,9 +50,9 @@ import { formatDateTime, formatRelative } from '@/lib/format';
 import { markSeen } from '@/lib/seen';
 import { PersonAvatar } from '@/components/person-avatar';
 
-const STATUSES = ['open', 'resolved', 'archived'] as const;
+const STATUSES = ['open', 'review', 'resolved', 'archived'] as const;
 type Status = (typeof STATUSES)[number];
-const STATUS_LABELS: Record<Status, string> = { open: 'Open', resolved: 'Resolved', archived: 'Archived' };
+const STATUS_LABELS: Record<Status, string> = { open: 'Open', review: 'In review', resolved: 'Resolved', archived: 'Archived' };
 
 /** Empty page and author mean all of them. Round: the current one, all, or one by number. */
 type Filters = { status: Status; page: string; author: string; round: string };
@@ -80,7 +82,7 @@ function writeFilters(filters: Filters) {
   history.replaceState(history.state, '', `${location.pathname}${query ? `?${query}` : ''}`);
 }
 
-const statusOf = (r: ProjectCommentRow): Status => (r.archivedAt ? 'archived' : r.status);
+const statusOf = (r: ProjectCommentRow): Status => (r.archivedAt ? 'archived' : r.inReview ? 'review' : r.status);
 const plural = (n: number) => `${n} ${n === 1 ? 'comment' : 'comments'}`;
 
 /**
@@ -155,10 +157,27 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
     if (!first || !(await update(targets.map((r) => r.id), change))) return;
     const what = targets.length === 1 ? `Comment #${first.number}` : plural(targets.length);
     const done =
-      change.status === 'resolved' ? 'resolved' : change.status === 'open' ? 'reopened' : change.archived ? 'archived' : 'restored';
+      change.status === 'resolved'
+        ? 'resolved'
+        : change.status === 'open'
+          ? 'reopened'
+          : change.inReview !== undefined
+            ? change.inReview
+              ? 'in review'
+              : 'back to open'
+            : change.archived
+              ? 'archived'
+              : 'restored';
     // Reopening moves a comment into the current round, which cannot be taken back.
     const undo: UpdateProjectCommentInput | null =
-      change.status === 'open' ? null : change.status === 'resolved' ? { status: 'open' } : { archived: !change.archived };
+      change.status === 'open'
+        ? null
+        : change.status === 'resolved'
+          ? // The selection is from one tab, so all of it was in review or none of it.
+            { status: 'open', ...(first.inReview ? { inReview: true } : {}) }
+          : change.inReview !== undefined
+            ? { inReview: !change.inReview }
+            : { archived: !change.archived };
     toast.success(
       `${what} ${done}`,
       undo ? { action: { label: 'Undo', onClick: () => void update(targets.map((r) => r.id), undo) } } : undefined,
@@ -237,8 +256,8 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
 
       {visible.length === 0 ? (
         <EmptyState
-          icon={narrowed ? <SearchXIcon /> : filters.status === 'open' ? <CircleCheckIcon /> : <ArchiveIcon />}
-          title={narrowed ? 'No comments match these filters' : `No ${filters.status} comments here`}
+          icon={narrowed ? <SearchXIcon /> : filters.status === 'open' ? <CircleCheckIcon /> : filters.status === 'review' ? <EyeIcon /> : <ArchiveIcon />}
+          title={narrowed ? 'No comments match these filters' : filters.status === 'review' ? 'No comments in review here' : `No ${filters.status} comments here`}
         >
           {narrowed && (
             <Button variant="outline" className="mt-2" onClick={() => filter({ page: '', author: '' })}>
@@ -301,6 +320,7 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
                           <span className="truncate font-mono">{r.pagePath}</span>
                           <EnvironmentLine row={r} />
+                          <InReviewLine row={r} />
                           <ResolvedLine row={r} />
                           {r.replies > 0 && (
                             <span>
@@ -328,6 +348,16 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
                   </TableCell>
                   <TableCell className="pr-4" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1">
+                      {!r.archivedAt && r.status === 'open' && (
+                        <RowAction
+                          label={r.inReview ? `Move comment ${r.number} back to open` : `Mark comment ${r.number} as in review`}
+                          hint={r.inReview ? 'Back to open' : 'Mark as in review'}
+                          disabled={busy}
+                          onClick={() => act([r], { inReview: !r.inReview })}
+                        >
+                          {r.inReview ? <EyeOffIcon /> : <EyeIcon />}
+                        </RowAction>
+                      )}
                       {!r.archivedAt && (
                         <Button
                           variant="outline"
@@ -368,9 +398,15 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
             {chosen.length} selected
           </span>
           {filters.status !== 'archived' && (
-            <Button size="sm" disabled={busy} onClick={() => act(chosen, { status: filters.status === 'open' ? 'resolved' : 'open' })}>
-              {filters.status === 'open' ? <CircleCheckIcon data-icon="inline-start" /> : <RotateCcwIcon data-icon="inline-start" />}
-              {filters.status === 'open' ? 'Resolve' : 'Reopen'} {chosen.length}
+            <Button size="sm" disabled={busy} onClick={() => act(chosen, { status: filters.status === 'resolved' ? 'open' : 'resolved' })}>
+              {filters.status === 'resolved' ? <RotateCcwIcon data-icon="inline-start" /> : <CircleCheckIcon data-icon="inline-start" />}
+              {filters.status === 'resolved' ? 'Reopen' : 'Resolve'} {chosen.length}
+            </Button>
+          )}
+          {(filters.status === 'open' || filters.status === 'review') && (
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => act(chosen, { inReview: filters.status === 'open' })}>
+              {filters.status === 'open' ? <EyeIcon data-icon="inline-start" /> : <EyeOffIcon data-icon="inline-start" />}
+              {filters.status === 'open' ? 'In review' : 'Back to open'}
             </Button>
           )}
           <Button size="sm" variant="outline" disabled={busy} onClick={() => act(chosen, { archived: filters.status !== 'archived' })}>

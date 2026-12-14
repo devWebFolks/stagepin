@@ -3,7 +3,7 @@ import { browserLabel, deviceLabel, osLabel, viewportLabel } from '@stagepin/sha
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
-import type { CardActions, PlacementStatus } from './panel';
+import { EyeIcon, InReviewLine, type CardActions, type PlacementStatus } from './panel';
 import { errorMessage, exactTime, relativeTime } from './util';
 
 const WIDTH = 360;
@@ -284,6 +284,20 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
               <circle cx="13" cy="8" r="1.4" />
             </svg>
           </button>
+          {/* `inReview` is missing from an API that does not know it yet. */}
+          {isMember && !readOnly && c.status === 'open' && c.inReview !== undefined && (
+            <button
+              type="button"
+              class={`tool${c.inReview ? ' on' : ''}`}
+              aria-label="In review"
+              aria-pressed={c.inReview !== null}
+              title={c.inReview ? 'Take out of review' : 'Mark as in review'}
+              disabled={busy}
+              onClick={() => run(() => actions.setInReview(c, !c.inReview), 'Could not update')}
+            >
+              <EyeIcon />
+            </button>
+          )}
           {!readOnly && (
             <button
               type="button"
@@ -378,6 +392,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
                 </span>
               )}
               {status === 'detached' && <span class="badge">Location not found</span>}
+              {c.inReview && <InReviewLine mark={c.inReview} />}
               {c.status === 'resolved' && c.resolvedBy && (
                 <span class="resolved-by" title={c.resolvedAt ? exactTime(c.resolvedAt) : undefined}>
                   Resolved by {c.resolvedBy.name}

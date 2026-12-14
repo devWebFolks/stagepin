@@ -125,6 +125,48 @@ describe('resolved by', () => {
   });
 });
 
+describe('in review', () => {
+  it('a member marks an open thread; rounds, resolving and reopening treat it as unresolved', async () => {
+    const memberToken = async (session: string) =>
+      (await dash('POST', '/widget/member-token', session, { projectKey: project.publicKey, origin: STAGING })).body.token as string;
+    const token = await memberToken(dev);
+    const posted = await widget('POST', '/comments', token, {
+      projectKey: project.publicKey,
+      pageUrl: `${STAGING}/review/`,
+      body: 'Check the footer',
+      anchor,
+      context,
+    });
+    expect(posted.body.comment.inReview).toBeNull();
+    const id = posted.body.comment.id as string;
+    const patch = (body: object, as = token) => widget('PATCH', `/comments/${id}?projectKey=${project.publicKey}`, as, body);
+    const row = async () =>
+      (await dash('GET', `/projects/${project.id}/comments`, owner)).body.comments.find((r: { id: string }) => r.id === id);
+
+    const marked = await patch({ inReview: true });
+    const mark = { name: 'Dana Dev', avatar: null, at: expect.any(String) };
+    expect(marked.body.comment).toMatchObject({ status: 'open', inReview: mark });
+    expect(await row()).toMatchObject({ status: 'open', inReview: mark });
+    // A second press by someone else does not take it over.
+    expect((await patch({ inReview: true }, await memberToken(owner))).body.comment.inReview.name).toBe('Dana Dev');
+
+    // Resolving hides the mark; undoing the resolve brings it back, a plain reopen does not.
+    const inbox = (change: object) => dash('PATCH', `/projects/${project.id}/comments`, owner, { ids: [id], ...change });
+    await inbox({ status: 'resolved' });
+    expect(await row()).toMatchObject({ status: 'resolved', inReview: null });
+    await inbox({ status: 'open', inReview: true });
+    expect(await row()).toMatchObject({ status: 'open', inReview: { name: 'Dana Dev' } });
+    await inbox({ status: 'resolved' });
+    await inbox({ status: 'open' });
+    expect(await row()).toMatchObject({ status: 'open', inReview: null });
+
+    await inbox({ inReview: true });
+    expect((await row()).inReview.name).toBe('Alex Lebid');
+    await inbox({ inReview: false });
+    expect((await row()).inReview).toBeNull();
+  });
+});
+
 describe('removing people', () => {
   it('the owner removes a member, who then loses access', async () => {
     const removed = await dash('DELETE', `/projects/${project.id}/members/${devUserId}`, owner);

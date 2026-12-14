@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { CommentDTO } from '@stagepin/shared/schemas';
+import type { CommentDTO, InReviewDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import { exactTime, relativeTime } from './util';
@@ -13,6 +13,8 @@ export type CardActions = {
   /** Outlines the comment's element on the page while its card is pointed at or focused. */
   highlight: (c: CommentDTO | null) => void;
   setStatus: (c: CommentDTO, status: 'open' | 'resolved') => Promise<void>;
+  /** Members only: an open comment is done and waits for the client's check, or not yet. */
+  setInReview: (c: CommentDTO, on: boolean) => Promise<void>;
   editBody: (id: string, body: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
   reply: (c: CommentDTO, body: string, name?: string) => Promise<void>;
@@ -146,6 +148,27 @@ function Thumb({ id, load }: { id: string; load: (id: string) => Promise<Blob> }
   );
 }
 
+/** "In review by Alex · 2h ago": the team is done with it and the client is to check. */
+export function InReviewLine({ mark }: { mark: InReviewDTO }) {
+  return (
+    <span class="in-review" title={`Done by the team, waiting for a check. ${exactTime(mark.at)}`}>
+      <EyeIcon size={13} />
+      <span>
+        In review by {mark.name} · {relativeTime(mark.at)}
+      </span>
+    </span>
+  );
+}
+
+export function EyeIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
+      <path d="M1.5 8S3.9 3.6 8 3.6 14.5 8 14.5 8 12.1 12.4 8 12.4 1.5 8 1.5 8z" />
+      <circle cx="8" cy="8" r="2" />
+    </svg>
+  );
+}
+
 /**
  * A compact list entry: who and when, then up to three lines of the comment, then its
  * screenshot and replies. Clicking it goes to the comment and opens its thread.
@@ -183,6 +206,7 @@ function CommentCard({ comment: c, selected, status, showPage, readOnly, actions
           </span>
         )}
         {status === 'detached' && <span class="badge">Location not found</span>}
+        {c.inReview && <InReviewLine mark={c.inReview} />}
         {c.status === 'resolved' && c.resolvedBy && (
           <span class="resolved-by" title={c.resolvedAt ? exactTime(c.resolvedAt) : undefined}>
             Resolved by {c.resolvedBy.name}
