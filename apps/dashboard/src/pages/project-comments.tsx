@@ -4,7 +4,6 @@ import {
   ArchiveRestoreIcon,
   ChevronDownIcon,
   CircleCheckIcon,
-  FileTextIcon,
   LayersIcon,
   MessageSquareIcon,
   PlusIcon,
@@ -24,11 +23,9 @@ import type {
   VersionsResponse,
 } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { navigate } from '../router';
 import { EnvironmentLine, ResolvedLine, StatusBadges, Thumbnail } from './comment-parts';
 import { CommentSheet } from './comment-sheet';
 import { NextRoundDialog } from './next-round-dialog';
-import { ApprovalNote, ReportLink, reportPath } from './round-approval';
 import { EmptyState, ErrorText, TableSkeleton } from '@/components/page';
 import { RowAction } from '@/components/row-action';
 import { Button } from '@/components/ui/button';
@@ -170,20 +167,16 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
 
   if (rows === null || versions === null) return error ? <ErrorText>{error}</ErrorText> : <TableSkeleton />;
   if (rows.length === 0) {
-    const [first] = versions;
     return (
-      <div className="flex flex-col gap-4">
-        {first && <ApprovalNote round={first} rows={rows} />}
-        <EmptyState icon={<MessageSquareIcon />} title="No comments yet">
-          <p>The widget is on the site. Send the link to your client, or open the site and leave the first comment.</p>
-          {!project.archivedAt && (
-            <Button variant="outline" className="mt-4" onClick={onShare}>
-              <Share2Icon data-icon="inline-start" />
-              Get the link
-            </Button>
-          )}
-        </EmptyState>
-      </div>
+      <EmptyState icon={<MessageSquareIcon />} title="No comments yet">
+        <p>The widget is on the site. Send the link to your client, or open the site and leave the first comment.</p>
+        {!project.archivedAt && (
+          <Button variant="outline" className="mt-4" onClick={onShare}>
+            <Share2Icon data-icon="inline-start" />
+            Get the link
+          </Button>
+        )}
+      </EmptyState>
     );
   }
 
@@ -213,11 +206,6 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
   return (
     <div className="flex flex-col gap-4">
       {error && <ErrorText>{error}</ErrorText>}
-      {round && (
-        <ApprovalNote round={round} rows={inRound}>
-          <ReportLink projectId={project.id} round={round.number} />
-        </ApprovalNote>
-      )}
       <div className="flex flex-wrap items-center gap-2">
         <ToggleGroup
           aria-label="Status"
@@ -242,7 +230,6 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
             value={filters.round}
             label={filters.round === ALL ? 'All rounds' : (round?.name ?? 'Round')}
             onChange={(value) => filter({ round: value })}
-            onReport={round && (() => navigate(reportPath(project.id, round.number)))}
             onNext={() => setNextRound(true)}
           />
         )}
@@ -451,17 +438,9 @@ function FilterSelect({ label, all, values, value, onChange }: FilterSelectProps
   );
 }
 
-type RoundMenuProps = {
-  versions: VersionDTO[];
-  value: string;
-  label: string;
-  onChange: (value: string) => void;
-  /** Opens the report of the round on screen; absent while all rounds are shown. */
-  onReport: (() => void) | undefined;
-  onNext: () => void;
-};
+type RoundMenuProps = { versions: VersionDTO[]; value: string; label: string; onChange: (value: string) => void; onNext: () => void };
 
-function RoundMenu({ versions, value, label, onChange, onReport, onNext }: RoundMenuProps) {
+function RoundMenu({ versions, value, label, onChange, onNext }: RoundMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" className="sm:ml-auto" aria-label={`Round: ${label}`} />}>
@@ -474,10 +453,7 @@ function RoundMenu({ versions, value, label, onChange, onReport, onNext }: Round
           {versions.map((v, i) => (
             <DropdownMenuRadioItem key={v.number} closeOnClick value={i === 0 ? 'current' : String(v.number)}>
               <span className="truncate">{v.name}</span>
-              <span className="flex-none text-xs text-muted-foreground">
-                {i === 0 ? 'current' : 'team only'}
-                {v.approvals?.length ? ', approved' : ''}
-              </span>
+              <span className="text-xs text-muted-foreground">{i === 0 ? 'current' : 'team only'}</span>
             </DropdownMenuRadioItem>
           ))}
           {versions.length > 1 && (
@@ -487,12 +463,6 @@ function RoundMenu({ versions, value, label, onChange, onReport, onNext }: Round
           )}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        {onReport && (
-          <DropdownMenuItem onClick={onReport}>
-            <FileTextIcon />
-            {label} report
-          </DropdownMenuItem>
-        )}
         <DropdownMenuItem onClick={onNext}>
           <PlusIcon />
           Start next round…

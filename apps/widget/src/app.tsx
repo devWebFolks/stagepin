@@ -2,9 +2,8 @@ import { avatarColor, initial } from './initial';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
-import type { CommentDTO, CommentReplyDTO, RoundApproval, WidgetVersionsResponse } from '@stagepin/shared/schemas';
+import type { CommentDTO, CommentReplyDTO, WidgetVersionsResponse } from '@stagepin/shared/schemas';
 import type { WidgetApi } from './api';
-import { ApproveDialog } from './approve';
 import { captureViewport } from './auto-capture';
 import { Avatar, avatarSrc } from './avatar';
 import { Composer } from './composer';
@@ -58,12 +57,11 @@ type Props = {
   session: Session;
   initialComments: CommentDTO[];
   onSessionChange: (session: Session) => void;
-  /** Members: every version, newest first. Guests: the current one and their approval of it. */
+  /** Members only: every version, newest first. */
   versions: WidgetVersionsResponse | null;
   /** The earlier version on screen, or null for the current one. */
   viewing: number | null;
   onVersion: (number: number) => void;
-  onApproval: (approval: RoundApproval) => void;
   /** A guest who has just arrived by the review link: start in Comment mode. */
   firstRun: boolean;
 };
@@ -125,13 +123,10 @@ function removeAny(list: CommentDTO[], id: string): CommentDTO[] {
   return list.filter((c) => c.id !== id).map((c) => (c.replies.some((r) => r.id === id) ? { ...c, replies: c.replies.filter((r) => r.id !== id) } : c));
 }
 
-export function App({ api, host, session: initialSession, initialComments, onSessionChange, versions, viewing, onVersion, onApproval, firstRun }: Props) {
+export function App({ api, host, session: initialSession, initialComments, onSessionChange, versions, viewing, onVersion, firstRun }: Props) {
   // An earlier round is a record of a past round: it can be read, not changed.
   const readOnly = viewing !== null;
   const viewingName = versions?.versions.find((v) => v.number === viewing)?.name ?? `Round ${viewing}`;
-  const round = versions?.versions.find((v) => v.number === versions.current);
-  const [approval, setApproval] = useState(versions?.approval);
-  const [approving, setApproving] = useState(false);
   const [session, setSession] = useState(initialSession);
   const [comments, setComments] = useState(initialComments);
   const [all, setAll] = useState<CommentDTO[] | null>(null);
@@ -276,7 +271,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const toolbar = useRef<HTMLDivElement>(null);
   const onShortcut = useRef<(e: KeyboardEvent) => void>(() => undefined);
   onShortcut.current = (e) => {
-    if (e.key.toLowerCase() !== 'c' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || draft || approving) return;
+    if (e.key.toLowerCase() !== 'c' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || draft) return;
     const from = e.composedPath()[0];
     if (from instanceof HTMLElement && (from.isContentEditable || from.closest('input, textarea, select'))) return;
     // The widget's shadow root is closed, so its own fields never show up in the event's path.
@@ -310,22 +305,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     const next: Session = { ...session, displayName: me.displayName };
     setSession(next);
     onSessionChange(next);
-  };
-
-  const keepApproval = (next: RoundApproval) => {
-    setApproval(next);
-    onApproval(next);
-  };
-
-  const openApproval = () => {
-    setDraft(null);
-    setSelectedId(null);
-    setApproving(true);
-    // Comments may have been added or resolved since the page loaded.
-    api
-      .versions()
-      .then((fresh) => fresh.approval && fresh.current === round?.number && keepApproval(fresh.approval))
-      .catch(() => undefined);
   };
 
   const switchMode = (next: Mode) => {
@@ -500,7 +479,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           tab={tab}
           scope={scope}
           counts={counts}
-          isMember={isMember && !readOnly}
+          readOnly={readOnly}
           selectedId={selectedId}
           statusOf={statusOf}
           actions={actions}
@@ -599,32 +578,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
             <span class="thumb" />
           </span>
         </button>
-        {session.kind === 'guest' && round && approval && (
-          <button type="button" class={`approve-button${approval.approvedAt ? ' done' : ''}`} aria-haspopup="dialog" onClick={openApproval}>
-            {approval.approvedAt ? (
-              <>
-                <CheckIcon />
-                Approved
-              </>
-            ) : (
-              'Approve round'
-            )}
-          </button>
-        )}
       </div>
-
-      {approving && round && approval && (
-        <ApproveDialog
-          roundName={round.name}
-          approval={approval}
-          needsName={needsName}
-          onSubmit={async (approved, name) => {
-            await ensureName(name);
-            keepApproval(await api.setApproval(round.number, approved));
-          }}
-          onClose={() => setApproving(false)}
-        />
-      )}
     </>
   );
 }
@@ -633,14 +587,6 @@ function CommentIcon() {
   return (
     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
       <path d="M2.5 3.5h11v7.5H7.2L4.5 13.5V11h-2z" />
-    </svg>
-  );
-}
-
-function CheckIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M3.5 8.5l3 3 6-7" />
     </svg>
   );
 }

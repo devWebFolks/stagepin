@@ -10,7 +10,6 @@ import { SignIn } from './pages/SignIn';
 import { SignUp } from './pages/SignUp';
 import { Projects } from './pages/Projects';
 import { ProjectPage } from './pages/Project';
-import { RoundReport } from './pages/RoundReport';
 import { WidgetAuth } from './pages/WidgetAuth';
 import { InvitePage } from './pages/Invite';
 import { Logo } from '@/components/logo';
@@ -79,11 +78,10 @@ function App() {
   const email = me.me.user.email;
   const name = memberName(me.me);
   const match = path.match(/^\/projects\/([^/]+)(?:\/(settings|team|links|comments))?$/);
-  const report = path.match(/^\/projects\/([^/]+)\/rounds\/(\d{1,6})$/);
   return (
     <MeContext value={me.me}>
-    <div className="min-h-dvh bg-muted/40 print:bg-background">
-      <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur print:hidden">
+    <div className="min-h-dvh bg-muted/40">
+      <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <a
             href={href('/projects')}
@@ -123,9 +121,7 @@ function App() {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        {report?.[1] ? (
-          <RoundReport id={report[1]} number={Number(report[2])} />
-        ) : match?.[1] ? (
+        {match?.[1] ? (
           <ProjectPage key={match[1]} id={match[1]} tab={match[2] === 'settings' || match[2] === 'team' ? match[2] : 'comments'} share={match[2] === 'links'} />
         ) : <Projects />}
       </main>

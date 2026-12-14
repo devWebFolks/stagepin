@@ -284,7 +284,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
               <circle cx="13" cy="8" r="1.4" />
             </svg>
           </button>
-          {isMember && !readOnly && (
+          {!readOnly && (
             <button
               type="button"
               class={`tool${c.status === 'resolved' ? ' on' : ''}`}

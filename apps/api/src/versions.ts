@@ -1,5 +1,4 @@
 import { nextRoundName, type VersionDTO } from '@stagepin/shared/schemas';
-import { listApprovals } from './approvals';
 import type { Env, WidgetPrincipal } from './env';
 import { ApiFailure } from './errors';
 
@@ -56,8 +55,7 @@ export async function listVersions(env: Env, projectId: string): Promise<Version
   )
     .bind(projectId)
     .all<VersionDTO>();
-  const approvals = await listApprovals(env, projectId);
-  return results.map((v) => ({ ...v, approvals: approvals.get(v.id) ?? [] }));
+  return results;
 }
 
 /**

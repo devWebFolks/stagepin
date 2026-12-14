@@ -11,7 +11,6 @@ import type {
   GuestMeResponse,
   GuestSessionResponse,
   ListCommentsResponse,
-  RoundApproval,
   WidgetVersionsResponse,
 } from '@stagepin/shared/schemas';
 
@@ -48,11 +47,6 @@ export class WidgetApi {
 
   versions(): Promise<WidgetVersionsResponse> {
     return this.request('GET', this.withKey('/versions'));
-  }
-
-  /** A guest signs the round they are looking at off, or takes that back. */
-  setApproval(round: number, approved: boolean): Promise<RoundApproval> {
-    return this.request('POST', this.withKey(approved ? '/approval' : '/approval/withdraw'), { round });
   }
 
   private listQuery(extra: Record<string, string> = {}): string {

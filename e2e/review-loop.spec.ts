@@ -3,7 +3,7 @@ import { API, center, createReviewLink, DASHBOARD, DEV_EMAIL, lastPinNumber, pas
 
 // M2 acceptance: a guest comments on a mobile viewport with a pasted screenshot; a member
 // opens the same URL on desktop, clicks the card, lands on the element, sees `390 × 844`
-// and the screenshot, resolves it. A guest cannot resolve.
+// and the screenshot, resolves it. A guest can resolve and reopen as well.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -69,30 +69,30 @@ test('a guest comments on a mobile viewport with a pasted screenshot', async () 
   await page.close();
 });
 
-test('a guest cannot resolve', async () => {
+test('a guest resolves a comment, sees their name on it and reopens it', async () => {
   const page = await guest.newPage();
   await page.goto('/plain/');
-  await showPanel(page);
-  const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
-  await expect(card).toBeVisible();
-  await expect(card.getByRole('button', { name: /Resolve/ })).toHaveCount(0);
-  // Neither the card nor the thread popover offers Resolve to a guest.
-  await card.getByRole('button', { name: `Show comment ${pinNumber} on the page` }).tap();
-  const thread = page.getByRole('dialog', { name: `Comment ${pinNumber} thread` });
-  await expect(thread).toContainText('Mia');
-  await expect(thread.getByRole('button', { name: 'Resolve' })).toHaveCount(0);
+  const thread = await openThread(page, pinNumber);
+  await thread.getByRole('button', { name: 'Resolve', exact: true }).tap();
+  await expect(thread).toHaveCount(0);
+  await expect(page.locator(`[data-pin-number="${pinNumber}"]`)).toHaveCount(0);
 
-  const token = await page.evaluate((key) => JSON.parse(localStorage.getItem(`stagepin:session:${key}`) ?? '{}').token, PROJECT_KEY);
-  const res = await page.request.get(`${API}/v1/comments?projectKey=${PROJECT_KEY}&path=/plain/`, {
-    headers: { Origin: STAGING, Authorization: `Bearer ${token}` },
-  });
-  const id = (await res.json()).comments.find((c: { number: number }) => c.number === pinNumber).id;
-  const patch = await page.request.patch(`${API}/v1/comments/${id}?projectKey=${PROJECT_KEY}`, {
-    headers: { Origin: STAGING, Authorization: `Bearer ${token}` },
-    data: { status: 'resolved' },
-  });
-  expect(patch.status()).toBe(403);
-  expect((await patch.json()).error.code).toBe('forbidden');
+  await showPanel(page);
+  await page.getByRole('tab', { name: /Resolved/ }).tap();
+  const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
+  await expect(card).toContainText('Resolved by Mia');
+
+  // The team sees who it was.
+  const dash = await member.newPage();
+  await dash.goto(`${DASHBOARD}/projects`);
+  await dash.getByRole('link', { name: 'Plain fixture' }).click();
+  await dash.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'Resolved' }).click();
+  await expect(dash.getByRole('row', { name: `Open comment ${pinNumber}` })).toContainText('Resolved by Mia');
+  await dash.close();
+
+  await card.getByRole('button', { name: `Reopen comment ${pinNumber}` }).tap();
+  await page.getByRole('tab', { name: /Active/ }).tap();
+  await expect(card).toBeVisible();
   await page.close();
 });
 

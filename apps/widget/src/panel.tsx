@@ -28,7 +28,7 @@ type PanelProps = {
   tab: Tab;
   scope: Scope;
   counts: { active: number; resolved: number };
-  isMember: boolean;
+  readOnly: boolean;
   selectedId: string | null;
   statusOf: (c: CommentDTO) => PlacementStatus;
   actions: CardActions;
@@ -79,7 +79,7 @@ export function Panel(props: PanelProps) {
                 selected={c.id === selectedId}
                 status={props.statusOf(c)}
                 showPage={scope === 'all'}
-                isMember={props.isMember}
+                readOnly={props.readOnly}
                 actions={props.actions}
               />
             </li>
@@ -96,7 +96,7 @@ type CardProps = {
   status: PlacementStatus;
   /** In the list of all pages each card names its page. */
   showPage: boolean;
-  isMember: boolean;
+  readOnly: boolean;
   actions: CardActions;
 };
 
@@ -150,7 +150,7 @@ function Thumb({ id, load }: { id: string; load: (id: string) => Promise<Blob> }
  * A compact list entry: who and when, then up to three lines of the comment, then its
  * screenshot and replies. Clicking it goes to the comment and opens its thread.
  */
-function CommentCard({ comment: c, selected, status, showPage, isMember, actions }: CardProps) {
+function CommentCard({ comment: c, selected, status, showPage, readOnly, actions }: CardProps) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest' });
@@ -198,7 +198,7 @@ function CommentCard({ comment: c, selected, status, showPage, isMember, actions
           </span>
         </span>
       </button>
-      {isMember && (
+      {!readOnly && (
         <button
           type="button"
           class={`tool resolve${c.status === 'resolved' ? ' on' : ''}`}

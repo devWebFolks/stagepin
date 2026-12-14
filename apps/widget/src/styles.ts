@@ -24,7 +24,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 @media (pointer: coarse) {
   textarea, input { font-size: 16px; }
   .pin { width: 36px; height: 36px; margin: -36px 0 0 0; line-height: 32px; font-size: 15px; }
-  .mode-switch, .version-select, .approve-button, .approve .btn { min-height: 44px; }
+  .mode-switch, .version-select { min-height: 44px; }
   .edge-tab { width: 44px; }
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -119,27 +119,6 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 }
 .mode-switch[aria-checked="true"] .track { background: #22c55e; }
 .mode-switch[aria-checked="true"] .thumb { transform: translateX(18px); }
-
-/* Clients sign the round off: an outline button until then, a quiet green mark after. */
-.approve-button {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin-left: 4px; padding: 0 16px;
-  border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
-  font-weight: 500; white-space: nowrap;
-}
-.approve-button:hover { background: #f3f4f6; }
-.approve-button.done { border-color: transparent; background: #dcfce7; color: #166534; }
-@media (max-width: 359px) { .approve-button { padding: 0 10px; font-size: 13px; } }
-.scrim { position: fixed; inset: 0; background: rgba(17, 24, 39, 0.4); z-index: 3; }
-.approve {
-  position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%); z-index: 3;
-  width: min(360px, calc(100vw - 32px)); padding: 20px;
-  background: var(--surface); border-radius: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
-}
-.approve:focus { outline: none; }
-.approve h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
-.approve p { margin: 0 0 12px; color: #4b5563; line-height: 1.5; }
-.approve .open-note { padding: 8px 12px; border-radius: 8px; background: #fef3c7; color: #78350f; }
-.approve .row { margin-top: 16px; }
 
 /* Members pick a version; earlier ones open read only. */
 .version-select {

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { anchor, BASE, context, dash, PNG, signIn, STAGING, upload, widget, CRON_SECRET } from './helpers';
 
-// M2 rules: replies, resolve/reopen (members only), edit (author only), delete (author or
+// M2 rules: replies, resolve/reopen (members and clients), edit (author only), delete (author or
 // member), context, screenshots through the authenticated route only.
 
 let owner: string;
@@ -78,12 +78,21 @@ describe('comments', () => {
     expect(thread.replies.map((r: { body: string }) => r.body)).toEqual(['Agreed']);
   });
 
-  it('a guest cannot resolve; a member resolves and reopens', async () => {
-    const c = await root(guestA);
-    const byGuest = await widget('PATCH', q(`/comments/${c.id}`), guestA, { status: 'resolved' });
-    expect(byGuest.status).toBe(403);
-    expect(byGuest.body.error.code).toBe('forbidden');
+  it('a guest resolves and reopens any comment of the current round, under their own name', async () => {
+    const c = await root(memberToken);
+    const patch = (token: string, status: string) => widget('PATCH', q(`/comments/${c.id}`), token, { status });
+    const byGuest = await patch(guestA, 'resolved');
+    expect(byGuest.body.comment).toMatchObject({ status: 'resolved', resolvedBy: { name: 'Ann', avatar: null } });
+    const row = (await dash('GET', `/projects/${project.id}/comments`, owner)).body.comments.find((x: { id: string }) => x.id === c.id);
+    expect(row.resolvedBy).toEqual({ name: 'Ann', avatar: null });
 
+    expect((await patch(guestA, 'open')).body.comment).toMatchObject({ status: 'open', resolvedAt: null, resolvedBy: null });
+    // The last one to resolve is the one on record, also when the team does it after the client.
+    expect((await patch(memberToken, 'resolved')).body.comment.resolvedBy.name).not.toBe('Ann');
+  });
+
+  it('a member resolves and reopens', async () => {
+    const c = await root(guestA);
     const resolved = await widget('PATCH', q(`/comments/${c.id}`), memberToken, { status: 'resolved' });
     expect(resolved.body.comment.status).toBe('resolved');
     expect(resolved.body.comment.resolvedAt).toEqual(expect.any(String));

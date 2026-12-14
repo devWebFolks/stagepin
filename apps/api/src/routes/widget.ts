@@ -1,7 +1,6 @@
 import { screenshotStore } from '../storage';
 import { Hono } from 'hono';
 import {
-  ApproveRoundSchema,
   BootRequestSchema,
   CreateCommentSchema,
   SCREENSHOT_MAX_BYTES,
@@ -20,7 +19,6 @@ import {
   type ListCommentsResponse,
   type ListPagesResponse,
   SHARE_LINK_LABEL,
-  type RoundApproval,
   type ShareTokenResponse,
   type WidgetVersionsResponse,
 } from '@stagepin/shared/schemas';
@@ -45,8 +43,7 @@ import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, setCors, type Ctx } from '../http';
 import { markWidgetSeen, requireWidgetProject } from '../projects';
-import { notifySlack, notifySlackApproval } from '../slack';
-import { approveRound, roundApproval, withdrawApproval } from '../approvals';
+import { notifySlack } from '../slack';
 import { currentVersion, moveThreadToCurrent, viewVersion } from '../versions';
 import type { WidgetPrincipal } from '../env';
 
@@ -159,62 +156,12 @@ widgetRoutes.get('/versions', async (c) => {
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
   const current = await currentVersion(c.env, project.id);
   if (principal.kind !== 'member') {
-    return c.json<WidgetVersionsResponse>({
-      versions: [{ number: current.number, name: current.name }],
-      current: current.number,
-      approval: await roundApproval(c.env, current.id, principal.guestId),
-    });
+    return c.json<WidgetVersionsResponse>({ versions: [{ number: current.number, name: current.name }], current: current.number });
   }
   const { results } = await c.env.DB.prepare('SELECT number, name FROM versions WHERE project_id = ? ORDER BY number DESC')
     .bind(project.id)
     .all<{ number: number; name: string }>();
   return c.json<WidgetVersionsResponse>({ versions: results, current: current.number });
-});
-
-/** The guest, the project and the round an approval is about. Only clients approve, and only the current round. */
-async function approvalRequest(c: Ctx) {
-  const project = await widgetProject(c, projectKeyQuery(c));
-  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
-  if (principal.kind !== 'guest') throw new ApiFailure('forbidden', 'Only clients approve a round');
-  const { round } = parse(ApproveRoundSchema, await readJson(c));
-  const current = await currentVersion(c.env, project.id);
-  if (round !== current.number) throw new ApiFailure('validation', 'A new round has started. Reload the page to see it.');
-  return { project, guestId: principal.guestId, name: await authorName(c.env, principal), current };
-}
-
-// "Approve round": the client signs the current round off, and can take it back.
-widgetRoutes.post('/approval', async (c) => {
-  const { project, guestId, name, current } = await approvalRequest(c);
-  const changed = await approveRound(c.env, current.id, guestId, name);
-  const approval = await roundApproval(c.env, current.id, guestId);
-  if (changed) {
-    notifySlackApproval(c.env, {
-      projectId: project.id,
-      projectName: project.name,
-      author: name,
-      round: current,
-      approved: true,
-      openComments: approval.open,
-    });
-  }
-  return c.json<RoundApproval>(approval);
-});
-
-widgetRoutes.post('/approval/withdraw', async (c) => {
-  const { project, guestId, name, current } = await approvalRequest(c);
-  const changed = await withdrawApproval(c.env, current.id, guestId);
-  const approval = await roundApproval(c.env, current.id, guestId);
-  if (changed) {
-    notifySlackApproval(c.env, {
-      projectId: project.id,
-      projectName: project.name,
-      author: name,
-      round: current,
-      approved: false,
-      openComments: approval.open,
-    });
-  }
-  return c.json<RoundApproval>(approval);
 });
 
 widgetRoutes.get('/comments', async (c) => {
@@ -307,7 +254,7 @@ widgetRoutes.post('/comments', async (c) => {
   return c.json<CreateCommentResponse>({ comment }, 201);
 });
 
-// Author edits the body or attaches a screenshot once; members change status (root comments only).
+// Author edits the body or attaches a screenshot once; members and clients change status (root comments only).
 widgetRoutes.patch('/comments/:id', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
@@ -322,7 +269,6 @@ widgetRoutes.patch('/comments/:id', async (c) => {
     throw new ApiFailure('forbidden', 'Only the author can edit a comment');
   }
   if (input.status !== undefined) {
-    if (principal.kind !== 'member') throw new ApiFailure('forbidden', 'Only members can resolve or reopen');
     if (row.parent_id !== null) throw new ApiFailure('validation', 'Replies have no status');
   }
 
@@ -346,15 +292,16 @@ widgetRoutes.patch('/comments/:id', async (c) => {
   }
   if (input.status === 'resolved' && row.status !== 'resolved') {
     statements.push(
-      c.env.DB.prepare("UPDATE comments SET status = 'resolved', resolved_by = ?, resolved_at = ? WHERE id = ?").bind(
+      c.env.DB.prepare("UPDATE comments SET status = 'resolved', resolved_by = ?, resolved_by_guest = ?, resolved_at = ? WHERE id = ?").bind(
         'userId' in viewer ? viewer.userId : null,
+        'guestId' in viewer ? viewer.guestId : null,
         nowIso(),
         row.id,
       ),
     );
   } else if (input.status === 'open' && row.status !== 'open') {
     statements.push(
-      c.env.DB.prepare("UPDATE comments SET status = 'open', resolved_by = NULL, resolved_at = NULL WHERE id = ?").bind(row.id),
+      c.env.DB.prepare("UPDATE comments SET status = 'open', resolved_by = NULL, resolved_by_guest = NULL, resolved_at = NULL WHERE id = ?").bind(row.id),
     );
     if (!inCurrent) statements.push(await moveThreadToCurrent(c.env, project.id, row.id));
   }
