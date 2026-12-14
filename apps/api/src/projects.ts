@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ProjectDTO } from '@stagepin/shared/schemas';
+import { sitesIncludeHost, type ProjectDTO } from '@stagepin/shared/schemas';
 import { ApiFailure } from './errors';
 import type { Env, Project, SessionUser } from './env';
 
@@ -33,11 +33,11 @@ export async function findProjectByKey(env: Env, publicKey: string): Promise<Pro
   return row ? toProject(row) : null;
 }
 
-/** True when any active project lists the host. Used for CORS preflight, which has no body. */
+/** True when any active project lists the host, alone or with a path. Used for CORS preflight, which has no body. */
 export async function isHostKnown(env: Env, host: string): Promise<boolean> {
   const row = await env.DB.prepare(
     `SELECT 1 AS ok FROM projects, jsonb_array_elements_text(projects.allowed_hosts::jsonb) AS host(value)
-      WHERE projects.archived_at IS NULL AND host.value = ? LIMIT 1`,
+      WHERE projects.archived_at IS NULL AND split_part(host.value, '/', 1) = ? LIMIT 1`,
   )
     .bind(host)
     .first<{ ok: number }>();
@@ -53,13 +53,17 @@ export function originHost(origin: string | undefined): string | null {
   }
 }
 
-/** Loads the project and checks that the request Origin host is one of its staging hosts. */
+/**
+ * Loads the project and checks that the request Origin host is one of its staging hosts.
+ * An Origin has no path, so a site with a path prefix is checked on its host here; the
+ * page itself is checked at boot and when a comment is posted.
+ */
 export async function requireWidgetProject(env: Env, projectKey: string, origin: string | undefined): Promise<Project> {
   const host = originHost(origin);
   if (!host) throw new ApiFailure('host_not_allowed', 'Missing or invalid Origin');
   const project = await findProjectByKey(env, projectKey);
   // Same error for an unknown project and a foreign host, so keys cannot be probed.
-  if (!project || !project.allowedHosts.includes(host)) {
+  if (!project || !sitesIncludeHost(project.allowedHosts, host)) {
     throw new ApiFailure('host_not_allowed', 'This host is not a staging host of the project');
   }
   return project;

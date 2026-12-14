@@ -126,13 +126,23 @@ export function HostsField({ project, onChange }: ProjectProps) {
       <form onSubmit={add} className="flex flex-wrap items-end gap-2">
         <div className="flex min-w-56 flex-1 flex-col gap-2">
           <Label htmlFor="new-host">Add staging host</Label>
-          <Input id="new-host" value={newHost} placeholder="acme.webflow.io" onChange={(e) => setNewHost(e.target.value)} />
+          <Input
+            id="new-host"
+            value={newHost}
+            placeholder="acme.webflow.io"
+            aria-describedby="new-host-hint"
+            onChange={(e) => setNewHost(e.target.value)}
+          />
         </div>
         <Button type="submit" variant="outline">
           <PlusIcon data-icon="inline-start" />
           Add
         </Button>
       </form>
+      <p id="new-host-hint" className="text-sm text-muted-foreground">
+        A host covers every page. Add a path, such as <span className="font-mono">user.github.io/site</span>, to keep the
+        widget to that path and the pages under it.
+      </p>
       {error && <ErrorText>{error}</ErrorText>}
     </div>
   );

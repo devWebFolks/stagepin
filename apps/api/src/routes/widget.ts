@@ -21,6 +21,7 @@ import {
   SHARE_LINK_LABEL,
   type ShareTokenResponse,
   type WidgetVersionsResponse,
+  sitesMatchUrl,
 } from '@stagepin/shared/schemas';
 import { z } from 'zod';
 import { authenticateWidget, authorIdentity, issueGuestToken } from '../auth';
@@ -73,8 +74,13 @@ async function widgetProject(c: Ctx, projectKey: string) {
 export const widgetRoutes = new Hono<AppEnv>();
 
 widgetRoutes.post('/widget/boot', async (c) => {
-  const { projectKey } = parse(BootRequestSchema, await readJson(c));
+  const { projectKey, pageUrl } = parse(BootRequestSchema, await readJson(c));
   const project = await widgetProject(c, projectKey);
+  // A site listed with a path (user.github.io/site) keeps the widget off the host's other paths.
+  // Older widget builds send no pageUrl and get the host-level check only.
+  if (pageUrl !== undefined && !sitesMatchUrl(project.allowedHosts, pageUrl)) {
+    return c.json<BootResponse>({ enabled: false });
+  }
   // The dashboard shows this as "Installed"; the widget must start even if the write fails.
   await markWidgetSeen(c.env, project.id).catch((err) => console.error('[boot] last seen', err));
   return c.json<BootResponse>({ enabled: true, projectName: project.name });
@@ -225,7 +231,7 @@ widgetRoutes.post('/comments', async (c) => {
   }
 
   const pageUrl = new URL(input.pageUrl);
-  if (!project.allowedHosts.includes(pageUrl.hostname)) {
+  if (!sitesMatchUrl(project.allowedHosts, pageUrl)) {
     throw new ApiFailure('host_not_allowed', 'pageUrl is not on a staging host of the project');
   }
   pageUrl.hash = '';

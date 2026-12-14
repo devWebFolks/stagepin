@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { anchor, call, dash, DASHBOARD, requestMagicLink, signIn, STAGING, widget, sessionFromLocation } from './helpers';
+import { anchor, call, context, dash, DASHBOARD, requestMagicLink, signIn, STAGING, widget, sessionFromLocation } from './helpers';
 
 // Covers the authorization rules of spec section 5.
 
@@ -164,6 +164,32 @@ describe('widget host check', () => {
     expect(session.body.error.code).toBe('host_not_allowed');
     const list = await widget('GET', `/comments?projectKey=${projectA.publicKey}&path=/`, undefined, undefined, foreign);
     expect(list.body.error.code).toBe('host_not_allowed');
+  });
+
+  it('a site with a path prefix starts the widget only on that path and the pages under it', async () => {
+    // Two sites on one host, as on GitHub Pages: user.github.io/site-v2 is not user.github.io/site-v1.
+    const tmp = await createProject(alice, 'Prefixed', ['localhost/site-v2/']);
+    const boot = (pageUrl?: string) =>
+      widget('POST', '/widget/boot', undefined, { projectKey: tmp.publicKey, ...(pageUrl ? { pageUrl } : {}) });
+    expect((await boot(`${STAGING}/site-v2`)).body.enabled).toBe(true);
+    expect((await boot(`${STAGING}/site-v2/contact`)).body.enabled).toBe(true);
+    expect((await boot(`${STAGING}/site-v1/`)).body.enabled).toBe(false);
+    expect((await boot(`${STAGING}/site-v2-old/`)).body.enabled).toBe(false);
+    // Older widget builds send no page: the host check alone applies.
+    expect((await boot()).body.enabled).toBe(true);
+
+    // Review links and comments must point inside the prefix too.
+    const outside = await dash('POST', `/projects/${tmp.id}/review-links`, alice, { label: 'Client', targetUrl: `${STAGING}/site-v1/` });
+    expect(outside.body.error.code).toBe('host_not_allowed');
+    const inside = await dash('POST', `/projects/${tmp.id}/review-links`, alice, { label: 'Client', targetUrl: `${STAGING}/site-v2/` });
+    expect(inside.status).toBe(201);
+    const { token } = (await guestSession(tmp.publicKey, inside.body.token)).body;
+    await widget('PATCH', '/guest/me', token, { projectKey: tmp.publicKey, displayName: 'Olena', email: 'olena@client.com' });
+    const post = (pageUrl: string) =>
+      widget('POST', '/comments', token, { projectKey: tmp.publicKey, pageUrl, body: 'Hi', anchor, context });
+    expect((await post(`${STAGING}/site-v2/contact`)).status).toBe(201);
+    expect((await post(`${STAGING}/site-v1/`)).body.error.code).toBe('host_not_allowed');
+    await dash('PATCH', `/projects/${tmp.id}`, alice, { archived: true });
   });
 
   it('rejects archived projects', async () => {

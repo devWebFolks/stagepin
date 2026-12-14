@@ -21,6 +21,8 @@ import {
   type ProjectsResponse,
   type ReviewLinkDTO,
   type ReviewLinksResponse,
+  sitesIncludeHost,
+  sitesMatchUrl,
 } from '@stagepin/shared/schemas';
 import { issueMemberToken, requireSession } from '../auth';
 import { loadProfile, memberName } from '../profile';
@@ -82,8 +84,8 @@ dashboardRoutes.post('/projects/:id/install-check', async (c) => {
   const project = await requireProjectAccess(c.env, user, param(c, 'id'));
   const { url } = parse(InstallCheckRequestSchema, await readJson(c));
   const target = new URL(url);
-  if (!project.allowedHosts.includes(target.hostname)) {
-    throw new ApiFailure('host_not_allowed', 'Add this host to the staging hosts first');
+  if (!sitesMatchUrl(project.allowedHosts, target)) {
+    throw new ApiFailure('host_not_allowed', 'Add this site to the staging hosts first');
   }
   let html: string;
   try {
@@ -144,7 +146,7 @@ dashboardRoutes.post('/projects/:id/review-links', async (c) => {
   const project = await requireProjectAccess(c.env, user, param(c, 'id'));
   const input = parse(CreateReviewLinkSchema, await readJson(c));
   const target = new URL(input.targetUrl);
-  if (!project.allowedHosts.includes(target.hostname)) {
+  if (!sitesMatchUrl(project.allowedHosts, target)) {
     throw new ApiFailure('host_not_allowed', 'The target page must be on a staging host');
   }
   const token = randomToken();
@@ -179,7 +181,8 @@ dashboardRoutes.post('/widget/member-token', async (c) => {
   const input = parse(MemberTokenRequestSchema, await readJson(c));
   const project = await findProjectByKey(c.env, input.projectKey);
   if (!project || !(await canUseProject(c.env, project, user.userId))) throw new ApiFailure('forbidden', 'No access to this project');
-  if (!project.allowedHosts.includes(new URL(input.origin).hostname)) {
+  // An origin has no path: a site listed with a path is matched on its host.
+  if (!sitesIncludeHost(project.allowedHosts, new URL(input.origin).hostname)) {
     throw new ApiFailure('host_not_allowed', 'That site is not a staging host of the project');
   }
   const { token, exp } = await issueMemberToken(c.env, user.userId, project.id);

@@ -184,6 +184,7 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
 
   const api = new WidgetApi(__API_URL__, projectKey);
   // A host outside allowed_hosts gets no CORS headers, so this throws and we exit silently.
+  // A page outside a site's path prefix (user.github.io/other-site) comes back disabled.
   const status = await api.boot();
   if (!status.enabled) return;
 
