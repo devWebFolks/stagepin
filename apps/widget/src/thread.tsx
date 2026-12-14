@@ -5,6 +5,7 @@ import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import { EyeIcon, InReviewLine, type CardActions, type PlacementStatus } from './panel';
 import { errorMessage, exactTime, relativeTime } from './util';
+import { looksLikeEmail, type GuestProfile } from './session';
 
 const WIDTH = 360;
 const PIN = 30;
@@ -185,7 +186,10 @@ type ThreadProps = {
   isMember: boolean;
   /** A thread of an earlier round: no replies, edits or status changes. */
   readOnly?: boolean;
-  needsName: boolean;
+  /** A guest who has not given a name and an email yet: the reply asks for them. */
+  needsProfile: boolean;
+  /** A guest's current (or remembered) name and email, to start the fields with. */
+  profile: GuestProfile | null;
   myName: string;
   /** Avatar path of the person writing, when they are a member with a picture. */
   myAvatar?: string | null;
@@ -201,11 +205,13 @@ function clamp(value: number, min: number, max: number): number {
  * The comment popover next to its pin: the whole thread, the reply field, and the
  * actions on the comment. The sidebar only lists comments; reading and replying happen here.
  */
-export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly = false, needsName, myName, myAvatar, actions, onClose }: ThreadProps) {
+export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly = false, needsProfile, profile, myName, myAvatar, actions, onClose }: ThreadProps) {
   const [editing, setEditing] = useState(false);
   const [menu, setMenu] = useState(false);
   const [replyBody, setReplyBody] = useState('');
-  const [name, setName] = useState('');
+  const [name, setName] = useState(profile?.name ?? '');
+  const [email, setEmail] = useState(profile?.email ?? '');
+  const profileReady = !needsProfile || (name.trim().length > 0 && looksLikeEmail(email));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -235,9 +241,9 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
 
   const sendReply = () => {
     const body = replyBody.trim();
-    if (busy || !body || (needsName && !name.trim())) return;
+    if (busy || !body || !profileReady) return;
     void run(async () => {
-      await actions.reply(c, body, needsName ? name.trim() : undefined);
+      await actions.reply(c, body, needsProfile ? { name: name.trim(), email: email.trim() } : undefined);
       setReplyBody('');
     }, 'Could not send the reply');
   };
@@ -417,17 +423,30 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
           sendReply();
         }}
       >
-        <Avatar name={needsName ? name : myName} src={needsName ? null : myAvatar} />
+        <Avatar name={needsProfile ? name : myName} src={needsProfile ? null : myAvatar} />
         <div class="reply-fields">
-          {needsName && (
-            <input
-              type="text"
-              aria-label="Your name"
-              placeholder="Your name"
-              maxLength={60}
-              value={name}
-              onInput={(e) => setName(e.currentTarget.value)}
-            />
+          {needsProfile && (
+            <>
+              <input
+                type="text"
+                aria-label="Your name"
+                placeholder="Your name"
+                autoComplete="name"
+                maxLength={60}
+                value={name}
+                onInput={(e) => setName(e.currentTarget.value)}
+              />
+              <input
+                type="email"
+                aria-label="Your email"
+                placeholder="Your email"
+                autoComplete="email"
+                inputMode="email"
+                maxLength={320}
+                value={email}
+                onInput={(e) => setEmail(e.currentTarget.value)}
+              />
+            </>
           )}
           <div class="reply-pill">
             <textarea
@@ -445,7 +464,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
                 }
               }}
             />
-            <button type="submit" class="send" aria-label="Reply" disabled={busy || !replyBody.trim() || (needsName && !name.trim())}>
+            <button type="submit" class="send" aria-label="Reply" disabled={busy || !replyBody.trim() || !profileReady}>
               <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M8 12.5v-9M4 7l4-4 4 4" />
               </svg>

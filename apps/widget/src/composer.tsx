@@ -5,15 +5,19 @@ import { ACCEPTED_TYPES, isAcceptedImage, isStorableImage, prepareScreenshot } f
 import { SCREENSHOT_MAX_BYTES } from './limits';
 import { useFocusTrap } from './focus';
 import { errorMessage } from './util';
+import { looksLikeEmail, type GuestProfile } from './session';
 
 export type ComposerDraft = { x: number; y: number; key: number };
 
 type Props = {
   draft: ComposerDraft;
   host: HTMLElement;
-  needsName: boolean;
+  /** A guest who has not given a name and an email yet. */
+  needsProfile: boolean;
+  /** A guest's current (or remembered) name and email; null for members. */
+  profile: GuestProfile | null;
   onCancel: () => void;
-  onSubmit: (input: { body: string; name?: string; image: Blob | null; autoScreenshot: boolean }) => Promise<void>;
+  onSubmit: (input: { body: string; profile?: GuestProfile; image: Blob | null; autoScreenshot: boolean }) => Promise<void>;
 };
 
 const WIDTH = 320;
@@ -51,9 +55,12 @@ function firstImage(list: DataTransferItemList | FileList | null | undefined): F
   return null;
 }
 
-/** Popover next to the click point: optional name, text, screenshot (paste, drop or pick). */
-export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) {
-  const [name, setName] = useState('');
+/** Popover next to the click point: a guest's name and email, text, screenshot (paste, drop or pick). */
+export function Composer({ draft, host, needsProfile, profile, onCancel, onSubmit }: Props) {
+  // A guest who has given their details sees "Commenting as …" and can change them.
+  const [editing, setEditing] = useState(needsProfile);
+  const [name, setName] = useState(profile?.name ?? '');
+  const [email, setEmail] = useState(profile?.email ?? '');
   const [body, setBody] = useState('');
   const [image, setImage] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -63,13 +70,16 @@ export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) 
   const [error, setError] = useState<string | null>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   useFocusTrap(formRef, { initial: false });
 
   useEffect(() => {
-    (needsName ? nameRef.current : textRef.current)?.focus({ preventScroll: true });
-  }, [draft.key, needsName]);
+    const first = !editing ? textRef.current : !name.trim() ? nameRef.current : !email.trim() ? emailRef.current : textRef.current;
+    first?.focus({ preventScroll: true });
+    // Focus once per opened composer, not on every keystroke.
+  }, [draft.key, editing]);
 
   // Warm up the capture bundle so Post does not wait for the download.
   useEffect(() => {
@@ -101,8 +111,10 @@ export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) 
   };
 
   const left = clamp(draft.x + 12, 8, window.innerWidth - Math.min(WIDTH, window.innerWidth - 16) - 8);
-  const top = clamp(draft.y + 12, 8, window.innerHeight - HEIGHT - 8);
-  const ready = body.trim().length > 0 && (!needsName || name.trim().length > 0);
+  // The name and email fields make the popover taller.
+  const top = clamp(draft.y + 12, 8, window.innerHeight - (editing ? HEIGHT + 90 : HEIGHT) - 8);
+  const profileReady = !editing || (name.trim().length > 0 && looksLikeEmail(email));
+  const ready = body.trim().length > 0 && profileReady;
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -110,7 +122,8 @@ export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) 
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ body: body.trim(), ...(needsName ? { name: name.trim() } : {}), image, autoScreenshot: auto && !image });
+      const details = editing ? { profile: { name: name.trim(), email: email.trim() } } : {};
+      await onSubmit({ body: body.trim(), ...details, image, autoScreenshot: auto && !image });
     } catch (err) {
       setError(errorMessage(err, 'Could not save the comment'));
       setBusy(false);
@@ -142,18 +155,43 @@ export function Composer({ draft, host, needsName, onCancel, onSubmit }: Props) 
         attach(firstImage(e.dataTransfer?.files));
       }}
     >
-      {needsName && (
-        <label class="field">
-          <span>Your name</span>
-          <input
-            ref={nameRef}
-            type="text"
-            autoComplete="name"
-            maxLength={60}
-            value={name}
-            onInput={(e) => setName(e.currentTarget.value)}
-          />
-        </label>
+      {editing && (
+        <div class="profile-fields">
+          <label class="field">
+            <span>Your name</span>
+            <input
+              ref={nameRef}
+              type="text"
+              autoComplete="name"
+              maxLength={60}
+              value={name}
+              onInput={(e) => setName(e.currentTarget.value)}
+            />
+          </label>
+          <label class="field">
+            <span>Email</span>
+            <input
+              ref={emailRef}
+              type="email"
+              autoComplete="email"
+              inputMode="email"
+              maxLength={320}
+              value={email}
+              onInput={(e) => setEmail(e.currentTarget.value)}
+            />
+          </label>
+          <p class="field-hint">So the team knows it's you on any device.</p>
+        </div>
+      )}
+      {!editing && profile && (
+        <div class="as-line">
+          <span>
+            Commenting as <strong>{profile.name}</strong>
+          </span>
+          <button type="button" class="link" onClick={() => setEditing(true)}>
+            Change
+          </button>
+        </div>
       )}
       <textarea
         ref={textRef}

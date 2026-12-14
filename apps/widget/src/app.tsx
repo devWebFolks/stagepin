@@ -12,7 +12,7 @@ import { useFrameTick, useResolvedAnchors } from './hooks';
 import { prepareScreenshot } from './image';
 import { Panel, type CardActions, type PlacementStatus, type Scope, type Tab } from './panel';
 import { finishHint, hintDone } from './onboarding';
-import type { KnownMember, Session } from './session';
+import { loadGuestProfile, saveGuestProfile, type GuestProfile, type KnownMember, type Session } from './session';
 import { Thread } from './thread';
 import { currentPageUrl, PIN_HASH, pinHash } from './util';
 
@@ -154,7 +154,18 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   useFrameTick();
   const resolved = useResolvedAnchors(comments);
   const isMember = session.kind === 'member';
-  const needsName = session.kind === 'guest' && !session.displayName;
+  // A guest gives a name and an email once; the email makes them one client on any device.
+  const needsProfile = session.kind === 'guest' && (!session.displayName || !session.email);
+  // What the name and email fields start with: this project's profile, else the one this
+  // browser used on another project of the site.
+  const remembered = loadGuestProfile();
+  const guestProfile: GuestProfile | null =
+    session.kind !== 'guest'
+      ? null
+      : {
+          name: session.displayName ?? remembered?.name ?? '',
+          email: session.email ?? remembered?.email ?? '',
+        };
 
   const openOnPage = comments.filter((c) => c.status === 'open');
   const showResolvedPins = panelOpen && tab === 'resolved' && scope === 'page';
@@ -299,12 +310,22 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     };
   }, [panelOpen, scope]);
 
-  const ensureName = async (name?: string) => {
-    if (name === undefined) return;
-    const me = await api.updateGuest(name);
-    const next: Session = { ...session, displayName: me.displayName };
+  const ensureProfile = async (profile?: GuestProfile) => {
+    if (!profile) return;
+    const me = await api.updateGuest(profile.name, profile.email);
+    const next: Session = { ...session, displayName: me.displayName, ...(me.email ? { email: me.email } : {}) };
     setSession(next);
     onSessionChange(next);
+    if (me.email) saveGuestProfile({ name: me.displayName, email: me.email });
+    // The same client may have commented from another device: those comments are now
+    // theirs too, and every comment of theirs carries the new name.
+    try {
+      const { comments: fresh } = await api.listComments(location.pathname);
+      setComments(fresh);
+      setAll((prev) => (prev ? prev.map((c) => (c.mine ? { ...c, authorName: me.displayName } : c)) : prev));
+    } catch {
+      // Keep the list as it was; the next page load brings the change.
+    }
   };
 
   const switchMode = (next: Mode) => {
@@ -350,8 +371,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       update((list) => removeAny(list, id));
       if (id === selectedId) setSelectedId(null);
     },
-    reply: async (c, body, name) => {
-      await ensureName(name);
+    reply: async (c, body, profile) => {
+      await ensureProfile(profile);
       const { reply } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, body, context: captureContext() });
       update((list) => upsertReply(list, reply));
     },
@@ -447,10 +468,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         <Composer
           draft={draft}
           host={host}
-          needsName={needsName}
+          needsProfile={needsProfile}
+          profile={guestProfile}
           onCancel={() => setDraft(null)}
-          onSubmit={async ({ body, name, image, autoScreenshot }) => {
-            await ensureName(name);
+          onSubmit={async ({ body, profile, image, autoScreenshot }) => {
+            await ensureProfile(profile);
             const screenshotPath = image ? (await api.upload(await prepareScreenshot(image))).screenshotPath : undefined;
             let { comment } = await api.createComment({
               pageUrl: currentPageUrl(),
@@ -503,7 +525,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           rightEdge={window.innerWidth - panelWidth}
           isMember={isMember}
           readOnly={readOnly}
-          needsName={needsName}
+          needsProfile={needsProfile}
+          profile={guestProfile}
           myName={myName}
           myAvatar={myAvatar}
           actions={actions}

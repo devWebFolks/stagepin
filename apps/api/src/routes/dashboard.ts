@@ -104,9 +104,11 @@ async function listLinks(env: Env, projectId: string): Promise<ReviewLinkDTO[]> 
   const [links, guests] = await env.DB.batch<Record<string, string | null>>([
     env.DB.prepare('SELECT id, label, created_at, revoked_at, url_enc FROM review_links WHERE project_id = ? ORDER BY created_at DESC').bind(projectId),
     env.DB.prepare(
-      `SELECT g.id, g.review_link_id, g.display_name, g.created_at,
+      `SELECT g.id, g.review_link_id, COALESCE(cl.display_name, g.display_name) AS display_name, g.created_at,
+              g.client_id, cl.email,
               (SELECT COUNT(*) FROM comments c WHERE c.author_guest_id = g.id AND c.deleted_at IS NULL) AS comments
-         FROM guests g WHERE g.project_id = ? ORDER BY g.created_at`,
+         FROM guests g LEFT JOIN clients cl ON cl.id = g.client_id
+        WHERE g.project_id = ? ORDER BY g.created_at`,
     ).bind(projectId),
   ]);
   const rows = links?.results ?? [];
@@ -120,7 +122,14 @@ async function listLinks(env: Env, projectId: string): Promise<ReviewLinkDTO[]> 
     url: urls[i] ?? null,
     guests: (guests?.results ?? [])
       .filter((g) => g.review_link_id === l.id)
-      .map((g) => ({ id: g.id ?? '', displayName: g.display_name ?? null, createdAt: g.created_at ?? '', comments: Number(g.comments ?? 0) })),
+      .map((g) => ({
+        id: g.id ?? '',
+        displayName: g.display_name ?? null,
+        clientId: g.client_id ?? null,
+        email: g.email ?? null,
+        createdAt: g.created_at ?? '',
+        comments: Number(g.comments ?? 0),
+      })),
   }));
 }
 

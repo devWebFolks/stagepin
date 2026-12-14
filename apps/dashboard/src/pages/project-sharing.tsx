@@ -44,26 +44,36 @@ function mainLink(links: ReviewLinkDTO[]): ReviewLinkDTO | undefined {
 
 /**
  * People who commented through any of the project's links, once each, with how many comments they wrote. A
- * guest is made every time the link opens in a new browser, so names repeat and most
- * guests never write anything; those are left out.
+ * guest is made every time the link opens in a new browser; guests who gave the same email are
+ * one client, older ones without an email are told apart by name. Guests who never wrote
+ * anything are left out.
  */
-function commenters(guests: ReviewLinkGuestDTO[]): { name: string; count: number | null }[] {
-  const byName = new Map<string, number | null>();
+function commenters(guests: ReviewLinkGuestDTO[]): { name: string; email: string | null; count: number | null }[] {
+  const people = new Map<string, { name: string; email: string | null; count: number | null }>();
   for (const g of guests) {
     if (!g.displayName) continue;
-    if (g.comments === undefined) {
-      byName.set(g.displayName, null);
-    } else if (g.comments > 0) {
-      byName.set(g.displayName, (byName.get(g.displayName) ?? 0) + g.comments);
-    }
+    const key = g.clientId ? `client:${g.clientId}` : `name:${g.displayName}`;
+    const person = people.get(key) ?? { name: g.displayName, email: g.email ?? null, count: 0 };
+    if (g.comments === undefined) person.count = null;
+    else if (person.count !== null) person.count += g.comments;
+    if (person.count === null || person.count > 0) people.set(key, person);
   }
-  return [...byName].map(([name, count]) => ({ name, count }));
+  return [...people.values()];
 }
 
 function People({ guests }: { guests: ReviewLinkGuestDTO[] }) {
   const people = commenters(guests);
   if (people.length === 0) return <span className="text-muted-foreground">No comments yet</span>;
-  return <>{people.map((p) => (p.count === null ? p.name : `${p.name} (${p.count})`)).join(', ')}</>;
+  return (
+    <>
+      {people.map((p, i) => (
+        <span key={`${p.email ?? ''}:${p.name}`} title={p.email ?? undefined}>
+          {i > 0 && ', '}
+          {p.count === null ? p.name : `${p.name} (${p.count})`}
+        </span>
+      ))}
+    </>
+  );
 }
 
 /** What the Share popover holds: the client link, its reset, and who has commented through it. */
@@ -120,7 +130,7 @@ export function Sharing({ project }: { project: ProjectDTO }) {
       <PopoverHeader>
         <PopoverTitle>Share with your client</PopoverTitle>
         <PopoverDescription>
-          Anyone with this link can comment on the staging site after entering their name. No account needed. They always see the
+          Anyone with this link can comment on the staging site after entering their name and email. No account or password needed. They always see the
           current round.
         </PopoverDescription>
       </PopoverHeader>

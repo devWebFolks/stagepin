@@ -216,6 +216,9 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   border-radius: 6px;
   padding: 6px 8px;
 }
+.field-hint { margin: -4px 0 8px; font-size: 11px; color: var(--muted); }
+.as-line { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+.as-line strong { color: var(--ink); font-weight: 600; }
 .row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
 .btn {
   border: 1px solid var(--line);

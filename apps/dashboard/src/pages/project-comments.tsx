@@ -334,7 +334,9 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
                   <TableCell>
                     <span className="flex items-center gap-2">
                       <PersonAvatar name={r.authorName} src={r.authorAvatar} className="size-6" />
-                      <span className="truncate">{r.authorName}</span>
+                      <span className="truncate" title={r.authorEmail ?? undefined}>
+                        {r.authorName}
+                      </span>
                     </span>
                   </TableCell>
                   {filters.status === 'archived' && (

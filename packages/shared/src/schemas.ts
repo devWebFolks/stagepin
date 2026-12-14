@@ -214,9 +214,14 @@ export type ShareTokenResponse = { reviewToken: string | null };
 /** Label of the review link that carries comment links copied by members. */
 export const SHARE_LINK_LABEL = 'Comment links';
 
+/**
+ * A client's name and email. The email identifies the client within the workspace (one
+ * profile across browsers and devices); it is optional only for widgets cached from
+ * before it was asked for.
+ */
 export const GuestMeRequestSchema = z.object({
   displayName: z.string().trim().min(1).max(60),
-  email: z.email().max(320).optional(),
+  email: z.string().trim().toLowerCase().max(320).pipe(z.email()).optional(),
 });
 export type GuestMeResponse = { guestId: string; displayName: string; email: string | null };
 
@@ -356,6 +361,9 @@ export const UpdateReviewLinkSchema = z.object({ revoked: z.literal(true) });
 export type ReviewLinkGuestDTO = {
   id: string;
   displayName: string | null;
+  /** The client profile this guest belongs to, by email; null when no email was given. */
+  clientId?: string | null;
+  email?: string | null;
   createdAt: string;
   /** Comments and replies this guest wrote, not deleted. Absent from an older API. */
   comments?: number;
@@ -407,6 +415,8 @@ export type ProjectCommentRow = {
   authorName: string;
   /** Avatar path under the API base; absent from an API deployed before profiles. */
   authorAvatar?: string | null;
+  /** A client author's email (team only). Absent from an API deployed before client profiles. */
+  authorEmail?: string | null;
   /** The comment's text. Absent from an API deployed before the dashboard showed it. */
   body?: string;
   status: CommentStatus;

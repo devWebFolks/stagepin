@@ -103,7 +103,13 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
             </SheetHeader>
 
             <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4">
-              <Message name={row.authorName} avatar={thread?.authorAvatar ?? row.authorAvatar} at={row.createdAt} body={thread?.body ?? row.body ?? ''} />
+              <Message
+                name={row.authorName}
+                email={row.authorEmail}
+                avatar={thread?.authorAvatar ?? row.authorAvatar}
+                at={row.createdAt}
+                body={thread?.body ?? row.body ?? ''}
+              />
 
               {error && <ErrorText>{error}</ErrorText>}
               {thread?.hasScreenshot &&
@@ -194,13 +200,31 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
   );
 }
 
-function Message({ name, avatar, at, body }: { name: string; avatar?: string | null | undefined; at: string; body: string }) {
+function Message({
+  name,
+  email,
+  avatar,
+  at,
+  body,
+}: {
+  name: string;
+  /** A client's email, shown to the team next to the name. */
+  email?: string | null | undefined;
+  avatar?: string | null | undefined;
+  at: string;
+  body: string;
+}) {
   return (
     <article className="flex gap-3">
       <PersonAvatar name={name} src={avatar} className="size-8" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="flex items-baseline gap-2 text-sm">
           <span className="font-medium">{name}</span>
+          {email && (
+            <a className="truncate text-xs text-muted-foreground hover:underline" href={`mailto:${email}`}>
+              {email}
+            </a>
+          )}
           <time className="text-xs text-muted-foreground" dateTime={at} title={formatDateTime(at)}>
             {formatRelative(at)}
           </time>

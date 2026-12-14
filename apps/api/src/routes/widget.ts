@@ -23,7 +23,8 @@ import {
   type WidgetVersionsResponse,
 } from '@stagepin/shared/schemas';
 import { z } from 'zod';
-import { authenticateWidget, authorName, issueGuestToken } from '../auth';
+import { authenticateWidget, authorIdentity, issueGuestToken } from '../auth';
+import { saveClientProfile } from '../clients';
 import {
   authorOf,
   findComment,
@@ -103,10 +104,8 @@ widgetRoutes.patch('/guest/me', async (c) => {
   const project = await widgetProject(c, projectKey);
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
   if (principal.kind !== 'guest') throw new ApiFailure('forbidden', 'Only guests have a guest profile');
-  await c.env.DB.prepare('UPDATE guests SET display_name = ?, email = ? WHERE id = ?')
-    .bind(input.displayName, input.email ?? null, principal.guestId)
-    .run();
-  return c.json<GuestMeResponse>({ guestId: principal.guestId, displayName: input.displayName, email: input.email ?? null });
+  const me = await saveClientProfile(c.env, project, principal.guestId, input.displayName, input.email);
+  return c.json<GuestMeResponse>({ guestId: principal.guestId, ...me });
 });
 
 /**
@@ -196,7 +195,7 @@ widgetRoutes.post('/comments', async (c) => {
     throw new ApiFailure('rate_limited', 'Too many comments, try again in a minute');
   }
   if (input.screenshotPath) await requireOwnUpload(c.env, project.id, author, input.screenshotPath);
-  const name = await authorName(c.env, principal);
+  const { name, email: authorEmail } = await authorIdentity(c.env, principal);
 
   if (input.parentId !== undefined) {
     const { row: root, inCurrent } = await commentFor(c, project.id, principal, input.parentId);
@@ -217,6 +216,7 @@ widgetRoutes.post('/comments', async (c) => {
       isReply: true,
       isGuest: principal.kind === 'guest',
       author: name,
+      authorEmail,
       body: input.body,
       pageUrl: root.page_url,
       pagePath: root.page_path,
@@ -249,6 +249,7 @@ widgetRoutes.post('/comments', async (c) => {
     isReply: false,
     isGuest: principal.kind === 'guest',
     author: name,
+    authorEmail,
     body: input.body,
     pageUrl: pageUrl.toString(),
     pagePath: pageUrl.pathname,

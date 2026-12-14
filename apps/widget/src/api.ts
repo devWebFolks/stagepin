@@ -97,8 +97,8 @@ export class WidgetApi {
     return res.reviewToken;
   }
 
-  updateGuest(displayName: string): Promise<GuestMeResponse> {
-    return this.request('PATCH', '/guest/me', { projectKey: this.projectKey, displayName });
+  updateGuest(displayName: string, email: string): Promise<GuestMeResponse> {
+    return this.request('PATCH', '/guest/me', { projectKey: this.projectKey, displayName, email });
   }
 
   listComments(path: string): Promise<ListCommentsResponse> {

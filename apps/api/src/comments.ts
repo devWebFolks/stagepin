@@ -34,6 +34,8 @@ export type CommentRow = {
   created_at: string;
   /** The member author's avatar version, looked up from users; null for guests. */
   author_avatar_v: string | null;
+  /** The client profile of a guest author; null for members and for guests without an email. */
+  author_client_id: string | null;
 } & ResolverColumns;
 
 /** Who resolved a thread (a member, looked up from users, or a client) and who put it in review. */
@@ -62,7 +64,8 @@ function inReview(row: ResolverColumns & { status: CommentStatus | null }): InRe
   return { name: row.reviewer_name ?? 'the team', avatar: avatarPath(row.review_by, row.reviewer_avatar_v), at: row.review_at };
 }
 
-export type Author = { userId: string } | { guestId: string };
+/** A guest's clientId lets the same client on another browser or device own their comments. */
+export type Author = { userId: string } | { guestId: string; clientId?: string | null };
 
 const RESOLVER = `(SELECT COALESCE(ru.display_name, split_part(ru.email, '@', 1)) FROM users ru WHERE ru.id = comments.resolved_by) AS resolver_member,
   (SELECT ru.avatar_updated_at FROM users ru WHERE ru.id = comments.resolved_by) AS resolver_avatar_v,
@@ -73,6 +76,7 @@ const RESOLVER = `(SELECT COALESCE(ru.display_name, split_part(ru.email, '@', 1)
 const COLUMNS = `id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
   author_name, body, status, resolved_at, anchor, context, screenshot_path, version_id, created_at,
   (SELECT u.avatar_updated_at FROM users u WHERE u.id = comments.author_user_id) AS author_avatar_v,
+  (SELECT ag.client_id FROM guests ag WHERE ag.id = comments.author_guest_id) AS author_client_id,
   resolved_by, resolved_by_guest, review_by, review_at, ${RESOLVER}`;
 
 // What the widget may see: not deleted, not archived, and not a reply of an archived thread.
@@ -80,11 +84,15 @@ const LIVE = `deleted_at IS NULL AND archived_at IS NULL
   AND (parent_id IS NULL OR parent_id NOT IN (SELECT id FROM comments WHERE archived_at IS NOT NULL))`;
 
 export function authorOf(principal: WidgetPrincipal): Author {
-  return principal.kind === 'member' ? { userId: principal.userId } : { guestId: principal.guestId };
+  return principal.kind === 'member'
+    ? { userId: principal.userId }
+    : { guestId: principal.guestId, clientId: principal.clientId };
 }
 
 export function isMine(row: CommentRow, viewer: Author): boolean {
-  return 'userId' in viewer ? row.author_user_id === viewer.userId : row.author_guest_id === viewer.guestId;
+  if ('userId' in viewer) return row.author_user_id === viewer.userId;
+  if (row.author_guest_id === viewer.guestId) return true;
+  return !!viewer.clientId && row.author_client_id === viewer.clientId;
 }
 
 function parseContext(raw: string | null) {
@@ -321,11 +329,14 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
     `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.body, c.status, c.context, c.archived_at, c.created_at,
             c.resolved_at, c.resolved_by, c.resolved_by_guest, c.review_by, c.review_at, ${RESOLVER.replaceAll('comments.', 'c.')},
             c.screenshot_path IS NOT NULL AS has_screenshot, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
+            cl.email AS author_email,
             (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL) AS replies,
             v.number AS version_number, v.name AS version_name
        FROM comments c
        LEFT JOIN versions v ON v.id = c.version_id
        LEFT JOIN users u ON u.id = c.author_user_id
+       LEFT JOIN guests g ON g.id = c.author_guest_id
+       LEFT JOIN clients cl ON cl.id = g.client_id
       WHERE c.project_id = ? AND c.parent_id IS NULL AND c.deleted_at IS NULL
       ORDER BY c.number DESC`,
   )
@@ -344,6 +355,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       has_screenshot: boolean;
       author_user_id: string | null;
       author_avatar_v: string | null;
+      author_email: string | null;
       replies: number;
       version_number: number | null;
       version_name: string | null;
@@ -358,6 +370,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       pagePath: r.page_path,
       authorName: r.author_name,
       authorAvatar: avatarPath(r.author_user_id, r.author_avatar_v),
+      authorEmail: r.author_email,
       body: r.body,
       status: r.status,
       resolvedAt: r.resolved_at,

@@ -14,6 +14,8 @@ export type SlackCommentAlert = {
   isReply: boolean;
   isGuest: boolean;
   author: string;
+  /** A client's email, shown next to their name so the team knows who wrote. */
+  authorEmail?: string | null;
   body: string;
   pageUrl: string;
   pagePath: string;
@@ -27,7 +29,8 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 /** Builds the Slack message (plain text fallback plus one mrkdwn section). */
 export function slackMessage(alert: SlackCommentAlert, dashboardUrl: string): { text: string; blocks: unknown[] } {
   const project = escape(oneLine(alert.projectName));
-  const author = escape(oneLine(alert.author)) + (alert.isGuest ? ' (guest)' : '');
+  const who = alert.authorEmail ? `client, ${alert.authorEmail}` : 'guest';
+  const author = escape(oneLine(alert.author)) + (alert.isGuest ? ` (${escape(oneLine(who))})` : '');
   const body = oneLine(alert.body);
   const excerpt = escape(body.length > EXCERPT ? `${body.slice(0, EXCERPT)}…` : body);
   const what = alert.isReply ? `replied in #${alert.number}` : `left comment #${alert.number}`;

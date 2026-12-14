@@ -118,6 +118,9 @@ test('a guest comments after entering only a name; the pin survives reload and 3
 
   await page.getByLabel('Your name').fill('Dana');
   await page.getByRole('textbox', { name: 'Comment' }).fill('Make this button bigger');
+  // Name and email both come first: the email makes Dana one client on any device.
+  await expect(page.getByRole('button', { name: 'Post' })).toBeDisabled();
+  await page.getByLabel('Email').fill('dana@client.example');
   await page.getByRole('button', { name: 'Post' }).click();
   await expect(page.locator('.composer')).toHaveCount(0);
 
@@ -148,12 +151,13 @@ test('a guest comments after entering only a name; the pin survives reload and 3
   await target.scrollIntoViewIfNeeded();
   await expectPinOn(page, pin, target);
 
-  // The name is remembered: the next comment asks for no name.
+  // The name and email are remembered: the next comment asks for neither, and says who posts.
   await page.setViewportSize({ width: 1280, height: 800 });
   await pickMode(page);
   const demo = await center(page.getByRole('button', { name: 'Book a demo' }));
   await page.mouse.click(demo.x, demo.y);
   await expect(page.getByLabel('Your name')).toHaveCount(0);
+  await expect(page.locator('.composer')).toContainText('Commenting as Dana');
   await page.keyboard.press('Escape');
 
   await showPanel(page);

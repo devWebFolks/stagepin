@@ -53,34 +53,41 @@ export async function authenticateWidget(env: Env, authorization: string | undef
 
   if (claims.kind === 'guest' && typeof claims.rlid === 'string') {
     const row = await env.DB.prepare(
-      `SELECT review_links.revoked_at AS revoked_at FROM guests
+      `SELECT review_links.revoked_at AS revoked_at, guests.client_id AS client_id FROM guests
          JOIN review_links ON review_links.id = guests.review_link_id
         WHERE guests.id = ? AND guests.review_link_id = ? AND guests.project_id = ?`,
     )
       .bind(claims.sub, claims.rlid, project.id)
-      .first<{ revoked_at: string | null }>();
+      .first<{ revoked_at: string | null; client_id: string | null }>();
     if (!row) throw new ApiFailure('unauthorized', 'Unknown guest');
     if (row.revoked_at) throw new ApiFailure('link_revoked', 'This review link was revoked');
-    return { kind: 'guest', guestId: claims.sub, projectId: project.id, reviewLinkId: claims.rlid };
+    return { kind: 'guest', guestId: claims.sub, projectId: project.id, reviewLinkId: claims.rlid, clientId: row.client_id };
   }
 
   throw new ApiFailure('unauthorized', 'Invalid token');
 }
 
-/** Display name snapshot for a new comment. Guests must have set one first. */
-export async function authorName(env: Env, principal: WidgetPrincipal): Promise<string> {
+/**
+ * Display name snapshot for a new comment, and a client's email for the team's alerts
+ * (null for members). Guests must have set a name first.
+ */
+export async function authorIdentity(env: Env, principal: WidgetPrincipal): Promise<{ name: string; email: string | null }> {
   if (principal.kind === 'member') {
     const row = await env.DB.prepare('SELECT email, display_name FROM users WHERE id = ?')
       .bind(principal.userId)
       .first<{ email: string; display_name: string | null }>();
     if (!row) throw new ApiFailure('unauthorized', 'Unknown user');
-    return memberName(row.email, row.display_name);
+    return { name: memberName(row.email, row.display_name), email: null };
   }
-  const row = await env.DB.prepare('SELECT display_name FROM guests WHERE id = ?')
+  const row = await env.DB.prepare(
+    `SELECT COALESCE(clients.display_name, guests.display_name) AS display_name, clients.email AS email
+       FROM guests LEFT JOIN clients ON clients.id = guests.client_id
+      WHERE guests.id = ?`,
+  )
     .bind(principal.guestId)
-    .first<{ display_name: string | null }>();
+    .first<{ display_name: string | null; email: string | null }>();
   if (!row?.display_name) throw new ApiFailure('validation', 'Set a display name before commenting');
-  return row.display_name;
+  return { name: row.display_name, email: row.email };
 }
 
 // ---- Dashboard session ----

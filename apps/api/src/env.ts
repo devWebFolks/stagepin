@@ -41,7 +41,14 @@ export type Env = {
 
 export type WidgetPrincipal =
   | { kind: 'member'; userId: string; projectId: string }
-  | { kind: 'guest'; guestId: string; projectId: string; reviewLinkId: string };
+  | {
+      kind: 'guest';
+      guestId: string;
+      projectId: string;
+      reviewLinkId: string;
+      /** The client profile (by email) this browser session belongs to; null until an email is given. */
+      clientId: string | null;
+    };
 
 export type SessionUser = { userId: string; email: string; workspaceId: string; sessionId: string };
 

@@ -3,6 +3,7 @@ import type { CommentDTO, InReviewDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import { exactTime, relativeTime } from './util';
+import type { GuestProfile } from './session';
 
 export type Tab = 'active' | 'resolved';
 export type Scope = 'page' | 'all';
@@ -17,7 +18,8 @@ export type CardActions = {
   setInReview: (c: CommentDTO, on: boolean) => Promise<void>;
   editBody: (id: string, body: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
-  reply: (c: CommentDTO, body: string, name?: string) => Promise<void>;
+  /** `profile` is set when a guest gives their name and email with this reply. */
+  reply: (c: CommentDTO, body: string, profile?: GuestProfile) => Promise<void>;
   screenshot: (id: string) => Promise<Blob>;
   /** Starts loading what a shareable link needs, so that copying can happen within the click. */
   prepareLink: () => void;

@@ -4,6 +4,8 @@ export type Session = {
   token: string;
   kind: 'member' | 'guest';
   displayName?: string;
+  /** A guest's email: it identifies the client across browsers and devices. */
+  email?: string;
   /** A member's avatar path from the API, when they set one. */
   avatarUrl?: string;
 };
@@ -34,6 +36,7 @@ export function loadSession(projectKey: string): Session | null {
     if (!kind) return null;
     const session: Session = { token: parsed.token, kind };
     if (typeof parsed.displayName === 'string') session.displayName = parsed.displayName;
+    if (typeof parsed.email === 'string') session.email = parsed.email;
     if (typeof parsed.avatarUrl === 'string') session.avatarUrl = parsed.avatarUrl;
     return session;
   } catch {
@@ -55,6 +58,34 @@ export function clearSession(projectKey: string): void {
   } catch {
     // ignore
   }
+}
+
+/** A client's name and email, remembered on this browser for every project on the site. */
+export type GuestProfile = { name: string; email: string };
+
+const CLIENT_KEY = `${BRAND.slug}:client`;
+
+export function loadGuestProfile(): GuestProfile | null {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(CLIENT_KEY) ?? 'null') as Partial<GuestProfile> | null;
+    if (!parsed || typeof parsed.name !== 'string' || typeof parsed.email !== 'string') return null;
+    return { name: parsed.name, email: parsed.email };
+  } catch {
+    return null;
+  }
+}
+
+export function saveGuestProfile(profile: GuestProfile): void {
+  try {
+    window.localStorage.setItem(CLIENT_KEY, JSON.stringify(profile));
+  } catch {
+    // Storage blocked: the client types their details again next time.
+  }
+}
+
+/** Loose check before the API's own: something@domain.tld, no spaces. */
+export function looksLikeEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 }
 
 /** The last member who signed in on this site, for "Continue as …" on the sign-in button. */
