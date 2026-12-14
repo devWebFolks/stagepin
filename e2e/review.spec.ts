@@ -45,7 +45,7 @@ test('member signs in, sees the setup and creates a review link', async () => {
 
   // Open site goes to staging with the team's sign-in.
   await page.getByRole('button', { name: 'Open site' }).click();
-  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', /^https:\/\/localhost\/\?stagepin=signin&stagepin-as=/);
+  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', 'https://localhost/?stagepin=signin');
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Share' }).click();
@@ -204,21 +204,27 @@ test('a member sets a profile; the site greets them by name and shows their avat
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: /^Account,/ })).toContainText('Alex Lebid');
 
-  // Open site carries the name for the sign-in button.
-  await page.getByRole('link', { name: 'Plain fixture' }).click();
-  await page.getByRole('button', { name: 'Open site' }).click();
-  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', /stagepin-as=Alex\+Lebid/);
   await page.close();
 
   const site = await member.newPage();
   await site.goto('/plain/');
-  // Forget the widget session so the sign-in button shows again.
+  // Forget everything the widget stored, like a fresh or private window.
   await site.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('stagepin:')).forEach((k) => localStorage.removeItem(k)));
-  await site.goto('/plain/?stagepin=signin&stagepin-as=Alex+Lebid');
+  await site.goto('/plain/?stagepin=signin');
+  const signIn = site.getByRole('button', { name: 'Sign in to Stagepin' });
+  await expect(signIn).toBeVisible();
+  await expect(site.getByRole('toolbar', { name: 'Stagepin' })).toHaveCount(0);
+  let popupPromise = site.waitForEvent('popup');
+  await signIn.click();
+  await (await popupPromise).waitForEvent('close');
+
+  // Once the session ends, the same browser greets the member by name and picture.
+  await site.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('stagepin:session')).forEach((k) => localStorage.removeItem(k)));
+  await site.goto('/plain/?stagepin=signin');
   const button = site.getByRole('button', { name: 'Continue as Alex Lebid' });
   await expect(button).toBeVisible();
-  await expect(site.getByRole('toolbar', { name: 'Stagepin' })).toHaveCount(0);
-  const popupPromise = site.waitForEvent('popup');
+  await expect(button.locator('img.avatar')).toBeVisible();
+  popupPromise = site.waitForEvent('popup');
   await button.click();
   await (await popupPromise).waitForEvent('close');
 

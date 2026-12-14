@@ -16,7 +16,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { errorText } from '@/lib/errors';
 import { isInstalled, siteUrl } from '@/lib/install';
-import { memberName, useMe } from '@/lib/me';
 
 export type Tab = 'comments' | 'team' | 'settings';
 
@@ -112,13 +111,11 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: Tab; 
 
 /** Opens the staging site with the team's sign-in; a menu when the project has several hosts. */
 function OpenSite({ hosts }: { hosts: string[] }) {
-  const me = useMe();
-  const name = me ? memberName(me) : undefined;
   const [first] = hosts;
   if (!first) return null;
   if (hosts.length === 1) {
     return (
-      <a href={siteUrl(first, name)} target="_blank" rel="noopener" className={buttonVariants({ variant: 'outline' })}>
+      <a href={siteUrl(first)} target="_blank" rel="noopener" className={buttonVariants({ variant: 'outline' })}>
         Open site
         <ExternalLinkIcon data-icon="inline-end" />
       </a>
@@ -132,7 +129,7 @@ function OpenSite({ hosts }: { hosts: string[] }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto">
         {hosts.map((host) => (
-          <DropdownMenuItem key={host} render={<a href={siteUrl(host, name)} target="_blank" rel="noopener" />}>
+          <DropdownMenuItem key={host} render={<a href={siteUrl(host)} target="_blank" rel="noopener" />}>
             <ExternalLinkIcon />
             {host}
           </DropdownMenuItem>
