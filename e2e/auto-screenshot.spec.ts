@@ -90,6 +90,50 @@ test('with the checkbox on, Post attaches a viewport screenshot', async () => {
   await hidePanel(page);
 });
 
+test('the screenshot shows the page as it was when the composer opened', async () => {
+  // What the renderer used to get wrong: an element that sticks, a WebGL canvas that can only
+  // be read in the frame it was drawn in, and a page that changes before Post.
+  await page.evaluate(() => {
+    const box = (css: string, tag = 'div'): HTMLElement => Object.assign(document.createElement(tag), { style: `position:absolute;width:60px;height:60px;${css}` });
+    const rail = box('left:0;top:0;height:3000px;z-index:50');
+    const sticky = box('position:sticky;top:100px;background:rgb(255,0,0)');
+    rail.append(sticky);
+    const canvas = box('position:fixed;left:0;top:200px;z-index:50', 'canvas') as HTMLCanvasElement;
+    const later = box('position:fixed;left:0;top:300px;z-index:50;background:rgb(0,0,255)');
+    for (const el of [rail, canvas, later]) el.className = 'shot-probe';
+    later.id = 'changes-later';
+    document.body.append(rail, canvas, later);
+    const gl = canvas.getContext('webgl')!;
+    const draw = () => {
+      gl.clearColor(0, 1, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (canvas.isConnected) requestAnimationFrame(draw);
+    };
+    draw();
+  });
+  await openComposerOn('a[href="/work/case-5"]');
+  await expect(autoBox(page)).toBeChecked();
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  await page.evaluate(() => (document.getElementById('changes-later')!.style.background = 'rgb(255,255,0)'));
+  const attached = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments/`) && r.request().method() === 'PATCH');
+  const { number } = await post('As I saw it');
+  await attached;
+  const thread = await openThread(page, number);
+  const img = thread.getByRole('img', { name: 'Screenshot attached to the comment' });
+  const colours = await img.evaluate(async (el: HTMLImageElement) => {
+    const bitmap = await createImageBitmap(await (await fetch(el.src)).blob());
+    const ctx = Object.assign(document.createElement('canvas'), { width: bitmap.width, height: bitmap.height }).getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0);
+    const k = bitmap.width / document.documentElement.clientWidth;
+    return [130, 230, 330].map((y) => Array.from(ctx.getImageData(30 * k, y * k, 1, 1).data.slice(0, 3), (v) => Math.round(v / 255)).join());
+  });
+  expect(colours).toEqual(['1,0,0', '0,1,0', '0,0,1']);
+  await page.evaluate(() => document.querySelectorAll('.shot-probe').forEach((el) => el.remove()));
+  await thread.getByRole('button', { name: 'Close comment' }).click();
+  await hidePanel(page);
+});
+
 test('the choice is remembered for the next comment', async () => {
   await openComposerOn('a[href="/work/case-5"]');
   await expect(autoBox(page)).toBeChecked();

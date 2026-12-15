@@ -384,6 +384,20 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     return url.toString();
   };
 
+  // Taken when the composer opens, not on Post: by then a slider has moved on, or the
+  // reviewer has scrolled. Kept for that composer only.
+  const autoShot = useRef<{ key: number; shot: Promise<Blob> } | null>(null);
+  const takeShot = (d: Draft): Promise<Blob> => {
+    if (autoShot.current?.key !== d.key) {
+      const shot = captureViewport(host, d.element).then(prepareScreenshot);
+      autoShot.current = { key: d.key, shot };
+      shot.catch(() => {
+        if (autoShot.current?.shot === shot) autoShot.current = null; // Post tries once more
+      });
+    }
+    return autoShot.current!.shot;
+  };
+
   const actions: CardActions = {
     select: (c) => {
       setSelectedId(c.id);
@@ -511,6 +525,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           needsProfile={needsProfile}
           profile={guestProfile}
           onCancel={() => setDraft(null)}
+          onAutoScreenshot={() => void takeShot(draft)}
           onSubmit={async ({ body, profile, image, autoScreenshot }) => {
             await ensureProfile(profile);
             const screenshotPath = image ? (await api.upload(await prepareScreenshot(image))).screenshotPath : undefined;
@@ -525,7 +540,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
               // Screenshots carry no pins, only the outline of the commented element.
               // A failed capture must not lose the comment.
               try {
-                const shot = await prepareScreenshot(await captureViewport(host, draft.element));
+                const shot = await takeShot(draft);
                 const res = await api.updateComment(comment.id, { screenshotPath: (await api.upload(shot)).screenshotPath });
                 if ('comment' in res) comment = res.comment;
               } catch (err) {

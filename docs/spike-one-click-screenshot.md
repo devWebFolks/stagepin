@@ -41,3 +41,11 @@ Do not ship this yet. Keep paste, drag-and-drop and the file picker as the main 
 Shipping tab capture later as an optional desktop-only **Capture tab** button would be cheap: 0.3 KB, no dependencies and faithful pixels. The cost is the browser's share prompt. It should only ship after a manual check in Safari and Firefox.
 
 Do not pursue DOM-to-canvas: it would cost a large share of the bundle and the screenshots would be less accurate.
+
+## Update, December 2026: what ships
+
+The automatic screenshot draws the page itself, with no browser prompt (`review-capture.js`, loaded on demand).
+
+- `capture-freeze.ts` copies the DOM and the page's own stylesheets into an SVG of the window's size, so the browser lays the copy out by the same rules. Animations, canvas and video frames are read at the moment the composer opens, not on Post.
+- `capture-fallback.ts` (modern-screenshot, computed styles) is used only when the copy fails or a stylesheet that matters cannot be read.
+- Not visible to a page, so missing from the image: cross-origin iframes, closed shadow roots, and images or videos whose host sends no CORS headers.

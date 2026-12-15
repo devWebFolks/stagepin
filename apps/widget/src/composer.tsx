@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { loadCapture } from './auto-capture';
 import { canCaptureTab, captureTab } from './capture-tab';
 import { ACCEPTED_TYPES, isAcceptedImage, isStorableImage, prepareScreenshot } from './image';
 import { SCREENSHOT_MAX_BYTES } from './limits';
@@ -17,6 +16,8 @@ type Props = {
   /** A guest's current (or remembered) name and email; null for members. */
   profile: GuestProfile | null;
   onCancel: () => void;
+  /** The automatic screenshot is on: take it now, while the page is as the reviewer saw it. */
+  onAutoScreenshot: () => void;
   onSubmit: (input: { body: string; profile?: GuestProfile; image: Blob | null; autoScreenshot: boolean }) => Promise<void>;
 };
 
@@ -56,7 +57,7 @@ function firstImage(list: DataTransferItemList | FileList | null | undefined): F
 }
 
 /** Popover next to the click point: a guest's name and email, text, screenshot (paste, drop or pick). */
-export function Composer({ draft, host, needsProfile, profile, onCancel, onSubmit }: Props) {
+export function Composer({ draft, host, needsProfile, profile, onCancel, onAutoScreenshot, onSubmit }: Props) {
   // A guest who has given their details sees "Commenting as …" and can change them.
   const [editing, setEditing] = useState(needsProfile);
   const [name, setName] = useState(profile?.name ?? '');
@@ -81,10 +82,9 @@ export function Composer({ draft, host, needsProfile, profile, onCancel, onSubmi
     // Focus once per opened composer, not on every keystroke.
   }, [draft.key, editing]);
 
-  // Warm up the capture bundle so Post does not wait for the download.
   useEffect(() => {
-    if (auto) loadCapture().catch(() => undefined);
-  }, [auto]);
+    if (auto) onAutoScreenshot();
+  }, [auto, draft.key]);
 
   useEffect(() => {
     if (!image) {
