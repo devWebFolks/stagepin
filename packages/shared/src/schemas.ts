@@ -451,6 +451,21 @@ export const CreateVersionSchema = z.object({ name: z.string().trim().max(60).op
 export type WidgetVersion = { number: number; name: string };
 export type WidgetVersionsResponse = { versions: WidgetVersion[]; current: number };
 
+// ---- Viewers ----
+
+/** Someone who has the staging site open, or had it open before. */
+export type ViewerDTO = {
+  id: string;
+  /** Null for a client who has not given a name yet; listed only while online. */
+  name: string | null;
+  avatarUrl: string | null;
+  isMember: boolean;
+  isYou: boolean;
+  online: boolean;
+  seenAt: string;
+};
+export type ViewersResponse = { viewers: ViewerDTO[] };
+
 // ---- Dashboard comments table ----
 
 export type ProjectCommentRow = {

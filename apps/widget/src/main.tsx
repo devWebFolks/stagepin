@@ -8,6 +8,7 @@ import { hintDone } from './onboarding';
 import { clearSession, loadKnownMember, loadSession, saveKnownMember, saveSession, tokenKind, type KnownMember, type Session } from './session';
 import { openMemberSignIn } from './signin';
 import { STYLES } from './styles';
+import { forgetViewers } from './viewers';
 
 const VERSION = '0.3.0-m3';
 const SESSION_ENDED: ReadonlySet<string> = new Set(['unauthorized', 'forbidden', 'link_revoked']);
@@ -119,13 +120,36 @@ class Widget {
     if (comments) this.showApp(session, comments);
   }
 
+  /** Starts the next round and shows it: the open comments have moved there. */
+  async startRound(name: string): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    this.versions = await this.api.createVersion(name);
+    // The round exists now: a failed refresh must not read as a failed start, or a second
+    // try would make one more round.
+    await this.showVersion(null).catch(() => location.reload());
+  }
+
+  /** Forgets the member on this site; the button to sign back in stays on this page. */
+  signOut() {
+    clearSession(this.api.projectKey);
+    this.api.setToken(null);
+    this.session = null;
+    this.versions = null;
+    this.viewing = null;
+    this.api.setVersion(null);
+    this.knownMember = loadKnownMember();
+    this.showSignIn();
+  }
+
   showApp(session: Session, comments: CommentDTO[]) {
     const { host, mount } = this.ensureMount();
+    if (session.token !== this.session?.token) forgetViewers();
     this.session = session;
     render(
       <App
         // A new path or version remounts the app with those comments.
-        key={`${location.pathname}#${this.viewing ?? 'current'}`}
+        key={`${location.pathname}#${this.viewing ?? this.versions?.current ?? 'current'}`}
         api={this.api}
         host={host}
         session={session}
@@ -134,6 +158,8 @@ class Widget {
         onVersion={(n) => {
           this.showVersion(n).catch(() => {});
         }}
+        onNewRound={(name) => this.startRound(name)}
+        onSignOut={() => this.signOut()}
         initialComments={comments}
         firstRun={this.firstRun}
         onSessionChange={(next) => {

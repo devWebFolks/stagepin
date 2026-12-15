@@ -11,6 +11,7 @@ import type {
   GuestMeResponse,
   GuestSessionResponse,
   ListCommentsResponse,
+  ViewersResponse,
   WidgetVersionsResponse,
 } from '@stagepin/shared/schemas';
 
@@ -47,6 +48,16 @@ export class WidgetApi {
 
   versions(): Promise<WidgetVersionsResponse> {
     return this.request('GET', this.withKey('/versions'));
+  }
+
+  /** Members only: starts the next round and returns the new list. */
+  createVersion(name: string): Promise<WidgetVersionsResponse> {
+    return this.request('POST', this.withKey('/versions'), name ? { name } : {});
+  }
+
+  /** Reports this person as here, and returns who else is or was. */
+  viewers(): Promise<ViewersResponse> {
+    return this.request('POST', this.withKey('/viewers'));
   }
 
   private listQuery(extra: Record<string, string> = {}): string {

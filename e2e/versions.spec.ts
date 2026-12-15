@@ -106,6 +106,16 @@ test('the dashboard reads a comment in a sheet and starts a new version that kee
   await expect(site.locator(`[data-pin-number="${kept}"]`)).toBeVisible();
   await expect(site.locator(`[data-pin-number="${done}"]`)).toHaveCount(0);
   await expect(site.getByRole('combobox', { name: 'Round' })).toHaveValue('2');
+
+  // The team starts a round from the site too: the open thread moves along again.
+  await site.getByRole('button', { name: 'New round' }).click();
+  const next = site.getByRole('dialog', { name: 'New round' });
+  await next.getByLabel('New round name (optional)').fill('Launch check');
+  await next.getByRole('button', { name: 'Create new round' }).click();
+  await expect(next).toHaveCount(0);
+  await expect(site.getByRole('combobox', { name: 'Round' })).toHaveValue('3');
+  await expect(site.getByRole('combobox', { name: 'Round' })).toContainText('Launch check (current)');
+  await expect(site.locator(`[data-pin-number="${kept}"]`)).toBeVisible();
   await site.close();
   await dash.close();
 });

@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { commentOn, DEV_EMAIL, expectPinOn, signInDashboard, widgetRoot, widgetSignIn, pickMode, showPanel, browseMode, commentMode } from './helpers';
+import { commentOn, DEV_EMAIL, expectPinOn, signInDashboard, widgetRoot, widgetSignIn, pickMode, showPanel, browseMode, commentMode, commentsButton } from './helpers';
 
 // M3 acceptance on fixtures/webflow-cms: a comment on the third card's "Learn more"
 // survives reordering to position five; after the section is deleted it shows as
@@ -115,10 +115,10 @@ test('single-page navigation loads the comments of the new path', async () => {
   await expect(page.locator(`[data-pin-number="${aboutPin}"]`)).toHaveCount(0);
 });
 
-test('keyboard: the panel traps focus and Esc returns focus to its handle', async () => {
+test('keyboard: the panel traps focus and Esc returns focus to its button', async () => {
   await page.goto(PAGE);
   await pickMode(page);
-  const panelButton = page.getByRole('button', { name: /Show comments/ });
+  const panelButton = commentsButton(page);
   await panelButton.focus();
   await page.keyboard.press('Enter');
   const panel = page.getByRole('complementary', { name: 'Comments' });

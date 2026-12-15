@@ -37,3 +37,6 @@ export const PIN_HASH = new RegExp(`^#${BRAND.slug}-(\\d+)$`);
 export function pinHash(n: number): string {
   return `#${BRAND.slug}-${n}`;
 }
+
+/** Height of the bar at the bottom in Comment mode. Keep in step with `--bar` in styles.ts. */
+export const BAR_HEIGHT = 56;

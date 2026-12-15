@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import {
   BootRequestSchema,
   CreateCommentSchema,
+  CreateVersionSchema,
   SCREENSHOT_MAX_BYTES,
   UpdateCommentSchema,
   type CreateReplyResponse,
@@ -20,6 +21,7 @@ import {
   type ListPagesResponse,
   SHARE_LINK_LABEL,
   type ShareTokenResponse,
+  type ViewersResponse,
   type WidgetVersionsResponse,
   sitesMatchUrl,
 } from '@stagepin/shared/schemas';
@@ -48,7 +50,8 @@ import { ApiFailure } from '../errors';
 import { parse, readJson, setCors, type Ctx } from '../http';
 import { markWidgetSeen, requireWidgetProject } from '../projects';
 import { notifySlack } from '../slack';
-import { currentVersion, moveThreadToCurrent, viewVersion } from '../versions';
+import { createVersion, currentVersion, moveThreadToCurrent, viewVersion } from '../versions';
+import { listViewers, markViewing } from '../viewers';
 import type { WidgetPrincipal } from '../env';
 
 const READ_ONLY = 'This comment belongs to an earlier round, which is read only';
@@ -157,6 +160,13 @@ widgetRoutes.post('/share-token', async (c) => {
 
 const projectKeyQuery = (c: Ctx) => parse(ProjectKeySchema, c.req.query('projectKey'));
 
+async function widgetVersions(c: Ctx, projectId: string): Promise<WidgetVersionsResponse> {
+  const { results } = await c.env.DB.prepare('SELECT number, name FROM versions WHERE project_id = ? ORDER BY number DESC')
+    .bind(projectId)
+    .all<{ number: number; name: string }>();
+  return { versions: results, current: results[0]?.number ?? 1 };
+}
+
 // The team sees every version, newest first; guests only the current one.
 widgetRoutes.get('/versions', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
@@ -165,10 +175,25 @@ widgetRoutes.get('/versions', async (c) => {
   if (principal.kind !== 'member') {
     return c.json<WidgetVersionsResponse>({ versions: [{ number: current.number, name: current.name }], current: current.number });
   }
-  const { results } = await c.env.DB.prepare('SELECT number, name FROM versions WHERE project_id = ? ORDER BY number DESC')
-    .bind(project.id)
-    .all<{ number: number; name: string }>();
-  return c.json<WidgetVersionsResponse>({ versions: results, current: current.number });
+  return c.json<WidgetVersionsResponse>(await widgetVersions(c, project.id));
+});
+
+// "New round" in the widget's bar, the same step as in the dashboard.
+widgetRoutes.post('/versions', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  if (principal.kind !== 'member') throw new ApiFailure('forbidden', 'Only the team can start a round');
+  const input = parse(CreateVersionSchema, await readJson(c));
+  await createVersion(c.env, project.id, principal.userId, input.name);
+  return c.json<WidgetVersionsResponse>(await widgetVersions(c, project.id), 201);
+});
+
+// The widget reports in while its tab is visible and gets back who else is there.
+widgetRoutes.post('/viewers', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  await markViewing(c.env, principal);
+  return c.json<ViewersResponse>({ viewers: await listViewers(c.env, principal) });
 });
 
 widgetRoutes.get('/comments', async (c) => {

@@ -14,12 +14,15 @@ import { Panel, type CardActions, type PlacementStatus, type Scope, type Tab } f
 import { finishHint, hintDone } from './onboarding';
 import { loadGuestProfile, saveGuestProfile, type GuestProfile, type KnownMember, type Session } from './session';
 import { Thread } from './thread';
-import { currentPageUrl, PIN_HASH, pinHash } from './util';
+import { NewRoundDialog, ProfileDialog, ShareDialog } from './dialogs';
+import { Toolbar, type Account, type DialogName } from './toolbar';
+import { BAR_HEIGHT, currentPageUrl, PIN_HASH, pinHash } from './util';
+import { useViewers } from './viewers';
 
 type Mode = 'browse' | 'comment';
 /** Comment mode survives reloads and page changes within the tab. */
 const MODE_KEY = `${BRAND.slug}:comment-mode`;
-/** Below this width the sidebar is a sheet over the page, so it never opens by itself. */
+/** Below this width the sidebar is a sheet over the page, so a page change closes it. */
 const SHEET_BREAKPOINT = 480;
 
 function storedMode(): Mode {
@@ -36,6 +39,17 @@ function storeMode(mode: Mode) {
     else window.sessionStorage.removeItem(MODE_KEY);
   } catch {
     // Storage can be blocked; the mode then lasts until the page changes.
+  }
+}
+
+/** An opened sidebar stays open across page changes within the tab, until it is closed. */
+const PANEL_KEY = `${BRAND.slug}:panel`;
+
+function storedPanel(): boolean {
+  try {
+    return window.sessionStorage.getItem(PANEL_KEY) === '1';
+  } catch {
+    return false;
   }
 }
 
@@ -57,6 +71,8 @@ type Props = {
   /** The earlier version on screen, or null for the current one. */
   viewing: number | null;
   onVersion: (number: number) => void;
+  onNewRound: (name: string) => Promise<void>;
+  onSignOut: () => void;
   /** A guest who has just arrived by the review link: start in Comment mode. */
   firstRun: boolean;
 };
@@ -113,7 +129,7 @@ function removeAny(list: CommentDTO[], id: string): CommentDTO[] {
   return list.filter((c) => c.id !== id).map((c) => (c.replies.some((r) => r.id === id) ? { ...c, replies: c.replies.filter((r) => r.id !== id) } : c));
 }
 
-export function App({ api, host, session: initialSession, initialComments, onSessionChange, versions, viewing, onVersion, firstRun }: Props) {
+export function App({ api, host, session: initialSession, initialComments, onSessionChange, versions, viewing, onVersion, onNewRound, onSignOut, firstRun }: Props) {
   // An earlier round is a record of a past round: it can be read, not changed.
   const readOnly = viewing !== null;
   const viewingName = versions?.versions.find((v) => v.number === viewing)?.name ?? `Round ${viewing}`;
@@ -130,9 +146,19 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const [hoverEl, setHoverEl] = useState<Element | null>(null);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [flash, setFlash] = useState<{ el: Element; key: number } | null>(null);
-  const [panelOpen, setPanelOpen] = useState(
-    () => storedMode() === 'comment' && wideEnoughForSidebar() && !(firstRun && initialComments.length === 0),
-  );
+  // Comment mode starts with the bar alone; the sidebar opens from its Comments button.
+  const [panelOpen, setPanelState] = useState(() => storedMode() === 'comment' && wideEnoughForSidebar() && storedPanel());
+  const setPanelOpen = (open: boolean) => {
+    setPanelState(open);
+    try {
+      if (open) window.sessionStorage.setItem(PANEL_KEY, '1');
+      else window.sessionStorage.removeItem(PANEL_KEY);
+    } catch {
+      // Storage can be blocked; the sidebar then closes with the page.
+    }
+  };
+  const [dialog, setDialog] = useState<DialogName | null>(null);
+  const viewers = useViewers(api);
   // What is left in an earlier version was resolved in it, so that list opens first.
   const [tab, setTab] = useState<Tab>(readOnly ? 'resolved' : 'active');
   const [scope, setScope] = useState<Scope>('page');
@@ -177,6 +203,13 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     'You';
   const myAvatar =
     session.avatarUrl ?? comments.flatMap((c) => [c, ...c.replies]).find((m) => m.mine)?.authorAvatar ?? null;
+  const me = viewers.find((v) => v.isYou);
+  const account: Account = {
+    name: session.displayName ?? me?.name ?? null,
+    email: session.email ?? null,
+    avatarUrl: session.avatarUrl ?? me?.avatarUrl ?? null,
+    isMember,
+  };
   const panelWidth = panelOpen && wideEnoughForSidebar() ? PANEL_WIDTH : 0;
 
   const source = scope === 'page' ? comments : (all ?? []);
@@ -206,7 +239,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const openThread = (c: CommentDTO) => {
     setMode('comment');
     storeMode('comment');
-    setPanelOpen(true);
     setTab(c.status === 'open' ? 'active' : 'resolved');
     setSelectedId(c.id);
   };
@@ -228,13 +260,26 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     setHint(false);
   };
 
-  // Closing the sidebar hands focus to its handle, so the keyboard can bring it back.
-  const edgeTab = useRef<HTMLButtonElement>(null);
+  // Closing the sidebar hands focus to its button, so the keyboard can bring it back.
+  const commentsButton = useRef<HTMLButtonElement>(null);
   const wasPanelOpen = useRef(panelOpen);
   useEffect(() => {
-    if (wasPanelOpen.current && !panelOpen) edgeTab.current?.focus({ preventScroll: true });
+    if (wasPanelOpen.current && !panelOpen) commentsButton.current?.focus({ preventScroll: true });
     wasPanelOpen.current = panelOpen;
   }, [panelOpen]);
+
+  // The bar lies over the bottom of the page: a page that scrolls gets that much more room,
+  // so its last lines can still be seen and commented on.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!commenting || root.scrollHeight <= window.innerHeight) return;
+    const before = root.style.paddingBottom;
+    root.style.paddingBottom = `${BAR_HEIGHT}px`;
+    return () => {
+      root.style.paddingBottom = before;
+      if (!root.getAttribute('style')) root.removeAttribute('style');
+    };
+  }, [commenting]);
 
   // Arriving from another page through page_url#stagepin-<number>.
   useEffect(() => {
@@ -255,6 +300,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         setDraft(null);
         return;
       }
+      if (dialog) return setDialog(null);
       // The sidebar, a thread and the lightbox close themselves on Esc.
       if (e.composedPath().includes(host)) return;
       e.preventDefault();
@@ -262,14 +308,14 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [mode, draft, hint]);
+  }, [mode, draft, hint, dialog]);
 
   // C turns Comment mode on and off, as in Figma, unless someone is typing. Read through
   // a ref, so quick presses always act on the mode that is on screen.
   const toolbar = useRef<HTMLDivElement>(null);
   const onShortcut = useRef<(e: KeyboardEvent) => void>(() => undefined);
   onShortcut.current = (e) => {
-    if (e.key.toLowerCase() !== 'c' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || draft) return;
+    if (e.key.toLowerCase() !== 'c' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || draft || dialog) return;
     const from = e.composedPath()[0];
     if (from instanceof HTMLElement && (from.isContentEditable || from.closest('input, textarea, select'))) return;
     // The widget's shadow root is closed, so its own fields never show up in the event's path.
@@ -325,10 +371,17 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       setDraft(null);
       setSelectedId(null);
       setPanelOpen(false);
-    } else if (wideEnoughForSidebar()) {
-      // Turning the mode on shows the comments straight away.
-      setPanelOpen(true);
     }
+  };
+
+  /** The page on screen with the review token, for the Share dialog. */
+  const loadShareLink = async () => {
+    const token = shareToken.current ?? (await api.shareToken());
+    if (!token) return null;
+    shareToken.current = token;
+    const url = new URL(currentPageUrl());
+    url.searchParams.set('review', token);
+    return url.toString();
   };
 
   const actions: CardActions = {
@@ -521,22 +574,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         />
       )}
 
-      {commenting && !panelOpen && (
-        // The sidebar's handle on the right edge: it brings the list back after it was closed.
-        <button
-          type="button"
-          ref={edgeTab}
-          class="edge-tab"
-          aria-label={`Show comments, ${openOnPage.length} open`}
-          title="Show comments"
-          onClick={() => setPanelOpen(true)}
-        >
-          <ChevronIcon />
-          <CommentIcon />
-          {openOnPage.length > 0 && <span class="edge-count">{openOnPage.length > 99 ? '99+' : openOnPage.length}</span>}
-        </button>
-      )}
-
       {readOnly && (
         <div class="old-version" role="status">
           <span>
@@ -548,68 +585,45 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         </div>
       )}
 
-      {/* Always in the centre of the screen: it must not move when the sidebar opens. */}
-      <div ref={toolbar} class="toolbar" role="toolbar" aria-label={BRAND.name}>
-        {versions && versions.versions.length > 1 && (
-          <select
-            class="version-select"
-            aria-label="Round"
-            title="Earlier rounds are read only"
-            value={String(viewing ?? versions.current)}
-            onChange={(e) => {
-              // Looking back means looking at the pins, so the mode comes on with it.
-              storeMode('comment');
-              onVersion(Number(e.currentTarget.value));
-            }}
-          >
-            {versions.versions.map((v) => (
-              <option key={v.number} value={String(v.number)}>
-                {v.number === versions.current ? `${v.name} (current)` : v.name}
-              </option>
-            ))}
-          </select>
-        )}
-        <button
-          type="button"
-          class="mode-switch"
-          role="switch"
-          aria-checked={commenting}
-          aria-label="Comment mode"
-          title={commenting ? 'Turn off to browse the page (C)' : 'Turn on to see and leave comments (C)'}
-          onClick={() => switchMode(commenting ? 'browse' : 'comment')}
-        >
-          <span class="mode-icon">
-            <CommentIcon />
-            {/* Open comments on this page, as a badge on the icon's corner. */}
-            {openOnPage.length > 0 && (
-              <span class="mode-count" title={`${openOnPage.length} open on this page`}>
-                {openOnPage.length > 99 ? '99+' : openOnPage.length}
-              </span>
-            )}
-          </span>
-          <span class="mode-label">Comment mode</span>
-          <span class="track" aria-hidden="true">
-            <span class="thumb" />
-          </span>
-        </button>
-      </div>
+      <Toolbar
+        barRef={toolbar}
+        commentsRef={commentsButton}
+        commenting={commenting}
+        openCount={openOnPage.length}
+        panelOpen={panelOpen}
+        versions={versions}
+        viewing={viewing}
+        viewers={viewers}
+        account={account}
+        onMode={() => switchMode(commenting ? 'browse' : 'comment')}
+        onPanel={() => setPanelOpen(!panelOpen)}
+        onVersion={onVersion}
+        onDialog={setDialog}
+        onSignOut={onSignOut}
+      />
+
+      {dialog === 'round' && versions && (
+        <NewRoundDialog
+          current={versions.versions.find((v) => v.number === versions.current)?.name ?? 'the current round'}
+          onCreate={async (name) => {
+            await onNewRound(name);
+            setDialog(null);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === 'share' && <ShareDialog loadLink={loadShareLink} viewers={viewers} onClose={() => setDialog(null)} />}
+      {dialog === 'profile' && (
+        <ProfileDialog
+          profile={guestProfile}
+          onSave={async (profile) => {
+            await ensureProfile(profile);
+            setDialog(null);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </>
-  );
-}
-
-function CommentIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
-      <path d="M2.5 3.5h11v7.5H7.2L4.5 13.5V11h-2z" />
-    </svg>
-  );
-}
-
-function ChevronIcon() {
-  return (
-    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M10 3.5L5.5 8l4.5 4.5" />
-    </svg>
   );
 }
 

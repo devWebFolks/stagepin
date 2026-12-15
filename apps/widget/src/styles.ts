@@ -15,6 +15,8 @@ export const STYLES = `
   --line: #e5e7eb;
   --surface: #ffffff;
   --warn: #b45309;
+  /* The bar in Comment mode. Keep the 56 px in step with BAR_HEIGHT in util.ts. */
+  --bar: calc(56px + env(safe-area-inset-bottom, 0px));
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   color: var(--ink);
 }
@@ -24,8 +26,10 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 @media (pointer: coarse) {
   textarea, input { font-size: 16px; }
   .pin { width: 36px; height: 36px; margin: -36px 0 0 0; line-height: 32px; font-size: 15px; }
-  .mode-switch, .version-select { min-height: 44px; }
-  .edge-tab { width: 44px; }
+  .mode-switch, .version-select, .bar-btn { min-height: 44px; }
+  .bar-btn { min-width: 44px; }
+  .account-btn { width: 44px; height: 44px; }
+  .menu.up button, .menu.up a { min-height: 44px; }
 }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -85,6 +89,64 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   border-radius: 999px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
 }
+/* In Comment mode the pill becomes a bar along the bottom edge; the switch stays centred. */
+.toolbar.bar {
+  bottom: 0; left: 0; right: 0; transform: none;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px;
+  height: var(--bar); padding: 0 16px env(safe-area-inset-bottom, 0px);
+  border-width: 1px 0 0; border-radius: 0; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.1);
+  animation: bar-in 0.2s ease-out;
+}
+@keyframes bar-in { from { transform: translateY(100%); } }
+.side { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.side.end { justify-content: flex-end; }
+.bar-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none;
+  min-width: 40px; min-height: 40px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-weight: 500; white-space: nowrap;
+}
+.bar-btn:hover, .version-select:hover { background-color: #f3f4f6; }
+.bar-btn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.bar-btn .count {
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  background: #dc2626; color: #fff; font-size: 12px; font-weight: 600; line-height: 20px; text-align: center;
+}
+.viewers { display: inline-flex; align-items: center; flex: none; min-height: 40px; padding: 0 4px; border: 0; border-radius: 8px; background: transparent; }
+.viewers > span + span { margin-left: -6px; }
+.viewer { position: relative; display: inline-flex; flex: none; }
+.viewer .avatar { width: 32px; height: 32px; font-size: 13px; border: 2px solid var(--surface); }
+.viewer.online::after {
+  content: ''; position: absolute; right: 0; bottom: 0; width: 10px; height: 10px; border-radius: 50%;
+  background: #16a34a; border: 2px solid var(--surface);
+}
+.viewers .more {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 32px; padding: 0 6px;
+  border: 2px solid var(--surface); border-radius: 999px; background: #e5e7eb; font-size: 12px; font-weight: 600;
+}
+.account { position: relative; flex: none; }
+.account-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0;
+  border: 0; border-radius: 50%; background: #f3f4f6;
+}
+.account-btn .avatar { width: 32px; height: 32px; font-size: 13px; }
+.menu-catch { position: fixed; inset: 0; cursor: default; }
+.menu.up { top: auto; bottom: calc(100% + 12px); min-width: 200px; }
+.menu-who { display: flex; flex-direction: column; padding: 6px 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.menu-who .muted { font-size: 12px; }
+.narrow-only { display: none !important; }
+/* Narrower: icons carry the bar. On a phone the rest moves into Share and the account menu. */
+@media (max-width: 1099px) { .bar-btn .label { display: none; } }
+@media (max-width: 767px) {
+  .wide-only { display: none !important; }
+  .narrow-only { display: block !important; }
+  .toolbar.bar { gap: 8px; padding-left: 8px; padding-right: 8px; }
+  /* The round's name needs the room more than the switch needs the exact centre. */
+  .toolbar.bar:has(.version-select) { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .bar .mode-label { display: none; }
+  .bar-btn { padding: 0 8px; }
+  .side { gap: 4px; }
+}
+
 /* One control: a switch that turns Comment mode on and off. */
 .mode-switch {
   display: flex;
@@ -94,20 +156,17 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   border: 0;
   border-radius: 999px;
   background: transparent;
-  padding: 4px 6px 4px 4px;
+  padding: 4px 12px;
   font-weight: 500;
   white-space: nowrap;
 }
-.mode-icon {
-  display: inline-flex; align-items: center; justify-content: center; flex: none;
-  width: 28px; height: 28px; border-radius: 50%;
-  position: relative;
-  background: var(--ink); color: var(--surface);
-}
+.mode-switch[aria-checked="false"] .mode-label:first-child,
+.mode-switch[aria-checked="true"] .mode-label:last-child { color: var(--accent); }
+/* Open comments on this page, on the pill's corner. */
 .mode-count {
-  position: absolute; top: -6px; right: -7px;
-  min-width: 18px; height: 18px; padding: 0 4px; border: 2px solid var(--surface); border-radius: 999px;
-  background: #ef4444; color: #fff; font-size: 10px; font-weight: 700; line-height: 14px; text-align: center;
+  position: absolute; top: -8px; right: 0;
+  min-width: 22px; height: 22px; padding: 0 5px; border: 2px solid var(--surface); border-radius: 999px;
+  background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
 }
 .track {
   position: relative; flex: none; width: 44px; height: 26px; border-radius: 999px;
@@ -117,13 +176,13 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%;
   background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transition: transform 0.18s ease-out;
 }
-.mode-switch[aria-checked="true"] .track { background: #22c55e; }
+.mode-switch[aria-checked="true"] .track { background: var(--accent); }
 .mode-switch[aria-checked="true"] .thumb { transform: translateX(18px); }
 
 /* Members pick a version; earlier ones open read only. */
 .version-select {
-  min-height: 40px; max-width: 160px; padding: 0 28px 0 12px;
-  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink);
+  flex: 0 1 auto; min-width: 72px; min-height: 40px; max-width: 160px; padding: 0 28px 0 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink);
   font: inherit; font-weight: 500; text-overflow: ellipsis;
   appearance: none; -webkit-appearance: none; cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23666' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M4.5 6.5L8 10l3.5-3.5'/%3E%3C/svg%3E");
@@ -144,7 +203,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 }
 .hint.following { top: 0; left: 0; bottom: auto; }
 .old-version {
-  position: fixed; bottom: 76px; left: 50%; transform: translateX(-50%);
+  position: fixed; bottom: calc(var(--bar) + 16px); left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px);
   padding: 6px 6px 6px 16px; border-radius: 999px;
   background: #fef3c7; color: #78350f; border: 1px solid #fcd34d;
@@ -152,35 +211,10 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 }
 .old-version .btn { min-height: 32px; border-radius: 999px; }
 
-/* The closed sidebar leaves a handle on the right edge. */
-.edge-tab {
-  position: fixed;
-  top: 50%;
-  right: 0;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  width: 40px;
-  min-height: 72px;
-  padding: 10px 0;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-right: 0;
-  border-radius: 12px 0 0 12px;
-  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.12);
-  color: var(--ink);
-}
-.edge-tab:hover { background: #f9fafb; }
-.edge-count {
-  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
-  background: #ef4444; color: #fff; font-size: 11px; font-weight: 700; line-height: 20px; text-align: center;
-}
 .panel { animation: panel-in 0.2s ease-out; }
 @keyframes panel-in { from { transform: translateX(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .panel { animation: none; }
+  .panel, .toolbar.bar, .modal { animation: none; }
   .track, .thumb { transition: none; }
 }
 
@@ -192,6 +226,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   border-radius: 10px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   padding: 10px;
+  /* Above the sidebar and the bar. */
+  z-index: 2;
 }
 .composer textarea {
   display: block;
@@ -298,7 +334,7 @@ img.avatar { object-fit: cover; background: var(--line); }
   position: fixed;
   top: 0;
   right: 0;
-  bottom: 0;
+  bottom: var(--bar);
   width: 340px;
   display: flex;
   flex-direction: column;
@@ -424,8 +460,9 @@ img.avatar { object-fit: cover; background: var(--line); }
   background: var(--surface); border-radius: 8px;
   box-shadow: 0 0 0 1px rgba(17, 24, 39, 0.08), 0 8px 24px rgba(0, 0, 0, 0.18);
 }
-.menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 5px; padding: 6px 10px; }
-.menu button:hover { background: #f3f4f6; }
+.menu button, .menu a { display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 5px; padding: 6px 10px; }
+.menu a { color: inherit; text-decoration: none; }
+.menu button:hover, .menu a:hover { background: #f3f4f6; }
 .menu .danger { color: #b91c1c; }
 .thread-body { overflow-y: auto; padding: 14px 16px 4px; }
 .msgs { list-style: none; margin: 0; padding: 0; }
@@ -490,5 +527,37 @@ img.avatar { object-fit: cover; background: var(--line); }
     max-height: 80vh; border-radius: 14px 14px 0 0;
   }
 }
+/* ---- Dialogs opened from the bar ---- */
+.scrim {
+  position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(15, 23, 42, 0.55);
+}
+.modal {
+  display: flex; flex-direction: column; width: min(480px, 100%); max-height: 100%;
+  background: var(--surface); border-radius: 12px; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
+  animation: modal-in 0.2s ease-out;
+}
+@keyframes modal-in { from { transform: translateY(12px); opacity: 0; } }
+.modal:focus { outline: none; }
+.modal > header {
+  display: flex; align-items: center; justify-content: space-between; flex: none;
+  padding: 12px 12px 12px 24px; border-bottom: 1px solid var(--line);
+}
+.modal h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.modal h3 { margin: 20px 0 8px; font-size: 14px; font-weight: 600; }
+.modal-body { overflow-y: auto; padding: 20px 24px 24px; }
+.modal p { margin: 0 0 16px; line-height: 1.5; }
+.modal .field { margin-bottom: 12px; font-size: 13px; color: var(--ink); font-weight: 500; }
+.modal .field input { min-height: 44px; padding: 8px 12px; border-radius: 8px; font-weight: 400; }
+.modal .btn { min-height: 44px; padding: 8px 16px; border-radius: 8px; font-weight: 500; white-space: nowrap; }
+.modal-actions { display: flex; gap: 8px; margin-top: 20px; }
+.copy-row { display: flex; gap: 8px; margin-top: 4px; }
+.copy-row input { flex: 1; min-width: 0; margin-top: 0 !important; text-overflow: ellipsis; }
+.modal p.muted { margin: 0; font-size: 13px; }
+.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.people li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.person { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.person .author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person .time { font-size: 12px; }
 .empty { padding: 24px 16px; color: var(--muted); }
 `;

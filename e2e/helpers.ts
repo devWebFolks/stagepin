@@ -117,9 +117,10 @@ export async function widgetSignIn(page: Page, path = '/plain/'): Promise<void> 
 }
 
 export const modeSwitch = (page: Page) => page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('switch', { name: 'Comment mode' });
+export const commentsButton = (page: Page) => page.getByRole('button', { name: /^Comments, \d+ open$/ });
 const sidebar = (page: Page) => page.getByRole('complementary', { name: 'Comments' });
 
-/** Turns Comment mode on if it is off. On a wide screen that also opens the sidebar. */
+/** Turns Comment mode on if it is off: the bar appears along the bottom. */
 export async function commentMode(page: Page): Promise<void> {
   const toggle = modeSwitch(page);
   await expect(toggle).toBeVisible();
@@ -137,11 +138,11 @@ export async function browseMode(page: Page): Promise<void> {
 /** Comment mode with the sidebar open. */
 export async function showPanel(page: Page): Promise<void> {
   await commentMode(page);
-  if (!(await sidebar(page).isVisible())) await page.getByRole('button', { name: /Show comments/ }).click();
+  if (!(await sidebar(page).isVisible())) await commentsButton(page).click();
   await expect(sidebar(page)).toBeVisible();
 }
 
-/** Closes the sidebar, leaving its handle on the right edge. */
+/** Closes the sidebar. */
 export async function hidePanel(page: Page): Promise<void> {
   if (await sidebar(page).isVisible()) await page.getByRole('button', { name: 'Close comments panel' }).click();
   await expect(sidebar(page)).toHaveCount(0);

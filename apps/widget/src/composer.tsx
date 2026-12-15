@@ -4,7 +4,7 @@ import { canCaptureTab, captureTab } from './capture-tab';
 import { ACCEPTED_TYPES, isAcceptedImage, isStorableImage, prepareScreenshot } from './image';
 import { SCREENSHOT_MAX_BYTES } from './limits';
 import { useFocusTrap } from './focus';
-import { errorMessage } from './util';
+import { BAR_HEIGHT, errorMessage } from './util';
 import { looksLikeEmail, type GuestProfile } from './session';
 
 export type ComposerDraft = { x: number; y: number; key: number };
@@ -112,7 +112,7 @@ export function Composer({ draft, host, needsProfile, profile, onCancel, onSubmi
 
   const left = clamp(draft.x + 12, 8, window.innerWidth - Math.min(WIDTH, window.innerWidth - 16) - 8);
   // The name and email fields make the popover taller.
-  const top = clamp(draft.y + 12, 8, window.innerHeight - (editing ? HEIGHT + 90 : HEIGHT) - 8);
+  const top = clamp(draft.y + 12, 8, window.innerHeight - BAR_HEIGHT - (editing ? HEIGHT + 90 : HEIGHT) - 8);
   const profileReady = !editing || (name.trim().length > 0 && looksLikeEmail(email));
   const ready = body.trim().length > 0 && profileReady;
 

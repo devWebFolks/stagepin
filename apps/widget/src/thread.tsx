@@ -4,7 +4,7 @@ import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import { EyeIcon, InReviewLine, type CardActions, type PlacementStatus } from './panel';
-import { errorMessage, exactTime, relativeTime } from './util';
+import { BAR_HEIGHT, errorMessage, exactTime, relativeTime } from './util';
 import { looksLikeEmail, type GuestProfile } from './session';
 
 const WIDTH = 360;
@@ -263,7 +263,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
     top = 72;
   }
   left = clamp(left, EDGE, rightEdge - width - EDGE);
-  top = clamp(top, EDGE, window.innerHeight - height - EDGE);
+  top = clamp(top, EDGE, window.innerHeight - BAR_HEIGHT - height - EDGE);
 
   const canDelete = !readOnly && (c.mine || isMember);
   return (
