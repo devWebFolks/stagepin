@@ -135,11 +135,11 @@ test('a guest comments after entering only a name; the pin survives reload and 3
   await expectPinOn(page, pin, target);
   await expect(hint).toHaveCount(0);
 
-  // The pin sits on the corner: the middle of the button, with its label, stays free.
+  // The pin's tip stays on the clicked spot, not on the corner of the element.
   const pinBox = (await center(pin)).box;
-  const button = await center(target);
-  expect(pinBox.x).toBeGreaterThan(button.x);
-  expect(pinBox.y).toBeLessThan(button.box.y);
+  const button = (await center(target)).box;
+  expect(Math.abs(pinBox.x - (button.x + button.width * 0.3))).toBeLessThanOrEqual(1);
+  expect(Math.abs(pinBox.y + pinBox.height - (button.y + button.height * 0.5))).toBeLessThanOrEqual(1);
 
   // C turns Comment mode off and on.
   await page.keyboard.press('c');

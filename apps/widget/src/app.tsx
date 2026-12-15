@@ -42,11 +42,6 @@ function storeMode(mode: Mode) {
 const wideEnoughForSidebar = () => window.innerWidth >= SHEET_BREAKPOINT;
 /** Keep in step with `.panel { width }` in styles.ts. */
 const PANEL_WIDTH = 340;
-/** Text up to this tall gets its pin on the corner, so the bubble does not cover the words. */
-const CORNER_MAX_HEIGHT = 240;
-/** How far the pin's tip sits inside that corner, and how far apart pins on one element are. */
-const CORNER_INSET = 6;
-const PIN_STEP = 24;
 const PIN_SIZE = 30;
 type Draft = { anchor: Anchor; element: Element; x: number; y: number; key: number };
 type Placement = { status: 'visible'; x: number; y: number } | { status: 'hidden' | 'detached' };
@@ -81,28 +76,23 @@ function pickElement(host: HTMLElement, x: number, y: number): Element | null {
   return null;
 }
 
-/** Media and large blocks keep the pin on the clicked spot: there the exact place matters. */
-function pinsToCorner(comment: CommentDTO, rect: DOMRect): boolean {
-  return comment.anchor.text !== '' && rect.height <= CORNER_MAX_HEIGHT;
-}
-
 /**
- * Where the comment's pin tip goes in the viewport: the top right corner of the element,
- * or the clicked spot. `taken` counts the pins already on each element's corner.
+ * Where the comment's pin tip goes in the viewport: the spot that was clicked, kept as a
+ * share of the element's box so it follows the element when the layout changes.
  */
-function place(comment: CommentDTO, element: Element | undefined, taken: Map<Element, number>): Placement {
+function place(comment: CommentDTO, element: Element | undefined): Placement {
   if (!element) return { status: 'detached' };
   if (!isRenderedElement(element)) return { status: 'hidden' };
   const r = element.getBoundingClientRect();
-  if (pinsToCorner(comment, r)) {
-    const index = taken.get(element) ?? 0;
-    taken.set(element, index + 1);
-    // Kept on the screen next to the right edge, and below the top edge of the document.
-    const x = Math.min(r.right - CORNER_INSET, document.documentElement.clientWidth - PIN_SIZE - 4) - index * PIN_STEP;
-    const y = Math.max(r.top + CORNER_INSET, PIN_SIZE + 2 - window.scrollY);
-    return { status: 'visible', x: Math.max(x, r.left), y };
-  }
-  return { status: 'visible', x: r.left + comment.anchor.offset.x * r.width, y: r.top + comment.anchor.offset.y * r.height };
+  const x = r.left + comment.anchor.offset.x * r.width;
+  const y = r.top + comment.anchor.offset.y * r.height;
+  // The bubble grows up and right from its tip: by the top and right edges of the document
+  // it moves just enough to stay whole, as no scrolling would bring the rest into view.
+  return {
+    status: 'visible',
+    x: Math.min(x, document.documentElement.clientWidth - PIN_SIZE - 4),
+    y: Math.max(y, PIN_SIZE + 2 - window.scrollY),
+  };
 }
 
 // ---- list updates shared by "this page" and "all pages" ----
@@ -176,10 +166,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     : readOnly
       ? comments
       : comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId);
-  const taken = new Map<Element, number>();
-  const placed = (c: CommentDTO) => [c.id, place(c, resolved.get(c.id)?.element, taken)] as const;
-  // Pins on the page first, so comments without one leave no gap in a row of pins.
-  const placements = new Map([...pinned.map(placed), ...comments.filter((c) => !pinned.includes(c)).map(placed)]);
+  const placements = new Map(comments.map((c) => [c.id, place(c, resolved.get(c.id)?.element)] as const));
   // The thread popover belongs to a comment of this page; the composer takes its place.
   const openComment = draft ? undefined : comments.find((c) => c.id === selectedId);
   const openPlacement = openComment ? placements.get(openComment.id) : undefined;
