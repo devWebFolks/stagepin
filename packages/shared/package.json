@@ -9,6 +9,7 @@
     "./schemas": "./src/schemas.ts",
     "./context": "./src/context.ts",
     "./live": "./src/live.ts",
+    "./page": "./src/page.ts",
     "./mentions": "./src/mentions.ts"
   },
   "scripts": {
