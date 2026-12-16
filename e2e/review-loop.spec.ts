@@ -148,7 +148,9 @@ test('a member on desktop lands on the element, sees the context and screenshot,
   // Who, when and what; the device is in the thread's details, for the team.
   await expect(card).not.toContainText('390 × 844');
   // The card is a compact summary; clicking it goes to the element and opens the thread.
-  await expect(card).toContainText(`#${pinNumber}`);
+  await expect(card).toContainText(`#${pinNumber} · /plain/`);
+  // Images are only counted here, without the automatic screenshot.
+  await expect(card.getByText('1 image', { exact: true })).toBeVisible();
   await expect(card.getByRole('img')).toHaveCount(0);
   await card.getByRole('button', { name: `Show comment ${pinNumber} on the page` }).click();
   await expect(page.getByRole('button', { name: 'Book a demo' })).toBeInViewport();

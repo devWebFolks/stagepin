@@ -1,7 +1,6 @@
 import type { Written } from './write-field';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import type { CommentDTO, InReviewDTO } from '@stagepin/shared/schemas';
-import { imagesOf } from '@stagepin/shared/attachments';
 import { pageLabel } from '@stagepin/shared/page';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
@@ -87,7 +86,6 @@ export function Panel(props: PanelProps) {
                 comment={c}
                 selected={c.id === selectedId}
                 status={props.statusOf(c)}
-                showPage={scope === 'all'}
                 actions={props.actions}
               />
             </li>
@@ -102,8 +100,6 @@ type CardProps = {
   comment: CommentDTO;
   selected: boolean;
   status: PlacementStatus;
-  /** In the list of all pages each card names its page. */
-  showPage: boolean;
   actions: CardActions;
 };
 
@@ -120,40 +116,15 @@ function stepCards(e: KeyboardEvent) {
   next.focus();
 }
 
-/** The first image added to the comment in small, loaded when the card scrolls into view. */
-function Thumb({ comment, load }: { comment: CommentDTO; load: CardActions['loadImage'] }) {
-  const { id } = comment;
-  const list = imagesOf(comment);
-  const path = list[0]?.path;
-  const ref = useRef<HTMLSpanElement>(null);
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!ref.current || !path) return;
-    let alive = true;
-    let objectUrl: string | null = null;
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((e) => e.isIntersecting)) return;
-      observer.disconnect();
-      load(id, path)
-        .then((blob) => {
-          if (!alive) return;
-          objectUrl = URL.createObjectURL(blob);
-          setUrl(objectUrl);
-        })
-        .catch(() => undefined); // the empty frame stays
-    });
-    observer.observe(ref.current);
-    return () => {
-      alive = false;
-      observer.disconnect();
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [id, path]);
-  if (!path) return null;
+/** "2 replies  3 images": what there is to open in the thread. The automatic screenshot is not counted. */
+function Extras({ comment }: { comment: CommentDTO }) {
+  const replies = comment.replies.length;
+  const images = [comment, ...comment.replies].reduce((sum, c) => sum + (c.imageCount ?? 0), 0);
+  if (replies + images === 0) return null;
   return (
-    <span ref={ref} class="thumb-shot" title={list.length === 1 ? '1 image' : `${list.length} images`}>
-      {url && <img src={url} alt="" />}
-      {list.length > 1 && <span class="more">+{list.length - 1}</span>}
+    <span class="extras">
+      {replies > 0 && <span>{replies === 1 ? '1 reply' : `${replies} replies`}</span>}
+      {images > 0 && <span>{images === 1 ? '1 image' : `${images} images`}</span>}
     </span>
   );
 }
@@ -180,16 +151,15 @@ export function EyeIcon({ size = 16 }: { size?: number }) {
 }
 
 /**
- * A compact list entry: who and when, then up to three lines of the comment, then its
- * screenshot and replies. Clicking it goes to the comment and opens its thread.
+ * A compact list entry, one thing per line: who and when, the number and the page, up to two
+ * lines of the comment, its replies and images. Clicking it goes to the comment and opens its thread.
  */
-function CommentCard({ comment: c, selected, status, showPage, actions }: CardProps) {
+function CommentCard({ comment: c, selected, status, actions }: CardProps) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest' });
   }, [selected]);
 
-  const replies = c.replies.length;
   return (
     <article ref={ref} class={`card${selected ? ' selected' : ''}`} aria-label={`Comment ${c.number}`} data-comment-number={c.number}>
       <button
@@ -209,7 +179,11 @@ function CommentCard({ comment: c, selected, status, showPage, actions }: CardPr
             {relativeTime(c.createdAt)}
           </span>
         </span>
+        <span class="meta">
+          #{c.number} · {pageLabel(c.pagePath)}
+        </span>
         <span class="excerpt">{c.body}</span>
+        <Extras comment={c} />
         {status === 'hidden' && (
           <span class="badge" title="The element is on the page but not shown right now, for example in an inactive slide or at this screen size. Click the comment to go to its section.">
             Hidden right now
@@ -223,14 +197,6 @@ function CommentCard({ comment: c, selected, status, showPage, actions }: CardPr
             {c.resolvedAt && ` · ${relativeTime(c.resolvedAt)}`}
           </span>
         )}
-        <span class="foot">
-          <Thumb comment={c} load={actions.loadImage} />
-          <span class="meta">
-            <span>#{c.number}</span>
-            {showPage && <span class="where">{pageLabel(c.pagePath)}</span>}
-            {replies > 0 && <span class="replies-link">{replies === 1 ? '1 reply' : `${replies} replies`}</span>}
-          </span>
-        </span>
       </button>
       <button
         type="button"

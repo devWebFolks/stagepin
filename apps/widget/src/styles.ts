@@ -385,22 +385,15 @@ img.avatar { object-fit: cover; background: var(--line); }
 .excerpt {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  white-space: pre-wrap;
   word-break: break-word;
   color: var(--ink);
   font-size: 13px;
 }
-.foot { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
-.meta { display: flex; gap: 10px; min-width: 0; }
-.meta > span { flex: none; }
-.meta .where { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thumb-shot { position: relative; flex: none; width: 64px; height: 40px; border: 1px solid var(--line); border-radius: 6px; background: #f3f4f6; overflow: hidden; }
-.thumb-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
-.thumb-shot .more { position: absolute; right: 2px; bottom: 2px; padding: 0 4px; border-radius: 4px; background: rgba(15, 23, 42, 0.8); color: #fff; font-size: 11px; line-height: 16px; }
-.replies-link { color: var(--accent); font-weight: 500; }
+.meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.extras { display: flex; gap: 10px; color: var(--accent); font-size: 12px; font-weight: 500; }
 /* "Resolved by Dana · 2h ago": a quiet line with a check, under the comment text. */
 .resolved-by { display: flex; align-items: center; gap: 4px; margin-top: 6px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resolved-by::before { content: '✓'; color: var(--accent); font-weight: 600; }
