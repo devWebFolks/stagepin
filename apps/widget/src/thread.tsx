@@ -437,11 +437,6 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
               ) : (
                 <BodyText text={c.body} mentions={c.mentions} />
               )}
-              {status === 'hidden' && (
-                <span class="badge" title="The element is on the page but not shown right now, for example in an inactive slide or at this screen size.">
-                  Hidden right now
-                </span>
-              )}
               {status === 'detached' && <span class="badge">Location not found</span>}
               {c.inReview && <InReviewLine mark={c.inReview} />}
               {c.status === 'resolved' && c.resolvedBy && (

@@ -184,11 +184,6 @@ function CommentCard({ comment: c, selected, status, actions }: CardProps) {
         </span>
         <span class="excerpt">{c.body}</span>
         <Extras comment={c} />
-        {status === 'hidden' && (
-          <span class="badge" title="The element is on the page but not shown right now, for example in an inactive slide or at this screen size. Click the comment to go to its section.">
-            Hidden right now
-          </span>
-        )}
         {status === 'detached' && <span class="badge">Location not found</span>}
         {c.inReview && <InReviewLine mark={c.inReview} />}
         {c.status === 'resolved' && c.resolvedBy && (

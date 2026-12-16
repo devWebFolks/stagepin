@@ -73,15 +73,15 @@ test('two identical buttons with no distinguishing context resolve as detached',
   await expect(page.locator(`[data-pin-number="${buttonPin}"]`)).toHaveCount(0);
 });
 
-test('a card hidden at a breakpoint shows the hidden badge and no pin', async () => {
+test('an element hidden at a breakpoint has no pin, and its card says nothing about it', async () => {
   await page.goto(PAGE);
   await page.addStyleTag({ content: '@media (max-width: 767px) { .work { display: none; } }' });
   await page.setViewportSize({ width: 390, height: 844 });
   const card = await openCard(cardPin);
-  await expect(card).toContainText('Hidden right now');
   await expect(page.locator(`[data-pin-number="${cardPin}"]`)).toHaveCount(0);
+  await expect(card).not.toContainText(/hidden|not found/i);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(card).not.toContainText('Hidden right now');
+  await expect(page.locator(`[data-pin-number="${cardPin}"]`)).toHaveCount(1);
 });
 
 test('clicking a card whose element is hidden goes to the nearest visible section', async () => {
@@ -89,7 +89,7 @@ test('clicking a card whose element is hidden goes to the nearest visible sectio
   // Like an inactive slide: the commented link is not rendered, its card still is.
   await page.addStyleTag({ content: 'a[href="/work/case-3"] { display: none; }' });
   const card = await openCard(cardPin);
-  await expect(card).toContainText('Hidden right now');
+  await expect(page.locator(`[data-pin-number="${cardPin}"]`)).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
   await card.getByRole('button', { name: `Show comment ${cardPin} on the page` }).click();
   await expect(widgetRoot(page).locator('.outline.flash')).toBeVisible();
