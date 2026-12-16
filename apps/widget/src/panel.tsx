@@ -2,6 +2,7 @@ import type { Written } from './write-field';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CommentDTO, InReviewDTO } from '@stagepin/shared/schemas';
 import { imagesOf } from '@stagepin/shared/attachments';
+import { pageLabel } from '@stagepin/shared/page';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import { exactTime, relativeTime } from './util';
@@ -226,7 +227,7 @@ function CommentCard({ comment: c, selected, status, showPage, actions }: CardPr
           <Thumb comment={c} load={actions.loadImage} />
           <span class="meta">
             <span>#{c.number}</span>
-            {showPage && <span class="where">{c.pagePath}</span>}
+            {showPage && <span class="where">{pageLabel(c.pagePath)}</span>}
             {replies > 0 && <span class="replies-link">{replies === 1 ? '1 reply' : `${replies} replies`}</span>}
           </span>
         </span>

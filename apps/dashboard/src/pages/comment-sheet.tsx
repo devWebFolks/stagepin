@@ -11,6 +11,7 @@ import {
   RotateCcwIcon,
 } from 'lucide-react';
 import { imagesOf, SCREENSHOT } from '@stagepin/shared/attachments';
+import { pageLabel } from '@stagepin/shared/page';
 import { splitMentions } from '@stagepin/shared/mentions';
 import type { CommentDTO, MentionDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
 import { api } from '../api';
@@ -101,7 +102,7 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                   </Button>
                 </span>
               </div>
-              <SheetDescription className="truncate font-mono text-xs">{row.pagePath}</SheetDescription>
+              <SheetDescription className="truncate font-mono text-xs">{pageLabel(row.pagePath)}</SheetDescription>
             </SheetHeader>
 
             <div className="flex flex-1 flex-col gap-6 overflow-y-auto p-4">

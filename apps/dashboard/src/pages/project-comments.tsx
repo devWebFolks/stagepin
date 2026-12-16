@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BRAND } from '@stagepin/shared/brand';
+import { pageLabel } from '@stagepin/shared/page';
 import type {
   ProjectCommentRow,
   ProjectCommentsResponse,
@@ -220,7 +221,7 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <FilterSelect label="Page" all="All pages" values={rows.map((r) => r.pagePath)} value={filters.page} onChange={(page) => filter({ page })} />
+        <FilterSelect label="Page" all="All pages" values={rows.map((r) => r.pagePath)} value={filters.page} labelOf={pageLabel} onChange={(page) => filter({ page })} />
         <FilterSelect label="Author" all="All authors" values={rows.map((r) => r.authorName)} value={filters.author} onChange={(author) => filter({ author })} />
       </div>
 
@@ -287,7 +288,7 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
                       <div className="min-w-0 flex-1">
                         <p className="line-clamp-2 break-words">{r.body}</p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-                          <span className="truncate font-mono">{r.pagePath}</span>
+                          <span className="truncate font-mono">{pageLabel(r.pagePath)}</span>
                           <EnvironmentLine row={r} />
                           <InReviewLine row={r} />
                           <ResolvedLine row={r} />
@@ -404,14 +405,14 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
   );
 }
 
-type FilterSelectProps = { label: string; all: string; values: string[]; value: string; onChange: (value: string) => void };
+type FilterSelectProps = { label: string; all: string; values: string[]; value: string; labelOf?: (value: string) => string; onChange: (value: string) => void };
 
 /** One value or all of them. Left out while there is nothing to choose between. */
-function FilterSelect({ label, all, values, value, onChange }: FilterSelectProps) {
+function FilterSelect({ label, all, values, value, labelOf = (v) => v, onChange }: FilterSelectProps) {
   const options = [...new Set(value ? [...values, value] : values)].sort((a, b) => a.localeCompare(b));
   if (options.length < 2 && !value) return null;
   // Names come from people, so the "all" item is told apart by its position, not its text.
-  const items = [{ value: '', label: all }, ...options.map((o) => ({ value: o, label: o }))];
+  const items = [{ value: '', label: all }, ...options.map((o) => ({ value: o, label: labelOf(o) }))];
   return (
     <Select items={items} value={value} onValueChange={(next) => onChange(next ?? '')}>
       <SelectTrigger aria-label={label} className="max-w-56">
