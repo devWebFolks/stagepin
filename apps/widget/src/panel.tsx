@@ -32,7 +32,6 @@ type PanelProps = {
   tab: Tab;
   scope: Scope;
   counts: { active: number; resolved: number };
-  readOnly: boolean;
   selectedId: string | null;
   statusOf: (c: CommentDTO) => PlacementStatus;
   actions: CardActions;
@@ -83,7 +82,6 @@ export function Panel(props: PanelProps) {
                 selected={c.id === selectedId}
                 status={props.statusOf(c)}
                 showPage={scope === 'all'}
-                readOnly={props.readOnly}
                 actions={props.actions}
               />
             </li>
@@ -100,7 +98,6 @@ type CardProps = {
   status: PlacementStatus;
   /** In the list of all pages each card names its page. */
   showPage: boolean;
-  readOnly: boolean;
   actions: CardActions;
 };
 
@@ -175,7 +172,7 @@ export function EyeIcon({ size = 16 }: { size?: number }) {
  * A compact list entry: who and when, then up to three lines of the comment, then its
  * screenshot and replies. Clicking it goes to the comment and opens its thread.
  */
-function CommentCard({ comment: c, selected, status, showPage, readOnly, actions }: CardProps) {
+function CommentCard({ comment: c, selected, status, showPage, actions }: CardProps) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest' });
@@ -224,20 +221,18 @@ function CommentCard({ comment: c, selected, status, showPage, readOnly, actions
           </span>
         </span>
       </button>
-      {!readOnly && (
-        <button
-          type="button"
-          class={`tool resolve${c.status === 'resolved' ? ' on' : ''}`}
-          aria-label={`${c.status === 'open' ? 'Resolve' : 'Reopen'} comment ${c.number}`}
-          title={c.status === 'open' ? 'Mark as resolved' : 'Reopen'}
-          onClick={() => void actions.setStatus(c, c.status === 'open' ? 'resolved' : 'open').catch(() => undefined)}
-        >
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
-            <circle cx="8" cy="8" r="6.3" />
-            <path d="M5.2 8.2l2 2 3.6-4" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-        </button>
-      )}
+      <button
+        type="button"
+        class={`tool resolve${c.status === 'resolved' ? ' on' : ''}`}
+        aria-label={`${c.status === 'open' ? 'Resolve' : 'Reopen'} comment ${c.number}`}
+        title={c.status === 'open' ? 'Mark as resolved' : 'Reopen'}
+        onClick={() => void actions.setStatus(c, c.status === 'open' ? 'resolved' : 'open').catch(() => undefined)}
+      >
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
+          <circle cx="8" cy="8" r="6.3" />
+          <path d="M5.2 8.2l2 2 3.6-4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
     </article>
   );
 }

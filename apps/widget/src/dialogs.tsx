@@ -54,37 +54,6 @@ function ErrorLine({ error }: { error: string | null }) {
   ) : null;
 }
 
-/** Members only: open comments move to the new round, resolved ones stay as a record. */
-export function NewRoundDialog({ current, onCreate, onClose }: { current: string; onCreate: (name: string) => Promise<void>; onClose: () => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState('');
-  const { busy, error, submit } = useSubmit(() => onCreate(name.trim()), 'Could not start the round');
-  useEffect(() => input.current?.focus({ preventScroll: true }), []);
-  return (
-    <Modal title="New round" onClose={onClose}>
-      <form onSubmit={submit}>
-        <p>
-          Ready for the next round of feedback? Open comments move to the new round. Resolved ones stay in {current}, which only your
-          team can open from the round menu.
-        </p>
-        <label class="field">
-          New round name (optional)
-          <input ref={input} type="text" maxLength={60} value={name} onInput={(e) => setName(e.currentTarget.value)} />
-        </label>
-        <ErrorLine error={error} />
-        <div class="modal-actions">
-          <button type="submit" class="btn primary" disabled={busy}>
-            {busy ? 'Starting…' : 'Create new round'}
-          </button>
-          <button type="button" class="btn" onClick={onClose}>
-            Never mind
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
 /** The link that lets a client comment, and who has opened the site so far. */
 export function ShareDialog({ loadLink, viewers, onClose }: { loadLink: () => Promise<string | null>; viewers: ViewerDTO[]; onClose: () => void }) {
   const input = useRef<HTMLInputElement>(null);

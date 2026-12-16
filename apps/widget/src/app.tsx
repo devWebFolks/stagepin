@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
 import { watchLive } from '@stagepin/shared/live';
-import type { CommentDTO, CommentReplyDTO, WidgetVersionsResponse } from '@stagepin/shared/schemas';
+import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import type { WidgetApi } from './api';
 import { captureViewport } from './auto-capture';
 import { Avatar, avatarSrc } from './avatar';
@@ -15,7 +15,7 @@ import { Panel, type CardActions, type PlacementStatus, type Scope, type Tab } f
 import { finishHint, hintDone } from './onboarding';
 import { loadGuestProfile, saveGuestProfile, type GuestProfile, type KnownMember, type Session } from './session';
 import { Thread } from './thread';
-import { NewRoundDialog, ProfileDialog, ShareDialog } from './dialogs';
+import { ProfileDialog, ShareDialog } from './dialogs';
 import { Toolbar, type Account, type DialogName } from './toolbar';
 import { BAR_HEIGHT, currentPageUrl, PIN_HASH, pinHash } from './util';
 import { useViewers } from './viewers';
@@ -67,14 +67,6 @@ type Props = {
   session: Session;
   initialComments: CommentDTO[];
   onSessionChange: (session: Session) => void;
-  /** Members only: every version, newest first. */
-  versions: WidgetVersionsResponse | null;
-  /** The earlier version on screen, or null for the current one. */
-  viewing: number | null;
-  onVersion: (number: number) => void;
-  onNewRound: (name: string) => Promise<void>;
-  /** Members only: looks for a round started elsewhere, such as in the dashboard. */
-  onRefreshVersions: () => Promise<void>;
   onSignOut: () => void;
   /** A guest who has just arrived by the review link: start in Comment mode. */
   firstRun: boolean;
@@ -137,10 +129,7 @@ function removeAny(list: CommentDTO[], id: string): CommentDTO[] {
   return list.filter((c) => c.id !== id).map((c) => (c.replies.some((r) => r.id === id) ? { ...c, replies: c.replies.filter((r) => r.id !== id) } : c));
 }
 
-export function App({ api, host, session: initialSession, initialComments, onSessionChange, versions, viewing, onVersion, onNewRound, onRefreshVersions, onSignOut, firstRun }: Props) {
-  // An earlier round is a record of a past round: it can be read, not changed.
-  const readOnly = viewing !== null;
-  const viewingName = versions?.versions.find((v) => v.number === viewing)?.name ?? `Round ${viewing}`;
+export function App({ api, host, session: initialSession, initialComments, onSessionChange, onSignOut, firstRun }: Props) {
   const [session, setSession] = useState(initialSession);
   const [comments, setComments] = useState(initialComments);
   const [all, setAll] = useState<CommentDTO[] | null>(null);
@@ -167,8 +156,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   };
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const viewers = useViewers(api);
-  // What is left in an earlier version was resolved in it, so that list opens first.
-  const [tab, setTab] = useState<Tab>(readOnly ? 'resolved' : 'active');
+  const [tab, setTab] = useState<Tab>('active');
   const [scope, setScope] = useState<Scope>('page');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -195,11 +183,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const showResolvedPins = panelOpen && tab === 'resolved' && scope === 'page';
   // Outside Comment mode the page is shown clean: no pins, no sidebar, only the switch.
   const commenting = mode === 'comment';
-  const pinned = !commenting
-    ? []
-    : readOnly
-      ? comments
-      : comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId);
+  const pinned = commenting ? comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId) : [];
   const placements = new Map(comments.map((c) => [c.id, place(c, resolved.get(c.id)?.element)] as const));
   // The thread popover belongs to a comment of this page; the composer takes its place.
   const openComment = draft ? undefined : comments.find((c) => c.id === selectedId);
@@ -358,10 +342,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   refresh.current = async () => {
     const path = location.pathname;
     const before = api.writes;
-    const [{ comments: fresh }] = await Promise.all([
-      listsAll ? api.listAll() : api.listComments(path),
-      onRefreshVersions().catch(() => undefined),
-    ]);
+    const { comments: fresh } = await (listsAll ? api.listAll() : api.listComments(path));
     // A change made here meanwhile may be newer than this answer; the page may be another one.
     if (api.writes !== before || location.pathname !== path) return;
     setComments((prev) => keepIfSame(prev, listsAll ? fresh.filter((c) => c.pagePath === path) : fresh));
@@ -488,7 +469,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
 
   return (
     <>
-      {mode === 'comment' && !readOnly && (
+      {mode === 'comment' && (
         <div
           class="capture"
           aria-hidden="true"
@@ -545,7 +526,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         })}
       </div>
 
-      {hint && commenting && !readOnly && !draft && !openComment && (
+      {hint && commenting && !draft && !openComment && (
         <div ref={hintRef} class="hint" role="status">
           Click anything to leave a comment
         </div>
@@ -594,7 +575,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           tab={tab}
           scope={scope}
           counts={counts}
-          readOnly={readOnly}
           selectedId={selectedId}
           statusOf={statusOf}
           actions={actions}
@@ -613,7 +593,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           status={openPlacement?.status ?? 'detached'}
           rightEdge={window.innerWidth - panelWidth}
           isMember={isMember}
-          readOnly={readOnly}
           needsProfile={needsProfile}
           profile={guestProfile}
           myName={myName}
@@ -623,44 +602,20 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         />
       )}
 
-      {readOnly && (
-        <div class="old-version" role="status">
-          <span>
-            Viewing <strong>{viewingName}</strong>, read only
-          </span>
-          <button type="button" class="btn" onClick={() => versions && onVersion(versions.current)}>
-            Back to current
-          </button>
-        </div>
-      )}
-
       <Toolbar
         barRef={toolbar}
         commentsRef={commentsButton}
         commenting={commenting}
         openCount={openOnPage.length}
         panelOpen={panelOpen}
-        versions={versions}
-        viewing={viewing}
         viewers={viewers}
         account={account}
         onMode={() => switchMode(commenting ? 'browse' : 'comment')}
         onPanel={() => setPanelOpen(!panelOpen)}
-        onVersion={onVersion}
         onDialog={setDialog}
         onSignOut={onSignOut}
       />
 
-      {dialog === 'round' && versions && (
-        <NewRoundDialog
-          current={versions.versions.find((v) => v.number === versions.current)?.name ?? 'the current round'}
-          onCreate={async (name) => {
-            await onNewRound(name);
-            setDialog(null);
-          }}
-          onClose={() => setDialog(null)}
-        />
-      )}
       {dialog === 'share' && <ShareDialog loadLink={loadShareLink} viewers={viewers} onClose={() => setDialog(null)} />}
       {dialog === 'profile' && (
         <ProfileDialog

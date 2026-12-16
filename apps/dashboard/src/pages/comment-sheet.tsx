@@ -146,8 +146,6 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
               <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
                 <dt className="text-muted-foreground">Page</dt>
                 <dd className="truncate font-mono text-xs leading-5">{row.pageUrl}</dd>
-                <dt className="text-muted-foreground">Round</dt>
-                <dd>{row.versionName ?? '—'}</dd>
                 {row.inReview && (
                   <>
                     <dt className="text-muted-foreground">In review</dt>

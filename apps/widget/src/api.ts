@@ -12,7 +12,6 @@ import type {
   GuestSessionResponse,
   ListCommentsResponse,
   ViewersResponse,
-  WidgetVersionsResponse,
 } from '@stagepin/shared/schemas';
 
 export class WidgetApiError extends Error {
@@ -35,24 +34,8 @@ export class WidgetApi {
     private token: string | null = null,
   ) {}
 
-  /** Version the lists read; null is the current one. */
-  private version: number | null = null;
-
   setToken(token: string | null) {
     this.token = token;
-  }
-
-  setVersion(version: number | null) {
-    this.version = version;
-  }
-
-  versions(): Promise<WidgetVersionsResponse> {
-    return this.request('GET', this.withKey('/versions'));
-  }
-
-  /** Members only: starts the next round and returns the new list. */
-  createVersion(name: string): Promise<WidgetVersionsResponse> {
-    return this.change('POST', this.withKey('/versions'), name ? { name } : {});
   }
 
   /** Reports this person as here, and returns who else is or was. */
@@ -61,9 +44,7 @@ export class WidgetApi {
   }
 
   private listQuery(extra: Record<string, string> = {}): string {
-    const qs = new URLSearchParams({ projectKey: this.projectKey, ...extra });
-    if (this.version !== null) qs.set('version', String(this.version));
-    return qs.toString();
+    return new URLSearchParams({ projectKey: this.projectKey, ...extra }).toString();
   }
 
   private async send(method: string, path: string, body: BodyInit | null, contentType?: string): Promise<Response> {

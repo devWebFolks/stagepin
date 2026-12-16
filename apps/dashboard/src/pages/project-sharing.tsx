@@ -130,8 +130,7 @@ export function Sharing({ project }: { project: ProjectDTO }) {
       <PopoverHeader>
         <PopoverTitle>Share with your client</PopoverTitle>
         <PopoverDescription>
-          Anyone with this link can comment on the staging site after entering their name and email. No account or password needed. They always see the
-          current round.
+          Anyone with this link can comment on the staging site after entering their name and email. No account or password needed.
         </PopoverDescription>
       </PopoverHeader>
       {links === null ? (

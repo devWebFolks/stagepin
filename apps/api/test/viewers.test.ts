@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import { dash, signIn, STAGING, widget } from './helpers';
 
-// The widget's bar: who has the site open, and starting a round from the site.
+// The widget's bar: who has the site open.
 
 let owner: string;
 let project: { id: string; publicKey: string };
@@ -50,14 +50,4 @@ it('lists everyone on the site once, marks the caller and gives no email away', 
 
 it('needs a widget session', async () => {
   expect((await widget('POST', q('/viewers'), undefined)).status).toBe(401);
-});
-
-it('a member starts a round from the site; a client cannot', async () => {
-  const refused = await widget('POST', q('/versions'), await guestSession(), {});
-  expect(refused.body.error.code).toBe('forbidden');
-
-  const named = await widget('POST', q('/versions'), member, { name: 'After the call' });
-  expect(named.status).toBe(201);
-  expect(named.body).toEqual({ versions: [{ number: 2, name: 'After the call' }, { number: 1, name: 'Round 1' }], current: 2 });
-  expect((await dash('GET', `/projects/${project.id}/versions`, owner)).body.versions).toHaveLength(2);
 });

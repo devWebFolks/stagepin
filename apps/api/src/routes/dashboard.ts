@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import {
   ConnectSlackSchema,
   CreateProjectSchema,
-  CreateVersionSchema,
   CreateReviewLinkSchema,
   InstallCheckRequestSchema,
   UpdateProjectCommentsSchema,
@@ -17,7 +16,6 @@ import {
   type ProjectNotificationsResponse,
   type ProjectResponse,
   type ProjectThreadResponse,
-  type VersionsResponse,
   type ProjectsResponse,
   type ReviewLinkDTO,
   type ReviewLinksResponse,
@@ -29,7 +27,6 @@ import { loadProfile, memberName } from '../profile';
 import { listProjectCommentRows, loadDashboardThread, updateRootComment } from '../comments';
 import { sendSlackTest } from '../slack';
 import { screenshotStore } from '../storage';
-import { createVersion, currentVersion, listVersions } from '../versions';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
@@ -56,7 +53,6 @@ dashboardRoutes.post('/projects', async (c) => {
   )
     .bind(id, user.workspaceId, input.name, randomProjectKey(), JSON.stringify([...new Set(input.allowedHosts)]))
     .run();
-  await currentVersion(c.env, id);
   return c.json<ProjectResponse>({ project: await requireProjectAccess(c.env, user, id) }, 201);
 });
 
@@ -217,21 +213,6 @@ dashboardRoutes.patch('/projects/:id/comments/:commentId', async (c) => {
   const found = await updateRootComment(c.env, project.id, param(c, 'commentId'), user.userId, input);
   if (!found) throw new ApiFailure('validation', 'Comment not found');
   return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, project.id) });
-});
-
-// Versions: review rounds. Starting one carries the unresolved threads into it.
-dashboardRoutes.get('/projects/:id/versions', async (c) => {
-  const user = await session(c);
-  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
-  return c.json<VersionsResponse>({ versions: await listVersions(c.env, project.id) });
-});
-
-dashboardRoutes.post('/projects/:id/versions', async (c) => {
-  const user = await session(c);
-  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
-  const input = parse(CreateVersionSchema, await readJson(c));
-  await createVersion(c.env, project.id, user.userId, input.name);
-  return c.json<VersionsResponse>({ versions: await listVersions(c.env, project.id) }, 201);
 });
 
 // One thread with its replies, for the comment sheet in the dashboard.

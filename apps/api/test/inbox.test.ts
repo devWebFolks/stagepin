@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { nextRoundName } from '@stagepin/shared/schemas';
 import { digestMail } from '../src/digest';
 import { anchor, BASE, context, CRON_SECRET, dash, MAIL_LOG, signIn, STAGING, widget } from './helpers';
 
@@ -114,13 +113,5 @@ describe('email digest', () => {
     expect(mail.text).toContain('Eve Bcc: x left #4 on /\nHi Subject: y');
     expect(mail.text).toContain('And 2 more.');
     expect(mail.text).toContain('https://dash.test/projects/p1');
-  });
-});
-
-describe('round names', () => {
-  it('continue from the name people see', () => {
-    expect(nextRoundName({ number: 1, name: 'Round 1' })).toBe('Round 2');
-    expect(nextRoundName({ number: 2, name: 'Round 3' })).toBe('Round 4');
-    expect(nextRoundName({ number: 2, name: 'After the call' })).toBe('Round 3');
   });
 });

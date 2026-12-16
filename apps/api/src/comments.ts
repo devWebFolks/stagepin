@@ -11,7 +11,6 @@ import {
 } from '@stagepin/shared/schemas';
 import { browserLabel, deviceLabel, osLabel } from '@stagepin/shared/context';
 import type { Env, WidgetPrincipal } from './env';
-import { moveThreadToCurrent } from './versions';
 import { avatarPath } from './profile';
 
 export type CommentRow = {
@@ -30,7 +29,6 @@ export type CommentRow = {
   anchor: string | null;
   context: string | null;
   screenshot_path: string | null;
-  version_id: string | null;
   created_at: string;
   /** The member author's avatar version, looked up from users; null for guests. */
   author_avatar_v: string | null;
@@ -74,7 +72,7 @@ const RESOLVER = `(SELECT COALESCE(ru.display_name, split_part(ru.email, '@', 1)
   (SELECT rv.avatar_updated_at FROM users rv WHERE rv.id = comments.review_by) AS reviewer_avatar_v`;
 
 const COLUMNS = `id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
-  author_name, body, status, resolved_at, anchor, context, screenshot_path, version_id, created_at,
+  author_name, body, status, resolved_at, anchor, context, screenshot_path, created_at,
   (SELECT u.avatar_updated_at FROM users u WHERE u.id = comments.author_user_id) AS author_avatar_v,
   (SELECT ag.client_id FROM guests ag WHERE ag.id = comments.author_guest_id) AS author_client_id,
   resolved_by, resolved_by_guest, review_by, review_at, ${RESOLVER}`;
@@ -151,54 +149,49 @@ function groupThreads(rows: CommentRow[], viewer: Author): CommentDTO[] {
     .map((row) => toRoot(row, replies.get(row.id) ?? [], viewer));
 }
 
-/** Root comments with their replies for one page of one version. Replies share the page_path of their root. */
+/** Root comments with their replies for one page. Replies share the page_path of their root. */
 export async function listPageComments(
   env: Env,
   projectId: string,
   pagePath: string,
   viewer: Author,
-  versionId: string,
 ): Promise<CommentDTO[]> {
   const { results } = await env.DB.prepare(
     `SELECT ${COLUMNS} FROM comments
-      WHERE project_id = ? AND page_path = ? AND version_id = ? AND ${LIVE}
+      WHERE project_id = ? AND page_path = ? AND ${LIVE}
       ORDER BY created_at ASC`,
   )
-    .bind(projectId, pagePath, versionId)
+    .bind(projectId, pagePath)
     .all<CommentRow>();
   return groupThreads(results, viewer);
 }
 
-export async function listAllComments(env: Env, projectId: string, viewer: Author, versionId: string): Promise<CommentDTO[]> {
+export async function listAllComments(env: Env, projectId: string, viewer: Author): Promise<CommentDTO[]> {
   const { results } = await env.DB.prepare(
-    `SELECT ${COLUMNS} FROM comments WHERE project_id = ? AND version_id = ? AND ${LIVE} ORDER BY created_at ASC`,
+    `SELECT ${COLUMNS} FROM comments WHERE project_id = ? AND ${LIVE} ORDER BY created_at ASC`,
   )
-    .bind(projectId, versionId)
+    .bind(projectId)
     .all<CommentRow>();
   return groupThreads(results, viewer);
 }
 
-export async function listPages(env: Env, projectId: string, versionId: string): Promise<PageCount[]> {
+export async function listPages(env: Env, projectId: string): Promise<PageCount[]> {
   const { results } = await env.DB.prepare(
     `SELECT page_path AS "pagePath", MAX(page_url) AS "pageUrl",
             SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open, COUNT(*) AS total
        FROM comments
-      WHERE project_id = ? AND version_id = ? AND parent_id IS NULL AND deleted_at IS NULL AND archived_at IS NULL
+      WHERE project_id = ? AND parent_id IS NULL AND deleted_at IS NULL AND archived_at IS NULL
       GROUP BY page_path ORDER BY page_path`,
   )
-    .bind(projectId, versionId)
+    .bind(projectId)
     .all<PageCount>();
   return results;
 }
 
-/**
- * A comment of the project that the widget may see (not deleted, not archived). With a
- * version id, only a comment of that version: guests see the current version alone.
- */
-export async function findComment(env: Env, projectId: string, id: string, versionId?: string): Promise<CommentRow | null> {
-  const inVersion = versionId === undefined ? '' : ' AND version_id = ?';
-  return env.DB.prepare(`SELECT ${COLUMNS} FROM comments WHERE id = ? AND project_id = ? AND ${LIVE}${inVersion}`)
-    .bind(id, projectId, ...(versionId === undefined ? [] : [versionId]))
+/** A comment of the project that the widget may see (not deleted, not archived). */
+export async function findComment(env: Env, projectId: string, id: string): Promise<CommentRow | null> {
+  return env.DB.prepare(`SELECT ${COLUMNS} FROM comments WHERE id = ? AND project_id = ? AND ${LIVE}`)
+    .bind(id, projectId)
     .first<CommentRow>();
 }
 
@@ -240,7 +233,6 @@ export type NewRoot = {
   anchor: unknown;
   context: unknown;
   screenshotPath: string | null;
-  versionId: string;
 };
 
 /**
@@ -252,8 +244,8 @@ export async function insertRoot(env: Env, input: NewRoot): Promise<CommentDTO> 
   const row = await env.DB.prepare(
     `WITH seq AS (UPDATE projects SET comment_seq = comment_seq + 1 WHERE id = ? RETURNING comment_seq)
      INSERT INTO comments (id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
-                           author_name, body, status, anchor, context, screenshot_path, version_id)
-     SELECT ?, ?, NULL, seq.comment_seq, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?
+                           author_name, body, status, anchor, context, screenshot_path)
+     SELECT ?, ?, NULL, seq.comment_seq, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?
        FROM seq
      RETURNING ${COLUMNS}`,
   )
@@ -270,7 +262,6 @@ export async function insertRoot(env: Env, input: NewRoot): Promise<CommentDTO> 
       JSON.stringify(input.anchor),
       input.context === undefined ? null : JSON.stringify(input.context),
       input.screenshotPath,
-      input.versionId,
     )
     .first<CommentRow>();
   if (!row) throw new Error('Insert returned no row');
@@ -289,8 +280,8 @@ export type NewReply = {
 export async function insertReply(env: Env, input: NewReply): Promise<CommentReplyDTO> {
   const row = await env.DB.prepare(
     `INSERT INTO comments (id, project_id, parent_id, page_url, page_path, author_user_id, author_guest_id,
-                           author_name, body, context, screenshot_path, version_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           author_name, body, context, screenshot_path)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      RETURNING ${COLUMNS}`,
   )
     .bind(
@@ -305,7 +296,6 @@ export async function insertReply(env: Env, input: NewReply): Promise<CommentRep
       input.body,
       input.context === undefined ? null : JSON.stringify(input.context),
       input.screenshotPath,
-      input.root.version_id,
     )
     .first<CommentRow>();
   if (!row) throw new Error('Insert returned no row');
@@ -330,10 +320,8 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
             c.resolved_at, c.resolved_by, c.resolved_by_guest, c.review_by, c.review_at, ${RESOLVER.replaceAll('comments.', 'c.')},
             c.screenshot_path IS NOT NULL AS has_screenshot, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
             cl.email AS author_email,
-            (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL) AS replies,
-            v.number AS version_number, v.name AS version_name
+            (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL) AS replies
        FROM comments c
-       LEFT JOIN versions v ON v.id = c.version_id
        LEFT JOIN users u ON u.id = c.author_user_id
        LEFT JOIN guests g ON g.id = c.author_guest_id
        LEFT JOIN clients cl ON cl.id = g.client_id
@@ -357,8 +345,6 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       author_avatar_v: string | null;
       author_email: string | null;
       replies: number;
-      version_number: number | null;
-      version_name: string | null;
       resolved_at: string | null;
     } & ResolverColumns>();
   return results.map((r) => {
@@ -384,7 +370,6 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       replies: r.replies,
       hasScreenshot: r.has_screenshot,
       createdAt: r.created_at,
-      ...(r.version_number === null ? {} : { versionNumber: r.version_number, versionName: r.version_name ?? '' }),
     };
   });
 }
@@ -434,7 +419,6 @@ export async function updateRootComment(
     );
   } else if (input.status === 'open' && row.status !== 'open') {
     statements.push(reopenStatement(env, id, input.inReview === true));
-    statements.push(await moveThreadToCurrent(env, projectId, id));
   }
   if (input.inReview !== undefined) statements.push(reviewStatement(env, id, userId, input.inReview));
   if (input.archived === true && !row.archived_at) {

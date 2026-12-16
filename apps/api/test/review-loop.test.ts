@@ -78,7 +78,7 @@ describe('comments', () => {
     expect(thread.replies.map((r: { body: string }) => r.body)).toEqual(['Agreed']);
   });
 
-  it('a guest resolves and reopens any comment of the current round, under their own name', async () => {
+  it('a guest resolves and reopens any comment, under their own name', async () => {
     const c = await root(memberToken);
     const patch = (token: string, status: string) => widget('PATCH', q(`/comments/${c.id}`), token, { status });
     const byGuest = await patch(guestA, 'resolved');

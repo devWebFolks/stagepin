@@ -1,0 +1,98 @@
+import { expect, test, type BrowserContext } from '@playwright/test';
+import { commentMode, commentOn, commentsButton, createReviewLink, DASHBOARD, DEV_EMAIL, openThread, signInDashboard, STAGING, widgetSignIn } from './helpers';
+
+// The dashboard's table of comments: the side sheet, changes to several at once, filters.
+// The team and its clients see one list, resolved comments included.
+
+test.describe.configure({ mode: 'serial' });
+
+let member: BrowserContext;
+let kept = 0;
+let done = 0;
+
+test.beforeAll(async ({ browser }) => {
+  member = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  // A step that gets stuck says so itself, before the whole test times out.
+  member.setDefaultTimeout(8000);
+  await signInDashboard(member, DEV_EMAIL);
+});
+
+test.afterAll(async () => {
+  await member.close();
+});
+
+test('the dashboard reads a comment in a sheet, changes several at once and links to resolved ones', async () => {
+  const site = await member.newPage();
+  await widgetSignIn(site, '/plain/');
+  kept = await commentOn(site, site.getByRole('button', { name: 'Get started' }), 'Table: still open', { screenshot: true });
+  done = await commentOn(site, site.getByRole('button', { name: 'Book a demo' }), 'Table: settled');
+  const thread = await openThread(site, done);
+  await thread.getByRole('button', { name: 'Resolve', exact: true }).click();
+  await expect(thread).toHaveCount(0);
+
+  const dash = await member.newPage();
+  await dash.goto(`${DASHBOARD}/projects`);
+  await dash.getByRole('link', { name: 'Plain fixture' }).click();
+
+  // The sheet: whole text, screenshot, and the way to the pin on the site.
+  await dash.getByRole('row', { name: `Open comment ${kept}` }).click();
+  const sheet = dash.getByRole('dialog', { name: `Comment #${kept}` });
+  await expect(sheet).toContainText('Table: still open');
+  await expect(sheet.getByRole('img', { name: `Screenshot attached to comment ${kept}` })).toBeVisible();
+  // The screenshot opens full size in a popup that closes back to the sheet.
+  await sheet.getByRole('button', { name: 'Open screenshot' }).click();
+  const lightbox = dash.getByRole('dialog', { name: `Screenshot attached to comment ${kept}` });
+  await expect(lightbox.getByRole('img')).toBeVisible();
+  await expect(lightbox.getByRole('link', { name: 'Open in new tab' })).toBeVisible();
+  await dash.keyboard.press('Escape');
+  await expect(lightbox).toBeHidden();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('link', { name: 'Open on page' })).toHaveAttribute('href', `${STAGING}/plain/#stagepin-${kept}`);
+  await dash.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+
+  // Several at once, with a way back.
+  const list = dash.getByRole('row', { name: /Open comment/ });
+  await expect(list.first()).toBeVisible();
+  const total = await list.count();
+  await dash.getByRole('checkbox', { name: 'Select all comments' }).check();
+  await dash.getByRole('toolbar', { name: 'Selected comments' }).getByRole('button', { name: `Resolve ${total}` }).click();
+  await expect(dash.getByText('No open comments here')).toBeVisible();
+  await expect(dash.getByRole('toolbar', { name: 'Selected comments' })).toHaveCount(0);
+  await dash.getByRole('button', { name: 'Undo' }).click();
+  await expect(list).toHaveCount(total);
+
+  // Filters stay in the address.
+  const status = (name: string) => dash.getByRole('group', { name: 'Status' }).getByRole('button', { name });
+  await status('Resolved').click();
+  await expect(dash).toHaveURL(/[?&]status=resolved/);
+  await dash.reload();
+  await expect(status('Resolved')).toHaveAttribute('aria-pressed', 'true');
+
+  // The link of a resolved comment opens it on the site, ready to be answered or reopened.
+  await dash.getByRole('row', { name: `Open comment ${done}` }).click();
+  const href = await dash.getByRole('dialog', { name: `Comment #${done}` }).getByRole('link', { name: 'Open on page' }).getAttribute('href');
+  expect(href).toBe(`${STAGING}/plain/#stagepin-${done}`);
+  await site.goto('about:blank');
+  await site.goto(href ?? '');
+  const settled = site.getByRole('dialog', { name: `Comment ${done} thread` });
+  await expect(settled).toBeVisible();
+  await expect(settled.getByRole('textbox', { name: `Reply to comment ${done}` })).toBeVisible();
+  await expect(settled.getByRole('button', { name: 'Reopen' })).toBeVisible();
+  await site.close();
+  await dash.close();
+});
+
+test('a guest sees the open pins, and resolved comments in their tab', async ({ browser }) => {
+  const reviewUrl = await createReviewLink(member, '/plain/');
+  const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await guest.newPage();
+  await page.goto(reviewUrl);
+  await commentMode(page);
+  await expect(page.locator(`[data-pin-number="${kept}"]`)).toBeVisible();
+  await expect(page.locator(`[data-pin-number="${done}"]`)).toHaveCount(0);
+  await commentsButton(page).click();
+  await page.getByRole('tab', { name: /Resolved/ }).click();
+  await expect(page.locator(`[data-comment-number="${done}"]`)).toBeVisible();
+  await guest.close();
+});

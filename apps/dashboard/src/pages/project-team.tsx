@@ -176,7 +176,7 @@ function Members({
           <h2>People on this project</h2>
         </CardTitle>
         <CardDescription>
-          Everyone here can comment, resolve and start review rounds. Only the owner changes settings and the team.
+          Everyone here can comment and resolve. Only the owner changes settings and the team.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">

@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { BRAND } from '@stagepin/shared/brand';
-import type { CommentDTO, WidgetVersionsResponse } from '@stagepin/shared/schemas';
+import type { CommentDTO } from '@stagepin/shared/schemas';
 import { WidgetApi, WidgetApiError } from './api';
 import { App, SignInPrompt } from './app';
 import { warmUpContext } from './context';
@@ -57,11 +57,6 @@ class Widget {
   private host: HTMLElement | null = null;
   private session: Session | null = null;
   private navigation = 0;
-  /** Members only: the project's versions, and the one on screen (null: the current one). */
-  private versions: WidgetVersionsResponse | null = null;
-  private viewing: number | null = null;
-  /** What the mounted app was given; a new key remounts it with other comments. */
-  private shown: { key: string; comments: CommentDTO[] } = { key: '', comments: [] };
   private views = 0;
   /** Set when a review link has just started a guest session. */
   firstRun = false;
@@ -99,59 +94,11 @@ class Widget {
     }
   }
 
-  /** The team can look back at earlier versions; guests only ever see the current one. */
-  async loadVersions(session: Session, wanted: number | null): Promise<void> {
-    if (session.kind !== 'member') return;
-    this.api.setToken(session.token);
-    try {
-      this.versions = await this.api.versions();
-    } catch {
-      this.versions = null;
-    }
-    const known = this.versions?.versions.some((v) => v.number === wanted);
-    this.viewing = known && wanted !== this.versions?.current ? wanted : null;
-    this.api.setVersion(this.viewing);
-  }
-
-  /** Switches the version on screen and reloads this page's comments for it. */
-  async showVersion(number: number | null): Promise<void> {
-    const session = this.session;
-    if (!session) return;
-    this.viewing = number === this.versions?.current ? null : number;
-    this.api.setVersion(this.viewing);
-    const comments = await this.loadComments(session);
-    if (comments) this.showApp(session, comments);
-  }
-
-  /** Picks up a round started elsewhere. The app stays mounted, so nothing typed is lost. */
-  async refreshVersions(): Promise<void> {
-    const session = this.session;
-    if (session?.kind !== 'member') return;
-    const before = this.api.writes;
-    const versions = await this.api.versions();
-    if (this.session !== session || this.api.writes !== before || versions.current === this.versions?.current) return;
-    this.versions = versions;
-    this.renderApp(session);
-  }
-
-  /** Starts the next round and shows it: the open comments have moved there. */
-  async startRound(name: string): Promise<void> {
-    const session = this.session;
-    if (!session) return;
-    this.versions = await this.api.createVersion(name);
-    // The round exists now: a failed refresh must not read as a failed start, or a second
-    // try would make one more round.
-    await this.showVersion(null).catch(() => location.reload());
-  }
-
   /** Forgets the member on this site; the button to sign back in stays on this page. */
   signOut() {
     clearSession(this.api.projectKey);
     this.api.setToken(null);
     this.session = null;
-    this.versions = null;
-    this.viewing = null;
-    this.api.setVersion(null);
     this.knownMember = loadKnownMember();
     this.showSignIn();
   }
@@ -159,29 +106,16 @@ class Widget {
   showApp(session: Session, comments: CommentDTO[]) {
     if (session.token !== this.session?.token) forgetViewers();
     this.session = session;
-    // Every new list (another path or version) remounts the app with those comments.
-    this.shown = { key: String(++this.views), comments };
-    this.renderApp(session);
-    this.firstRun = false;
-  }
-
-  private renderApp(session: Session) {
     const { host, mount } = this.ensureMount();
     render(
       <App
-        key={this.shown.key}
+        // Every new list (another path) remounts the app with those comments.
+        key={String(++this.views)}
         api={this.api}
         host={host}
         session={session}
-        versions={this.versions}
-        viewing={this.viewing}
-        onVersion={(n) => {
-          this.showVersion(n).catch(() => {});
-        }}
-        onNewRound={(name) => this.startRound(name)}
-        onRefreshVersions={() => this.refreshVersions()}
         onSignOut={() => this.signOut()}
-        initialComments={this.shown.comments}
+        initialComments={comments}
         firstRun={this.firstRun}
         onSessionChange={(next) => {
           this.session = next;
@@ -190,6 +124,7 @@ class Widget {
       />,
       mount,
     );
+    this.firstRun = false;
   }
 
   /** Single-page navigation: fetch the new path's comments. A later navigation wins. */
@@ -218,7 +153,6 @@ class Widget {
     }
     if (avatarUrl) session.avatarUrl = avatarUrl;
     saveSession(this.api.projectKey, session);
-    await this.loadVersions(session, null);
     const comments = await this.loadComments(session);
     if (comments) this.showApp(session, comments);
   }
@@ -251,15 +185,12 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
   // "Continue as <name>" only for a member who has signed in on this site in this browser
   // before; anyone else (a fresh or private window) sees "Sign in to Stagepin".
   widget.knownMember = loadKnownMember();
-  // Links from the dashboard to a comment in an earlier version open that version.
-  const wantedVersion = Number(stripParam(`${BRAND.slug}-version`)) || null;
 
   watchNavigation(() => {
     widget.onNavigate().catch(() => {});
   });
 
   let session = loadSession(projectKey);
-  if (session) await widget.loadVersions(session, wantedVersion);
   let comments = session ? await widget.loadComments(session) : null;
   if (!comments && reviewToken) {
     try {

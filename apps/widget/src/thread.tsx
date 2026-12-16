@@ -129,7 +129,7 @@ function EditableBody({ body, onSave, onCancel }: { body: string; onSave: (b: st
   );
 }
 
-function Reply({ reply, isMember, readOnly, actions }: { reply: CommentReplyDTO; isMember: boolean; readOnly: boolean; actions: CardActions }) {
+function Reply({ reply, isMember, actions }: { reply: CommentReplyDTO; isMember: boolean; actions: CardActions }) {
   const [editing, setEditing] = useState(false);
   return (
     <li class="msg reply">
@@ -153,7 +153,7 @@ function Reply({ reply, isMember, readOnly, actions }: { reply: CommentReplyDTO;
         ) : (
           <p class="body">{reply.body}</p>
         )}
-        {!editing && !readOnly && (reply.mine || isMember) && (
+        {!editing && (reply.mine || isMember) && (
           <div class="actions">
             {reply.mine && (
               <button type="button" class="link" onClick={() => setEditing(true)}>
@@ -184,8 +184,6 @@ type ThreadProps = {
   /** Right edge the popover must stay inside (the viewport, minus the open sidebar). */
   rightEdge: number;
   isMember: boolean;
-  /** A thread of an earlier round: no replies, edits or status changes. */
-  readOnly?: boolean;
   /** A guest who has not given a name and an email yet: the reply asks for them. */
   needsProfile: boolean;
   /** A guest's current (or remembered) name and email, to start the fields with. */
@@ -205,7 +203,7 @@ function clamp(value: number, min: number, max: number): number {
  * The comment popover next to its pin: the whole thread, the reply field, and the
  * actions on the comment. The sidebar only lists comments; reading and replying happen here.
  */
-export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly = false, needsProfile, profile, myName, myAvatar, actions, onClose }: ThreadProps) {
+export function Thread({ comment: c, pin, status, rightEdge, isMember, needsProfile, profile, myName, myAvatar, actions, onClose }: ThreadProps) {
   const [editing, setEditing] = useState(false);
   const [menu, setMenu] = useState(false);
   const [replyBody, setReplyBody] = useState('');
@@ -265,7 +263,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
   left = clamp(left, EDGE, rightEdge - width - EDGE);
   top = clamp(top, EDGE, window.innerHeight - BAR_HEIGHT - height - EDGE);
 
-  const canDelete = !readOnly && (c.mine || isMember);
+  const canDelete = c.mine || isMember;
   return (
     <section
       ref={ref}
@@ -291,7 +289,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
             </svg>
           </button>
           {/* `inReview` is missing from an API that does not know it yet. */}
-          {isMember && !readOnly && c.status === 'open' && c.inReview !== undefined && (
+          {isMember && c.status === 'open' && c.inReview !== undefined && (
             <button
               type="button"
               class={`tool${c.inReview ? ' on' : ''}`}
@@ -304,21 +302,19 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
               <EyeIcon />
             </button>
           )}
-          {!readOnly && (
-            <button
-              type="button"
-              class={`tool${c.status === 'resolved' ? ' on' : ''}`}
-              aria-label={c.status === 'open' ? 'Resolve' : 'Reopen'}
-              title={c.status === 'open' ? 'Mark as resolved' : 'Reopen'}
-              disabled={busy}
-              onClick={() => run(() => actions.setStatus(c, c.status === 'open' ? 'resolved' : 'open'), 'Could not update')}
-            >
-              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
-                <circle cx="8" cy="8" r="6.3" />
-                <path d="M5.2 8.2l2 2 3.6-4" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-            </button>
-          )}
+          <button
+            type="button"
+            class={`tool${c.status === 'resolved' ? ' on' : ''}`}
+            aria-label={c.status === 'open' ? 'Resolve' : 'Reopen'}
+            title={c.status === 'open' ? 'Mark as resolved' : 'Reopen'}
+            disabled={busy}
+            onClick={() => run(() => actions.setStatus(c, c.status === 'open' ? 'resolved' : 'open'), 'Could not update')}
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
+              <circle cx="8" cy="8" r="6.3" />
+              <path d="M5.2 8.2l2 2 3.6-4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
           <button type="button" class="tool" aria-label="Close comment" onClick={onClose}>
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
               <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
@@ -326,7 +322,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
           </button>
           {menu && (
             <div class="menu" role="menu">
-              {c.mine && !readOnly && (
+              {c.mine && (
                 <button
                   type="button"
                   role="menuitem"
@@ -410,12 +406,11 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
             </div>
           </li>
           {c.replies.map((r) => (
-            <Reply key={r.id} reply={r} isMember={isMember} readOnly={readOnly} actions={actions} />
+            <Reply key={r.id} reply={r} isMember={isMember} actions={actions} />
           ))}
         </ul>
       </div>
 
-      {!readOnly && (
       <form
         class="reply-box"
         onSubmit={(e) => {
@@ -472,7 +467,6 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, readOnly 
           </div>
         </div>
       </form>
-      )}
       {(error || copied) && (
         <div class={error ? 'error' : 'note'} role={error ? 'alert' : 'status'}>
           {error ?? 'Link copied'}

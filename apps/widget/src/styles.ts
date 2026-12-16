@@ -26,7 +26,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 @media (pointer: coarse) {
   textarea, input { font-size: 16px; }
   .pin { width: 36px; height: 36px; margin: -36px 0 0 0; line-height: 32px; font-size: 15px; }
-  .mode-switch, .version-select, .bar-btn { min-height: 44px; }
+  .mode-switch, .bar-btn { min-height: 44px; }
   .bar-btn { min-width: 44px; }
   .account-btn { width: 44px; height: 44px; }
   .menu.up button, .menu.up a { min-height: 44px; }
@@ -102,7 +102,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   min-width: 40px; min-height: 40px; padding: 0 12px;
   border: 0; border-radius: 10px; background: transparent; font-weight: 500; white-space: nowrap;
 }
-.bar-btn:hover, .version-select:hover, .viewers:hover { background-color: #f3f4f6; }
+.bar-btn:hover, .viewers:hover { background-color: #f3f4f6; }
 .bar-btn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); }
 .bar-btn .count {
   min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
@@ -130,18 +130,16 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .menu.up { top: auto; bottom: calc(100% + 12px); min-width: 200px; }
 .menu-who { display: flex; flex-direction: column; padding: 6px 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .menu-who .muted { font-size: 12px; }
-.narrow-only { display: none !important; }
-/* Narrower: icons carry the bar. On a phone the rest moves into Share and the account menu. */
+/* Narrower: icons carry the bar. On a phone the people move into Share. */
 @media (max-width: 1099px) { .bar-btn .label { display: none; } }
 @media (max-width: 1359px) { .panel ~ .toolbar .bar-btn .label { display: none; } }
 /* With room for both, the sidebar has the whole height and the toolbar the rest of the width. */
 @media (min-width: 1100px) {
   .panel { bottom: 0 !important; }
-  .panel ~ .toolbar, .panel ~ .old-version { right: 340px; }
+  .panel ~ .toolbar { right: 340px; }
 }
 @media (max-width: 767px) {
   .wide-only { display: none !important; }
-  .narrow-only { display: block !important; }
   .toolbar.bar { gap: 4px; padding: 4px; }
   .side.start::after, .side.end::before { display: none; }
   .bar .mode-label { display: none; }
@@ -183,15 +181,6 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .mode-switch[aria-checked="true"] .track { background: var(--accent); }
 .mode-switch[aria-checked="true"] .thumb { transform: translateX(18px); }
 
-/* Members pick a version; earlier ones open read only. */
-.version-select {
-  flex: 0 1 auto; min-width: 72px; min-height: 40px; max-width: 160px; padding: 0 28px 0 12px;
-  border: 0; border-radius: 10px; background: transparent; color: var(--ink);
-  font: inherit; font-weight: 500; text-overflow: ellipsis;
-  appearance: none; -webkit-appearance: none; cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23666' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M4.5 6.5L8 10l3.5-3.5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
-}
 /* Which pages the list covers, beside the status tabs. */
 .pages {
   min-height: 28px; padding: 0 2px; border: 0; border-radius: 6px; background: transparent;
@@ -206,15 +195,6 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 .hint.following { top: 0; left: 0; bottom: auto; }
-.old-version {
-  position: fixed; bottom: calc(var(--bar) + 12px); left: 0; right: 0; margin: 0 auto; width: max-content;
-  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px);
-  padding: 6px 6px 6px 16px; border-radius: 999px;
-  background: #fef3c7; color: #78350f; border: 1px solid #fcd34d;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); white-space: nowrap;
-}
-.old-version .btn { min-height: 32px; border-radius: 999px; }
-
 .panel { animation: panel-in 0.2s ease-out; }
 @keyframes panel-in { from { transform: translateX(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {

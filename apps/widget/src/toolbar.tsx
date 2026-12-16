@@ -1,7 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import type { ComponentChildren, RefObject } from 'preact';
 import { BRAND } from '@stagepin/shared/brand';
-import type { ViewerDTO, WidgetVersionsResponse } from '@stagepin/shared/schemas';
+import type { ViewerDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { viewerName, ViewerAvatar } from './dialogs';
 import { useFocusTrap } from './focus';
@@ -11,7 +11,7 @@ import { relativeTime } from './util';
 /** Avatars in the bar before the rest become "+N". */
 const MAX_AVATARS = 4;
 
-export type DialogName = 'round' | 'share' | 'profile';
+export type DialogName = 'share' | 'profile';
 
 /** Who is signed in, for the account button. `name` is null until a guest gives one. */
 export type Account = { name: string | null; email: string | null; avatarUrl: string | null; isMember: boolean };
@@ -22,27 +22,22 @@ type Props = {
   commenting: boolean;
   openCount: number;
   panelOpen: boolean;
-  versions: WidgetVersionsResponse | null;
-  viewing: number | null;
   viewers: ViewerDTO[];
   account: Account;
   onMode: () => void;
   onPanel: () => void;
-  onVersion: (number: number) => void;
   onDialog: (name: DialogName) => void;
   onSignOut: () => void;
 };
 
 /**
  * Outside Comment mode: a small pill with the switch, so the page stays clean. In Comment
- * mode the pill grows into a floating toolbar, as wide as its tools: the comments, rounds,
- * people, sharing and the account. The switch is the same element in both.
+ * mode the pill grows into a floating toolbar, as wide as its tools: the comments, people,
+ * sharing and the account. The switch is the same element in both.
  */
 export function Toolbar(props: Props) {
-  const { commenting, openCount, panelOpen, versions, viewing, viewers } = props;
+  const { commenting, openCount, panelOpen, viewers } = props;
   const others = viewers.filter((v) => !v.isYou).sort((a, b) => Number(b.online) - Number(a.online));
-  // Rounds are the team's business: the API sends them to members only.
-  const canStartRound = props.account.isMember && versions !== null && viewing === null;
   const count = openCount > 99 ? '99+' : String(openCount);
   const tools = useMorph(props.barRef, commenting);
   // On the way out the tools are only a picture.
@@ -64,27 +59,6 @@ export function Toolbar(props: Props) {
             <span class="label">Comments</span>
             {openCount > 0 && <span class="count">{count}</span>}
           </button>
-          {versions && versions.versions.length > 1 && (
-            <select
-              class="version-select"
-              aria-label="Round"
-              title="Earlier rounds are read only"
-              value={String(viewing ?? versions.current)}
-              onChange={(e) => props.onVersion(Number(e.currentTarget.value))}
-            >
-              {versions.versions.map((v) => (
-                <option key={v.number} value={String(v.number)}>
-                  {v.number === versions.current ? `${v.name} (current)` : v.name}
-                </option>
-              ))}
-            </select>
-          )}
-          {canStartRound && (
-            <button type="button" class="bar-btn wide-only" aria-label="New round" title="New round" onClick={() => props.onDialog('round')}>
-              <NewRoundIcon />
-              <span class="label">New round</span>
-            </button>
-          )}
         </div>
       )}
       <button
@@ -129,16 +103,16 @@ export function Toolbar(props: Props) {
             <ShareIcon />
             <span class="label">Share</span>
           </button>
-          <AccountMenu account={props.account} canStartRound={canStartRound} onDialog={props.onDialog} onSignOut={props.onSignOut} />
+          <AccountMenu account={props.account} onDialog={props.onDialog} onSignOut={props.onSignOut} />
         </div>
       )}
     </div>
   );
 }
 
-type AccountProps = { account: Account; canStartRound: boolean; onDialog: (name: DialogName) => void; onSignOut: () => void };
+type AccountProps = { account: Account; onDialog: (name: DialogName) => void; onSignOut: () => void };
 
-function AccountMenu({ account, canStartRound, onDialog, onSignOut }: AccountProps) {
+function AccountMenu({ account, onDialog, onSignOut }: AccountProps) {
   const [open, setOpen] = useState(false);
   const pick = (fn: () => void) => () => {
     setOpen(false);
@@ -163,11 +137,6 @@ function AccountMenu({ account, canStartRound, onDialog, onSignOut }: AccountPro
             <span class="author">{account.name ?? 'Guest'}</span>
             <span class="muted">{account.isMember ? 'Team member' : (account.email ?? 'No name or email yet')}</span>
           </div>
-          {canStartRound && (
-            <button type="button" role="menuitem" class="narrow-only" onClick={pick(() => onDialog('round'))}>
-              New round
-            </button>
-          )}
           {account.isMember ? (
             <>
               <a role="menuitem" href={`${__DASHBOARD_URL__.replace(/\/$/, '')}/projects`} target="_blank" rel="noopener" onClick={() => setOpen(false)}>
@@ -218,14 +187,6 @@ function CommentIcon() {
   return (
     <svg {...line}>
       <path d="M2.5 3.5h11v7.5H7.2L4.5 13.5V11h-2z" />
-    </svg>
-  );
-}
-
-function NewRoundIcon() {
-  return (
-    <svg {...line}>
-      <path d="M9 1.8H4.2a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V5.6zM9 1.8v3.8h3.8M8 7.8v4M6 9.8h4" />
     </svg>
   );
 }

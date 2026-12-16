@@ -2,13 +2,10 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
-  ChevronDownIcon,
   CircleCheckIcon,
   EyeIcon,
   EyeOffIcon,
-  LayersIcon,
   MessageSquareIcon,
-  PlusIcon,
   RotateCcwIcon,
   SearchXIcon,
   Share2Icon,
@@ -21,27 +18,15 @@ import type {
   ProjectCommentsResponse,
   ProjectDTO,
   UpdateProjectCommentInput,
-  VersionDTO,
-  VersionsResponse,
 } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { EnvironmentLine, InReviewLine, ResolvedLine, StatusBadges, Thumbnail } from './comment-parts';
 import { CommentSheet } from './comment-sheet';
-import { NextRoundDialog } from './next-round-dialog';
 import { EmptyState, ErrorText, TableSkeleton } from '@/components/page';
 import { RowAction } from '@/components/row-action';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -55,10 +40,9 @@ const STATUSES = ['open', 'review', 'resolved', 'archived'] as const;
 type Status = (typeof STATUSES)[number];
 const STATUS_LABELS: Record<Status, string> = { open: 'Open', review: 'In review', resolved: 'Resolved', archived: 'Archived' };
 
-/** Empty page and author mean all of them. Round: the current one, all, or one by number. */
-type Filters = { status: Status; page: string; author: string; round: string };
-const DEFAULTS: Filters = { status: 'open', page: '', author: '', round: 'current' };
-const ALL = 'all';
+/** Empty page and author mean all of them. */
+type Filters = { status: Status; page: string; author: string };
+const DEFAULTS: Filters = { status: 'open', page: '', author: '' };
 /** The most comments the API changes in one request. */
 const BULK_LIMIT = 200;
 
@@ -70,7 +54,6 @@ function readFilters(): Filters {
     status: STATUSES.includes(status) ? status : DEFAULTS.status,
     page: params.get('page') ?? '',
     author: params.get('author') ?? '',
-    round: params.get('round') ?? DEFAULTS.round,
   };
 }
 
@@ -86,28 +69,20 @@ function writeFilters(filters: Filters) {
 const statusOf = (r: ProjectCommentRow): Status => (r.archivedAt ? 'archived' : r.inReview ? 'review' : r.status);
 const plural = (n: number) => `${n} ${n === 1 ? 'comment' : 'comments'}`;
 
-/**
- * The staging page at the comment's pin. A comment of an earlier round opens that
- * round in the widget, read only.
- */
-function pinUrl(r: ProjectCommentRow, current: number | undefined): string {
+/** The staging page at the comment's pin. */
+function pinUrl(r: ProjectCommentRow): string {
   const url = new URL(r.pageUrl);
-  if (r.versionNumber !== undefined && current !== undefined && r.versionNumber !== current) {
-    url.searchParams.set(`${BRAND.slug}-version`, String(r.versionNumber));
-  }
   url.hash = `${BRAND.slug}-${r.number}`;
   return url.toString();
 }
 
 export function Comments({ project, onShare }: { project: ProjectDTO; onShare: () => void }) {
   const [rows, setRows] = useState<ProjectCommentRow[] | null>(null);
-  const [versions, setVersions] = useState<VersionDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(readFilters);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [nextRound, setNextRound] = useState(false);
   // Where the open comment was in the list, for stepping on after it was resolved out of it.
   const lastIndex = useRef(0);
 
@@ -118,23 +93,17 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
         markSeen(project.id);
       })
       .catch((err) => setError(errorText(err, 'Could not load comments')));
-  const loadVersions = () => api<VersionsResponse>('GET', `/projects/${project.id}/versions`).then((d) => setVersions(d.versions));
 
   useEffect(() => {
     void loadRows();
-    loadVersions().catch(() => setVersions([]));
   }, [project.id]);
 
   // What clients and teammates do on the site shows up here without a reload.
   useLive(async () => {
-    const [comments, rounds] = await Promise.all([
-      api<ProjectCommentsResponse>('GET', `/projects/${project.id}/comments`),
-      api<VersionsResponse>('GET', `/projects/${project.id}/versions`),
-    ]);
+    const { comments } = await api<ProjectCommentsResponse>('GET', `/projects/${project.id}/comments`);
     return () => {
       if (rows === null) setError(null);
-      setRows(comments.comments);
-      setVersions(rounds.versions);
+      setRows(comments);
       markSeen(project.id);
     };
   });
@@ -155,8 +124,6 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
         setRows((await api<ProjectCommentsResponse>('PATCH', `/projects/${project.id}/comments`, body)).comments);
       }
       setSelected(new Set());
-      // The number of open comments per round changed with it.
-      void loadVersions().catch(() => undefined);
       return true;
     } catch (err) {
       setError(errorText(err, 'Could not update the comments'));
@@ -183,7 +150,7 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
             : change.archived
               ? 'archived'
               : 'restored';
-    // Reopening moves a comment into the current round, which cannot be taken back.
+    // Resolving again would not bring back who resolved it and when, so a reopen has no undo.
     const undo: UpdateProjectCommentInput | null =
       change.status === 'open'
         ? null
@@ -199,7 +166,7 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
     );
   };
 
-  if (rows === null || versions === null) return error ? <ErrorText>{error}</ErrorText> : <TableSkeleton />;
+  if (rows === null) return error ? <ErrorText>{error}</ErrorText> : <TableSkeleton />;
   if (rows.length === 0) {
     return (
       <EmptyState icon={<MessageSquareIcon />} title="No comments yet">
@@ -214,10 +181,7 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
     );
   }
 
-  const current = versions[0];
-  const round = filters.round === 'current' ? current : versions.find((v) => String(v.number) === filters.round);
-  const inRound = rows.filter((r) => filters.round === ALL || r.versionNumber === round?.number);
-  const matches = inRound.filter(
+  const matches = rows.filter(
     (r) => (!filters.page || r.pagePath === filters.page) && (!filters.author || r.authorName === filters.author),
   );
   const visible = matches.filter((r) => statusOf(r) === filters.status);
@@ -256,17 +220,8 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <FilterSelect label="Page" all="All pages" values={inRound.map((r) => r.pagePath)} value={filters.page} onChange={(page) => filter({ page })} />
-        <FilterSelect label="Author" all="All authors" values={inRound.map((r) => r.authorName)} value={filters.author} onChange={(author) => filter({ author })} />
-        {current && (
-          <RoundMenu
-            versions={versions}
-            value={filters.round}
-            label={filters.round === ALL ? 'All rounds' : (round?.name ?? 'Round')}
-            onChange={(value) => filter({ round: value })}
-            onNext={() => setNextRound(true)}
-          />
-        )}
+        <FilterSelect label="Page" all="All pages" values={rows.map((r) => r.pagePath)} value={filters.page} onChange={(page) => filter({ page })} />
+        <FilterSelect label="Author" all="All authors" values={rows.map((r) => r.authorName)} value={filters.author} onChange={(author) => filter({ author })} />
       </div>
 
       {visible.length === 0 ? (
@@ -297,7 +252,6 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
                 <TableHead className="min-w-72">Comment</TableHead>
                 <TableHead>Author</TableHead>
                 {filters.status === 'archived' && <TableHead>Status</TableHead>}
-                {filters.round === ALL && <TableHead>Round</TableHead>}
                 <TableHead>Date</TableHead>
                 <TableHead className="pr-4">
                   <span className="sr-only">Actions</span>
@@ -359,7 +313,6 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
                       <StatusBadges row={r} />
                     </TableCell>
                   )}
-                  {filters.round === ALL && <TableCell className="text-muted-foreground">{r.versionName ?? '—'}</TableCell>}
                   <TableCell className="text-muted-foreground" title={formatDateTime(r.createdAt)}>
                     {formatRelative(r.createdAt)}
                   </TableCell>
@@ -439,7 +392,7 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
       <CommentSheet
         projectId={project.id}
         row={openRow}
-        url={openRow ? pinUrl(openRow, current?.number) : ''}
+        url={openRow ? pinUrl(openRow) : ''}
         previous={previous}
         next={next}
         busy={busy}
@@ -447,22 +400,6 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
         onUpdate={(change) => openRow && act([openRow], change)}
         onClose={() => setOpenId(null)}
       />
-
-      {current && (
-        <NextRoundDialog
-          open={nextRound}
-          projectId={project.id}
-          current={current}
-          onOpenChange={setNextRound}
-          onCreated={(list) => {
-            setVersions(list);
-            filter({ round: 'current' });
-            setNextRound(false);
-            void loadRows();
-            toast.success(`${list[0]?.name ?? 'Next round'} started`);
-          }}
-        />
-      )}
     </div>
   );
 }
@@ -488,39 +425,5 @@ function FilterSelect({ label, all, values, value, onChange }: FilterSelectProps
         ))}
       </SelectContent>
     </Select>
-  );
-}
-
-type RoundMenuProps = { versions: VersionDTO[]; value: string; label: string; onChange: (value: string) => void; onNext: () => void };
-
-function RoundMenu({ versions, value, label, onChange, onNext }: RoundMenuProps) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" className="sm:ml-auto" aria-label={`Round: ${label}`} />}>
-        <LayersIcon data-icon="inline-start" />
-        {label}
-        <ChevronDownIcon data-icon="inline-end" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
-          {versions.map((v, i) => (
-            <DropdownMenuRadioItem key={v.number} closeOnClick value={i === 0 ? 'current' : String(v.number)}>
-              <span className="truncate">{v.name}</span>
-              <span className="text-xs text-muted-foreground">{i === 0 ? 'current' : 'team only'}</span>
-            </DropdownMenuRadioItem>
-          ))}
-          {versions.length > 1 && (
-            <DropdownMenuRadioItem closeOnClick value={ALL}>
-              All rounds
-            </DropdownMenuRadioItem>
-          )}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={onNext}>
-          <PlusIcon />
-          Start next round…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }

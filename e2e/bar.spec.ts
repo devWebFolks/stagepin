@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
 import { browseMode, commentMode, commentsButton, createReviewLink, DEV_EMAIL, modeSwitch, signInDashboard, widgetSignIn } from './helpers';
 
-// The bar along the bottom in Comment mode: comments, people, sharing, rounds, the account.
+// The bar along the bottom in Comment mode: comments, people, sharing, the account.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -89,8 +89,7 @@ test('people on the site see each other in the bar; Share copies a link that wor
   const theirs = await guest.newPage();
   await theirs.goto(reviewUrl);
   await commentMode(theirs);
-  // A client gets no rounds, and can give their name without commenting first.
-  await expect(theirs.getByRole('button', { name: 'New round' })).toHaveCount(0);
+  // A client can give their name without commenting first.
   await theirs.getByRole('button', { name: 'Account: no name yet' }).click();
   await theirs.getByRole('menuitem', { name: 'Add name and email' }).click();
   const details = theirs.getByRole('dialog', { name: 'Your details' });
@@ -126,14 +125,14 @@ test('people on the site see each other in the bar; Share copies a link that wor
   await fresh.close();
 });
 
-test('on a phone the bar fits, and the account menu takes over the round button', async () => {
+test('the bar fits from a small phone to a laptop', async () => {
   const page = await member.newPage();
   for (const width of [320, 390, 768, 1024]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/plain/');
     await commentMode(page);
     const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
-    const boxes = await toolbar.locator('button:visible, select:visible').evaluateAll((els) =>
+    const boxes = await toolbar.locator('button:visible').evaluateAll((els) =>
       els.map((e) => e.getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right })),
     );
     boxes.sort((a, b) => a.left - b.left);
@@ -141,14 +140,6 @@ test('on a phone the bar fits, and the account menu takes over the round button'
     expect(boxes.at(-1)!.right).toBeLessThanOrEqual(width);
     for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.left).toBeGreaterThanOrEqual(boxes[i - 1]!.right);
   }
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole('button', { name: 'New round' })).toHaveCount(0);
-  await page.getByRole('button', { name: /^Account:/ }).click();
-  await page.getByRole('menuitem', { name: 'New round' }).click();
-  const dialog = page.getByRole('dialog', { name: 'New round' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Never mind' }).click();
-  await expect(dialog).toHaveCount(0);
   await page.close();
 });
 
