@@ -15,8 +15,8 @@ export const STYLES = `
   --line: #e5e7eb;
   --surface: #ffffff;
   --warn: #b45309;
-  /* The bar in Comment mode. Keep the 56 px in step with BAR_HEIGHT in util.ts. */
-  --bar: calc(56px + env(safe-area-inset-bottom, 0px));
+  /* The bar in Comment mode. It floats 16 px above the edge. Keep the 72 px in step with BAR_HEIGHT in util.ts. */
+  --bar: calc(72px + env(safe-area-inset-bottom, 0px));
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   color: var(--ink);
 }
@@ -77,36 +77,33 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 
 .toolbar {
   position: fixed;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  /* Centred without a transform, which would trap the account menu's click catcher. */
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px)); left: 0; right: 0; margin: 0 auto;
+  width: max-content; max-width: calc(100vw - 16px);
+  display: flex; align-items: center; justify-content: center; gap: 4px;
   padding: 4px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 25px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  transition: right 0.32s cubic-bezier(0.2, 0.9, 0.25, 1);
 }
-/* In Comment mode the pill becomes a bar along the bottom edge; the switch stays centred. */
-.toolbar.bar {
-  bottom: 0; left: 0; right: 0; transform: none;
-  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px;
-  height: var(--bar); padding: 0 16px env(safe-area-inset-bottom, 0px);
-  border-width: 1px 0 0; border-radius: 0; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.1);
-  animation: bar-in 0.2s ease-out;
-}
-@keyframes bar-in { from { transform: translateY(100%); } }
-.side { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.side.end { justify-content: flex-end; }
+/* In Comment mode the pill grows into a floating toolbar, see morph.ts. */
+.toolbar.bar { gap: 8px; padding: 4px 8px; border-radius: 16px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); }
+.side { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; }
+/* A thin line between the switch and the tools on either side of it. */
+.side.start::after, .side.end::before { content: ''; flex: none; width: 1px; height: 24px; margin: 0 4px; background: var(--line); }
+/* Out of the flow, next to the switch, while the toolbar shrinks back to the pill. */
+.side.leaving { position: absolute; top: 4px; width: max-content; opacity: 0; pointer-events: none; }
+.side.start.leaving { right: calc(50% + var(--half-switch) + 4px); }
+.side.end.leaving { left: calc(50% + var(--half-switch) + 4px); }
 .bar-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: none;
   min-width: 40px; min-height: 40px; padding: 0 12px;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-weight: 500; white-space: nowrap;
+  border: 0; border-radius: 10px; background: transparent; font-weight: 500; white-space: nowrap;
 }
-.bar-btn:hover, .version-select:hover { background-color: #f3f4f6; }
-.bar-btn[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.bar-btn:hover, .version-select:hover, .viewers:hover { background-color: #f3f4f6; }
+.bar-btn[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); }
 .bar-btn .count {
   min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
   background: #dc2626; color: #fff; font-size: 12px; font-weight: 600; line-height: 20px; text-align: center;
@@ -136,15 +133,19 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .narrow-only { display: none !important; }
 /* Narrower: icons carry the bar. On a phone the rest moves into Share and the account menu. */
 @media (max-width: 1099px) { .bar-btn .label { display: none; } }
+@media (max-width: 1359px) { .panel ~ .toolbar .bar-btn .label { display: none; } }
+/* With room for both, the sidebar has the whole height and the toolbar the rest of the width. */
+@media (min-width: 1100px) {
+  .panel { bottom: 0 !important; }
+  .panel ~ .toolbar, .panel ~ .old-version { right: 340px; }
+}
 @media (max-width: 767px) {
   .wide-only { display: none !important; }
   .narrow-only { display: block !important; }
-  .toolbar.bar { gap: 8px; padding-left: 8px; padding-right: 8px; }
-  /* The round's name needs the room more than the switch needs the exact centre. */
-  .toolbar.bar:has(.version-select) { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .toolbar.bar { gap: 4px; padding: 4px; }
+  .side.start::after, .side.end::before { display: none; }
   .bar .mode-label { display: none; }
   .bar-btn { padding: 0 8px; }
-  .side { gap: 4px; }
 }
 
 /* One control: a switch that turns Comment mode on and off. */
@@ -167,7 +168,10 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   position: absolute; top: -8px; right: 0;
   min-width: 22px; height: 22px; padding: 0 5px; border: 2px solid var(--surface); border-radius: 999px;
   background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+  /* After the toolbar has shrunk back. */
+  animation: count-in 0.16s ease-out 0.2s backwards;
 }
+@keyframes count-in { from { transform: scale(0.5); opacity: 0; } }
 .track {
   position: relative; flex: none; width: 44px; height: 26px; border-radius: 999px;
   background: #d1d5db; transition: background-color 0.18s ease-out;
@@ -182,7 +186,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 /* Members pick a version; earlier ones open read only. */
 .version-select {
   flex: 0 1 auto; min-width: 72px; min-height: 40px; max-width: 160px; padding: 0 28px 0 12px;
-  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink);
+  border: 0; border-radius: 10px; background: transparent; color: var(--ink);
   font: inherit; font-weight: 500; text-overflow: ellipsis;
   appearance: none; -webkit-appearance: none; cursor: pointer;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23666' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M4.5 6.5L8 10l3.5-3.5'/%3E%3C/svg%3E");
@@ -203,7 +207,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 }
 .hint.following { top: 0; left: 0; bottom: auto; }
 .old-version {
-  position: fixed; bottom: calc(var(--bar) + 16px); left: 50%; transform: translateX(-50%);
+  position: fixed; bottom: calc(var(--bar) + 12px); left: 0; right: 0; margin: 0 auto; width: max-content;
   display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px);
   padding: 6px 6px 6px 16px; border-radius: 999px;
   background: #fef3c7; color: #78350f; border: 1px solid #fcd34d;
@@ -214,8 +218,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .panel { animation: panel-in 0.2s ease-out; }
 @keyframes panel-in { from { transform: translateX(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .panel, .toolbar.bar, .modal { animation: none; }
-  .track, .thumb { transition: none; }
+  .panel, .mode-count, .modal { animation: none; }
+  .toolbar, .track, .thumb { transition: none; }
 }
 
 .composer {

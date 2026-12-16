@@ -31,19 +31,55 @@ test('the switch brings the bar, not the sidebar; the sidebar opens from its but
 
   await commentsButton(page).click();
   await expect(panel).toBeVisible();
-  // The sidebar ends above the bar, so the bar stays usable.
-  const bar = (await page.getByRole('toolbar', { name: 'Stagepin' }).boundingBox())!;
-  const box = (await panel.boundingBox())!;
-  expect(box.y + box.height).toBeLessThanOrEqual(bar.y + 1);
+  // The toolbar moves beside the sidebar, so it stays usable.
+  await expect
+    .poll(async () => {
+      const bar = (await page.getByRole('toolbar', { name: 'Stagepin' }).boundingBox())!;
+      return bar.x + bar.width - (await panel.boundingBox())!.x;
+    })
+    .toBeLessThanOrEqual(0);
   await page.reload();
   await expect(panel).toBeVisible();
   await commentsButton(page).click();
   await expect(panel).toHaveCount(0);
 
   // The page gets room for the bar, and gets its own layout back without it.
-  await expect(page.locator('html')).toHaveAttribute('style', /padding-bottom: 56px/);
+  await expect(page.locator('html')).toHaveAttribute('style', /padding-bottom: 72px/);
   await browseMode(page);
   await expect(page.locator('html')).not.toHaveAttribute('style', /.*/);
+  await page.close();
+});
+
+test('the pill grows into a floating toolbar around the switch and back, also when hurried', async () => {
+  const page = await member.newPage();
+  await page.goto('/plain/');
+  await browseMode(page);
+  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
+  const width = async () => Math.round((await toolbar.boundingBox())!.width);
+  // Let an earlier shrink finish before measuring.
+  await expect(async () => {
+    const first = await width();
+    await page.waitForTimeout(100);
+    expect(await width()).toBe(first);
+  }).toPass();
+  const pill = await width();
+  const box = (await modeSwitch(page).boundingBox())!;
+  const press = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+  await press();
+  await expect(commentsButton(page)).toBeVisible();
+  await expect.poll(width).toBeGreaterThan(pill + 200);
+  const full = (await toolbar.boundingBox())!;
+  expect(full.width).toBeLessThan(1280 - 200);
+  expect(full.y + full.height).toBeLessThan(800);
+
+  // The switch stays under the pointer, so pressing the same spot goes back, even mid-way.
+  await press();
+  await press();
+  await press();
+  await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'false');
+  await expect(commentsButton(page)).toHaveCount(0);
+  await expect.poll(width).toBe(pill);
   await page.close();
 });
 

@@ -5,6 +5,7 @@ import type { ViewerDTO, WidgetVersionsResponse } from '@stagepin/shared/schemas
 import { Avatar } from './avatar';
 import { viewerName, ViewerAvatar } from './dialogs';
 import { useFocusTrap } from './focus';
+import { useMorph } from './morph';
 import { relativeTime } from './util';
 
 /** Avatars in the bar before the rest become "+N". */
@@ -34,8 +35,8 @@ type Props = {
 
 /**
  * Outside Comment mode: a small pill with the switch, so the page stays clean. In Comment
- * mode: a bar along the bottom with the comments, rounds, people, sharing and the account.
- * The switch is the same element in both and stays in the middle of the screen.
+ * mode the pill grows into a floating toolbar, as wide as its tools: the comments, rounds,
+ * people, sharing and the account. The switch is the same element in both.
  */
 export function Toolbar(props: Props) {
   const { commenting, openCount, panelOpen, versions, viewing, viewers } = props;
@@ -43,10 +44,13 @@ export function Toolbar(props: Props) {
   // Rounds are the team's business: the API sends them to members only.
   const canStartRound = props.account.isMember && versions !== null && viewing === null;
   const count = openCount > 99 ? '99+' : String(openCount);
+  const tools = useMorph(props.barRef, commenting);
+  // On the way out the tools are only a picture.
+  const side = commenting ? {} : { inert: true, 'aria-hidden': true };
   return (
     <div ref={props.barRef} class={`toolbar${commenting ? ' bar' : ''}`} role="toolbar" aria-label={BRAND.name}>
-      {commenting && (
-        <div class="side">
+      {tools && (
+        <div key="start" class={`side start${commenting ? '' : ' leaving'}`} {...side}>
           <button
             type="button"
             ref={props.commentsRef}
@@ -100,12 +104,12 @@ export function Toolbar(props: Props) {
         <span class="mode-label">Comment</span>
       </button>
       {!commenting && openCount > 0 && (
-        <span class="mode-count" title={`${openCount} open on this page`}>
+        <span key="count" class="mode-count" title={`${openCount} open on this page`}>
           {count}
         </span>
       )}
-      {commenting && (
-        <div class="side end">
+      {tools && (
+        <div key="end" class={`side end${commenting ? '' : ' leaving'}`} {...side}>
           {others.length > 0 && (
             <button
               type="button"
