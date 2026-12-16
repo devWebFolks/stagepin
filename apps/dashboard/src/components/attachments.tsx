@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, ImageIcon, ImageOffIcon } from 'lucide-react';
-import { attachmentsOf, type Attachment } from '@stagepin/shared/attachments';
+import type { Attachment } from '@stagepin/shared/attachments';
 import { apiBlob } from '@/api';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -9,15 +9,10 @@ import { cn } from '@/lib/utils';
 
 type Loaded = Record<string, string | 'failed'>;
 
-/**
- * Every image of a comment: the ones its author added, then the automatic screenshot. One
- * fills the width, several share a grid; each opens full size in a popup with the rest.
- */
-export function Attachments({ base, comment }: { base: string; comment: { number: number; imageCount?: number; hasScreenshot: boolean } }) {
+/** Pictures of a comment. One fills the width, several share a grid; each opens full size in a popup with the rest. */
+export function Attachments({ base, number, list }: { base: string; number: number; list: Attachment[] }) {
   const [open, setOpen] = useState<number | null>(null);
   const [loaded, setLoaded] = useState<Loaded>({});
-  const list = attachmentsOf(comment);
-  // The automatic screenshot joins a moment after its comment.
   const paths = list.map((item) => item.path).join();
 
   useEffect(() => {
@@ -41,7 +36,7 @@ export function Attachments({ base, comment }: { base: string; comment: { number
   }, [base, paths]);
 
   if (list.length === 0) return null;
-  const altOf = (item: Attachment) => `${item.label} attached to comment ${comment.number}`;
+  const altOf = (item: Attachment) => `${item.label} attached to comment ${number}`;
   const many = list.length > 1;
   return (
     <>

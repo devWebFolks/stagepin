@@ -10,8 +10,10 @@ export type Attachment = {
   label: string;
 };
 
-/** Added images first, in their order, then the automatic screenshot, which arrives a moment later. */
-export function attachmentsOf(comment: { imageCount?: number; hasScreenshot: boolean }): Attachment[] {
-  const list = Array.from({ length: comment.imageCount ?? 0 }, (_, i) => ({ path: `images/${i}`, label: `Image ${i + 1}` }));
-  return comment.hasScreenshot ? [...list, { path: 'screenshot', label: 'Screenshot' }] : list;
+/** The images a reviewer added to a comment or a reply, in their order. */
+export function imagesOf(comment: { imageCount?: number }): Attachment[] {
+  return Array.from({ length: comment.imageCount ?? 0 }, (_, i) => ({ path: `images/${i}`, label: `Image ${i + 1}` }));
 }
+
+/** The automatic screenshot: a record of the page for the team, kept apart from what the reviewer added. */
+export const SCREENSHOT: Attachment = { path: 'screenshot', label: 'Screenshot' };

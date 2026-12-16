@@ -1,7 +1,7 @@
 import type { Written } from './write-field';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CommentDTO, InReviewDTO } from '@stagepin/shared/schemas';
-import { attachmentsOf } from '@stagepin/shared/attachments';
+import { imagesOf } from '@stagepin/shared/attachments';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import { exactTime, relativeTime } from './util';
@@ -119,10 +119,10 @@ function stepCards(e: KeyboardEvent) {
   next.focus();
 }
 
-/** The comment's screenshot in small, loaded when the card scrolls into view. */
+/** The first image added to the comment in small, loaded when the card scrolls into view. */
 function Thumb({ comment, load }: { comment: CommentDTO; load: CardActions['loadImage'] }) {
   const { id } = comment;
-  const list = attachmentsOf(comment);
+  const list = imagesOf(comment);
   const path = list[0]?.path;
   const ref = useRef<HTMLSpanElement>(null);
   const [url, setUrl] = useState<string | null>(null);

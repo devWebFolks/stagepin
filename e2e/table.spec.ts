@@ -39,7 +39,9 @@ test('the dashboard reads a comment in a sheet, changes several at once and link
   const sheet = dash.getByRole('dialog', { name: `Comment #${kept}` });
   await expect(sheet).toContainText('Table: still open');
   await expect(sheet.getByRole('img', { name: `Image 1 attached to comment ${kept}` })).toBeVisible();
-  // The screenshot opens full size in a popup that closes back to the sheet.
+  // The automatic screenshot stands apart, under the environment.
+  await expect(sheet.getByRole('definition').getByRole('img', { name: `Screenshot attached to comment ${kept}` })).toBeVisible();
+  // The added image opens full size in a popup that closes back to the sheet.
   await sheet.getByRole('button', { name: 'Open image 1' }).click();
   const lightbox = dash.getByRole('dialog', { name: `Image 1 attached to comment ${kept}` });
   await expect(lightbox.getByRole('img')).toBeVisible();

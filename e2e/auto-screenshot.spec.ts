@@ -58,6 +58,7 @@ test('a screenshot is attached without a word about it in the form', async () =>
   expect(comment.hasScreenshot).toBe(true);
 
   const thread = await openThread(page, comment.number);
+  await thread.getByText('Details').click();
   const img = thread.getByRole('img', { name: 'Screenshot attached to the comment' });
   await expect(img).toBeVisible();
   const size = await img.evaluate(async (el: HTMLImageElement) => {
@@ -109,6 +110,7 @@ test('the screenshot shows the page as it was when the composer opened', async (
   const { number } = await post('As I saw it');
   await attached;
   const thread = await openThread(page, number);
+  await thread.getByText('Details').click();
   const img = thread.getByRole('img', { name: 'Screenshot attached to the comment' });
   const colours = await img.evaluate(async (el: HTMLImageElement) => {
     const bitmap = await createImageBitmap(await (await fetch(el.src)).blob());
@@ -166,6 +168,7 @@ test('with the sidebar open the screenshot shows the page without the room besid
   const comment = await post('Beside the sidebar');
   await attached;
   const thread = await openThread(page, comment.number);
+  await thread.getByText('Details').click();
   const shot = thread.getByRole('img', { name: 'Screenshot attached to the comment' });
   await expect.poll(() => shot.evaluate((img: HTMLImageElement) => Math.round((100 * img.naturalWidth) / Math.max(1, img.naturalHeight)))).toBe(130);
   await thread.getByRole('button', { name: 'Close comment' }).click();
@@ -196,6 +199,7 @@ test('up to five images go with one comment, and any of them can be taken out ag
   expect(comment.imageCount).toBe(4);
   await attached;
   const thread = await openThread(page, comment.number);
+  await thread.getByText('Details').click();
   await expect(thread.getByRole('img', { name: /^Image \d attached to the comment$/ })).toHaveCount(4);
   await expect(thread.getByRole('img', { name: 'Screenshot attached to the comment' })).toBeVisible();
   await thread.getByRole('button', { name: 'Close comment' }).click();

@@ -10,6 +10,7 @@ import {
   EyeOffIcon,
   RotateCcwIcon,
 } from 'lucide-react';
+import { imagesOf, SCREENSHOT } from '@stagepin/shared/attachments';
 import { splitMentions } from '@stagepin/shared/mentions';
 import type { CommentDTO, MentionDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
 import { api } from '../api';
@@ -114,7 +115,9 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
               />
 
               {error && <ErrorText>{error}</ErrorText>}
-              {thread && <Attachments key={thread.id} base={`/projects/${projectId}/comments/${thread.id}`} comment={thread} />}
+              {thread && (
+                <Attachments key={thread.id} base={`/projects/${projectId}/comments/${thread.id}`} number={row.number} list={imagesOf(thread)} />
+              )}
 
               <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
                 <dt className="text-muted-foreground">Page</dt>
@@ -141,6 +144,19 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                     <p key={line}>{line}</p>
                   ))}
                 </dd>
+                {thread?.hasScreenshot && (
+                  <>
+                    <dt className="text-muted-foreground">Screenshot</dt>
+                    <dd className="max-w-60">
+                      <Attachments
+                        key={thread.id}
+                        base={`/projects/${projectId}/comments/${thread.id}`}
+                        number={row.number}
+                        list={[SCREENSHOT]}
+                      />
+                    </dd>
+                  </>
+                )}
               </dl>
 
               {thread === null && !error ? (
@@ -157,7 +173,8 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                       <Message key={r.id} name={r.authorName} avatar={r.authorAvatar} at={r.createdAt} body={r.body} mentions={r.mentions}>
                         <Attachments
                           base={`/projects/${projectId}/comments/${r.id}`}
-                          comment={{ number: row.number, imageCount: r.imageCount ?? 0, hasScreenshot: false }}
+                          number={row.number}
+                          list={imagesOf(r)}
                         />
                       </Message>
                     ))}

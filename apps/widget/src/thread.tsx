@@ -1,4 +1,4 @@
-import { attachmentsOf, type Attachment } from '@stagepin/shared/attachments';
+import { imagesOf, SCREENSHOT, type Attachment } from '@stagepin/shared/attachments';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browserLabel, deviceLabel, osLabel, viewportLabel } from '@stagepin/shared/context';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
@@ -42,10 +42,9 @@ function useImage(path: string, load: Load) {
   return { url, failed };
 }
 
-/** The images added to a comment or a reply, and a comment's automatic screenshot: one large, several as tiles. */
-function Attachments({ comment, load }: { comment: { imageCount?: number; hasScreenshot: boolean }; load: Load }) {
+/** Pictures of a comment or a reply: one large, several as tiles. */
+function Attachments({ list, load }: { list: Attachment[]; load: Load }) {
   const [open, setOpen] = useState<number | null>(null);
-  const list = attachmentsOf(comment);
   if (list.length === 0) return null;
   return (
     <>
@@ -123,10 +122,12 @@ function Lightbox({ list, index, load, onIndex, onClose }: LightboxProps) {
   );
 }
 
-function Details({ comment }: { comment: CommentDTO }) {
+/** For the team: where the comment was written, and the automatic screenshot, loaded once this is opened. */
+function Details({ comment, load }: { comment: CommentDTO; load: Load }) {
+  const [opened, setOpened] = useState(false);
   const ctx = comment.context;
-  if (!ctx) return null;
-  const rows: [string, string][] = [
+  if (!ctx && !comment.hasScreenshot) return null;
+  const rows: [string, string][] = !ctx ? [] : [
     ['Viewport', viewportLabel(ctx)],
     ['Screen', `${ctx.screen.w} × ${ctx.screen.h} @${ctx.dpr}x`],
     ['Breakpoint', ctx.breakpoint],
@@ -137,7 +138,7 @@ function Details({ comment }: { comment: CommentDTO }) {
     ['Language', ctx.language],
   ];
   return (
-    <details class="details">
+    <details class="details" onToggle={(e) => e.currentTarget.open && setOpened(true)}>
       <summary>Details</summary>
       <dl>
         {rows.map(([k, v]) => (
@@ -147,6 +148,7 @@ function Details({ comment }: { comment: CommentDTO }) {
           </div>
         ))}
       </dl>
+      {opened && comment.hasScreenshot && <Attachments list={[SCREENSHOT]} load={load} />}
     </details>
   );
 }
@@ -204,7 +206,7 @@ function Reply({ reply, isMember, actions }: { reply: CommentReplyDTO; isMember:
         ) : (
           <BodyText text={reply.body} mentions={reply.mentions} />
         )}
-        <Attachments comment={{ imageCount: reply.imageCount ?? 0, hasScreenshot: false }} load={(path) => actions.loadImage(reply.id, path)} />
+        <Attachments list={imagesOf(reply)} load={(path) => actions.loadImage(reply.id, path)} />
         {!editing && (reply.mine || isMember) && (
           <div class="actions">
             {reply.mine && (
@@ -448,8 +450,8 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
                   {c.resolvedAt && ` · ${relativeTime(c.resolvedAt)}`}
                 </span>
               )}
-              <Attachments comment={c} load={(path) => actions.loadImage(c.id, path)} />
-              {isMember && <Details comment={c} />}
+              <Attachments list={imagesOf(c)} load={(path) => actions.loadImage(c.id, path)} />
+              {isMember && <Details comment={c} load={(path) => actions.loadImage(c.id, path)} />}
             </div>
           </li>
           {c.replies.map((r) => (

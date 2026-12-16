@@ -164,21 +164,20 @@ test('a member on desktop lands on the element, sees the context and screenshot,
 
   // Clicking the thumbnail opens it in a full-screen lightbox; Esc closes it, the thread stays.
   await thread.getByRole('button', { name: 'Open image 1 full size' }).click();
-  const lightbox = page.getByRole('dialog', { name: /^(Image 1|Screenshot)$/ });
+  const lightbox = page.getByRole('dialog', { name: 'Image 1', exact: true });
   await expect(lightbox.getByRole('img', { name: 'Full-size image 1' })).toBeVisible();
   const big = await lightbox.getByRole('img').boundingBox();
   expect(big!.width).toBeGreaterThan(900);
-  // The automatic screenshot is next to it, by button or arrow key.
-  await lightbox.getByRole('button', { name: 'Next image' }).click();
-  await expect(lightbox.getByRole('img', { name: 'Full-size screenshot' })).toBeVisible();
-  await page.keyboard.press('ArrowLeft');
-  await expect(lightbox.getByRole('img', { name: 'Full-size image 1' })).toBeVisible();
+  // The automatic screenshot is not among the added images; it is in the details.
+  await expect(lightbox.getByRole('button', { name: 'Next image' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(lightbox).toHaveCount(0);
   await expect(thread).toBeVisible();
   await expect(card).toBeVisible();
 
+  await expect(thread.getByRole('img', { name: 'Screenshot attached to the comment' })).toHaveCount(0);
   await thread.getByText('Details').click();
+  await expect(thread.getByRole('img', { name: 'Screenshot attached to the comment' })).toBeVisible();
   await expect(thread).toContainText('iOS 18.2');
   await expect(thread).toContainText('mobile-portrait');
 

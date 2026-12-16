@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleCheckIcon, EyeIcon, ImageIcon, LaptopIcon, SmartphoneIcon } from 'lucide-react';
-import { attachmentsOf } from '@stagepin/shared/attachments';
+import { imagesOf, SCREENSHOT } from '@stagepin/shared/attachments';
 import type { ProjectCommentRow } from '@stagepin/shared/schemas';
 import { apiBlob } from '../api';
 import { PersonAvatar } from '@/components/person-avatar';
@@ -77,11 +77,12 @@ export function EnvironmentLine({ row: r }: { row: ProjectCommentRow }) {
   );
 }
 
-/** A small preview of the comment's first image, loaded when the row scrolls into view, and how many more there are. */
+/** A small preview of the first added image, or of the page when there is none, loaded when the row scrolls into view. */
 export function Thumbnail({ projectId, row }: { projectId: string; row: ProjectCommentRow }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [url, setUrl] = useState<string | null>(null);
-  const list = attachmentsOf(row);
+  const images = imagesOf(row);
+  const list = images.length === 0 && row.hasScreenshot ? [SCREENSHOT] : images;
   const path = list[0]?.path;
 
   useEffect(() => {
