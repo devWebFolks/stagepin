@@ -240,13 +240,16 @@ export function replyDto(row: CommentRow, viewer: Author): CommentReplyDTO {
   return toReply(row, viewer);
 }
 
-/** The images and mentions of the comment in `saved`, inserted in the same statement, so it never loses them halfway. */
+/**
+ * The images and mentions of the comment in `saved`, inserted in the same statement, so it never loses them halfway.
+ * The parameters are ready JSON, hence `::text` first: postgres.js would encode a jsonb one again.
+ */
 const EXTRAS = `images AS (INSERT INTO comment_images (comment_id, position, object_key)
      SELECT saved.id, i.n - 1, i.object_key
-       FROM saved, jsonb_array_elements_text(?::jsonb) WITH ORDINALITY AS i(object_key, n)),
+       FROM saved, jsonb_array_elements_text(?::text::jsonb) WITH ORDINALITY AS i(object_key, n)),
      pings AS (INSERT INTO comment_mentions (comment_id, person_id, user_id, client_id, name)
      SELECT saved.id, m.id, CASE WHEN m.member THEN m.id END, CASE WHEN NOT m.member THEN m.id END, m.name
-       FROM saved, jsonb_to_recordset(?::jsonb) AS m(id TEXT, member BOOLEAN, name TEXT))`;
+       FROM saved, jsonb_to_recordset(?::text::jsonb) AS m(id TEXT, member BOOLEAN, name TEXT))`;
 
 type Extras = { imagePaths: string[]; mentions: Person[] };
 

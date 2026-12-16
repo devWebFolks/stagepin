@@ -5,13 +5,16 @@ import type { QueryResult, SqlExecutor } from '../db';
 
 // COUNT(*) and other int8 values come back as numbers, as they did on D1.
 const PARSERS = { 20: (value: string) => Number(value) };
+// postgres.js in production encodes every json parameter, a ready JSON string too. The same
+// here, so that a query which breaks there breaks in the tests: pass such a string as `?::text::jsonb`.
+const SERIALIZERS = { 114: (value: unknown) => JSON.stringify(value), 3802: (value: unknown) => JSON.stringify(value) };
 
 type Queryable = Pick<PGlite, 'query'> | Transaction;
 
 function wrap(db: Queryable, root?: PGlite): SqlExecutor {
   return {
     async query(text, params): Promise<QueryResult> {
-      const res = await db.query<Record<string, unknown>>(text, params, { parsers: PARSERS });
+      const res = await db.query<Record<string, unknown>>(text, params, { parsers: PARSERS, serializers: SERIALIZERS });
       return { rows: res.rows, rowCount: res.affectedRows ?? res.rows.length };
     },
     async transaction(fn) {
