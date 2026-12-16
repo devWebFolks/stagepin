@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { anchor, context, dash, PNG, signIn, STAGING, upload, widget } from './helpers';
 
 // A project has one list of comments: the team and its clients see the same threads, open
-// and resolved, until a thread is archived.
+// and resolved, until a thread is deleted.
 
 let owner: string;
 let project: { id: string; publicKey: string };
@@ -67,8 +67,9 @@ describe('the list', () => {
     expect(reopened.body.comment).toMatchObject({ status: 'open', number: settled.number });
   });
 
-  it('an archived thread leaves the site for everyone', async () => {
-    await dash('PATCH', `/projects/${project.id}/comments/${settled.id}`, owner, { archived: true });
+  it('a thread deleted in the dashboard leaves the site for everyone', async () => {
+    const res = await dash('POST', `/projects/${project.id}/comments/delete`, owner, { ids: [settled.id] });
+    expect(ids(res)).not.toContain(settled.id);
     for (const token of [member, guest]) expect(ids(await list(token))).toEqual([kept.id, shot.id]);
   });
 
@@ -87,9 +88,9 @@ describe('the list', () => {
 });
 
 describe('review links', () => {
-  it('count the comments each guest wrote', async () => {
+  it('count the comments each guest wrote, without what went with a deleted thread', async () => {
     const res = await dash('GET', `/projects/${project.id}/review-links`, owner);
     const guests = res.body.links.flatMap((l: { guests: unknown[] }) => l.guests);
-    expect(guests).toEqual(expect.arrayContaining([expect.objectContaining({ displayName: 'Gail', comments: 2 })]));
+    expect(guests).toEqual(expect.arrayContaining([expect.objectContaining({ displayName: 'Gail', comments: 1 })]));
   });
 });

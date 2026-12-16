@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { ViewerDTO } from '@stagepin/shared/schemas';
+import type { CommentDTO, CommentReplyDTO, ViewerDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import { looksLikeEmail, type GuestProfile } from './session';
@@ -127,6 +127,28 @@ export function ShareDialog({ loadLink, viewers, onClose }: { loadLink: () => Pr
           </ul>
         </>
       )}
+    </Modal>
+  );
+}
+
+/** Asks before a comment or a reply is deleted for good. */
+export function DeleteDialog({ target, onDelete, onClose }: { target: CommentDTO | CommentReplyDTO; onDelete: () => Promise<void>; onClose: () => void }) {
+  const { busy, error, submit } = useSubmit(onDelete, 'Could not delete');
+  const root = 'number' in target;
+  return (
+    <Modal title={root ? `Delete comment #${target.number}?` : 'Delete this reply?'} onClose={onClose}>
+      <form onSubmit={submit}>
+        <p class="muted">{root && 'Its replies and images go too. '}This cannot be undone.</p>
+        <ErrorLine error={error} />
+        <div class="modal-actions">
+          <button type="submit" class="btn danger" disabled={busy}>
+            Delete
+          </button>
+          <button type="button" class="btn" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
     </Modal>
   );
 }

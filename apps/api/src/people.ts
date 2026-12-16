@@ -97,12 +97,8 @@ async function reviewTokenOf(env: Env, projectId: string, clientId: string): Pro
 }
 
 async function recentPings(env: Env, author: Author): Promise<number> {
-  const member = 'userId' in author;
-  const row = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM comment_mentions m JOIN comments c ON c.id = m.comment_id
-      WHERE c.created_at > ? AND ${member ? 'c.author_user_id' : 'c.author_guest_id'} = ?`,
-  )
-    .bind(new Date(Date.now() - 60 * 60 * 1000).toISOString(), member ? author.userId : author.guestId)
+  const row = await env.DB.prepare('SELECT COALESCE(SUM(pings), 0)::int AS n FROM comment_log WHERE author_id = ? AND created_at > ?')
+    .bind('userId' in author ? author.userId : author.guestId, new Date(Date.now() - 60 * 60 * 1000).toISOString())
     .first<{ n: number }>();
   return row?.n ?? 0;
 }

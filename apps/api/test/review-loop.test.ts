@@ -132,6 +132,25 @@ describe('comments', () => {
     expect((await widget('PATCH', q(`/comments/${a.id}`), guestA, { body: 'x' })).body.error.code).toBe('validation');
   });
 
+  it('deleting leaves nothing behind: replies and files go too', async () => {
+    const { screenshotPath } = (await upload(project.publicKey, guestA, PNG)).body;
+    const { screenshotPath: image } = (await upload(project.publicKey, guestA, PNG)).body;
+    const c = await root(guestA, { screenshotPath, imagePaths: [image] });
+    const answer = { projectKey: project.publicKey, pageUrl: `${STAGING}/p/`, body: 'Reply', parentId: c.id };
+    const reply = (await widget('POST', '/comments', guestB, answer)).body.reply as { id: string };
+    expect((await widget('GET', q(`/comments/${c.id}/screenshot`), guestA)).status).toBe(200);
+
+    expect((await widget('DELETE', q(`/comments/${c.id}`), guestA)).status).toBe(200);
+    for (const path of [`/comments/${c.id}/screenshot`, `/comments/${c.id}/images/0`]) {
+      expect((await widget('GET', q(path), guestA)).body.error.code).toBe('validation');
+    }
+    expect((await widget('PATCH', q(`/comments/${reply.id}`), guestB, { body: 'Edit' })).body.error.code).toBe('validation');
+    expect((await widget('POST', '/comments', guestB, answer)).body.error.code).toBe('validation');
+    // The files are gone, not just loose: they cannot be attached to another comment.
+    const again = { projectKey: project.publicKey, pageUrl: `${STAGING}/p/`, body: 'Again', anchor, screenshotPath };
+    expect((await widget('POST', '/comments', guestA, again)).body.error.code).toBe('validation');
+  });
+
   it('path omitted returns page counts and comments across pages', async () => {
     const res = await widget('GET', `/comments?projectKey=${project.publicKey}`, memberToken);
     expect(res.body.pages).toEqual(expect.arrayContaining([expect.objectContaining({ pagePath: '/p/' })]));
@@ -272,47 +291,27 @@ describe('screenshots', () => {
   });
 });
 
-describe('retention', () => {
-  it('a member resolves, archives and restores a comment from the dashboard', async () => {
+describe('the dashboard', () => {
+  it('resolves and reopens a comment with the same effect as in the widget', async () => {
     const c = await root(guestA);
-    await widget('POST', '/comments', guestB, { projectKey: project.publicKey, pageUrl: `${STAGING}/p/`, body: 'Reply', parentId: c.id });
     const path = `/projects/${project.id}/comments/${c.id}`;
-    const rowOf = (res: { body: { comments: { id: string; archivedAt: string | null }[] } }) => res.body.comments.find((x) => x.id === c.id);
-    const onSite = async () => {
-      const page = await widget('GET', `/comments?projectKey=${project.publicKey}&path=/p/`, guestA);
-      const all = await widget('GET', `/comments?projectKey=${project.publicKey}`, guestA);
-      return [page, all].map((r) => r.body.comments.some((x: { id: string }) => x.id === c.id));
-    };
+    const rowOf = (res: { body: { comments: { id: string }[] } }) => res.body.comments.find((x) => x.id === c.id);
 
-    // Resolve: the same state the widget's Resolve produces, visible to the widget.
     const resolved = await dash('PATCH', path, owner, { status: 'resolved' });
     expect(resolved.status).toBe(200);
-    expect(rowOf(resolved)).toMatchObject({ status: 'resolved', archivedAt: null });
+    expect(rowOf(resolved)).toMatchObject({ status: 'resolved' });
     const seen = await widget('GET', `/comments?projectKey=${project.publicKey}&path=/p/`, guestA);
     expect(seen.body.comments.find((x: { id: string }) => x.id === c.id).status).toBe('resolved');
     expect(rowOf(await dash('PATCH', path, owner, { status: 'open' }))).toMatchObject({ status: 'open' });
 
-    // Archive: stays in the dashboard, gone from the staging site, and cannot be touched there.
-    const openBefore = (await dash('GET', `/projects/${project.id}`, owner)).body.project.openComments;
-    const archived = await dash('PATCH', path, owner, { archived: true });
-    expect(rowOf(archived)?.archivedAt).toEqual(expect.any(String));
-    expect(await onSite()).toEqual([false, false]);
-    expect((await dash('GET', `/projects/${project.id}`, owner)).body.project.openComments).toBe(openBefore - 1);
-    const reply = await widget('POST', '/comments', guestB, { projectKey: project.publicKey, pageUrl: `${STAGING}/p/`, body: 'Late', parentId: c.id });
-    expect(reply.body.error.code).toBe('validation');
-    expect((await widget('PATCH', q(`/comments/${c.id}`), guestA, { body: 'Edit' })).body.error.code).toBe('validation');
-
-    // Restore brings it back with its reply.
-    expect(rowOf(await dash('PATCH', path, owner, { archived: false }))).toMatchObject({ archivedAt: null, replies: 1 });
-    expect(await onSite()).toEqual([true, true]);
-
     // Guards: empty change, unknown comment, another workspace.
     expect((await dash('PATCH', path, owner, {})).body.error.code).toBe('validation');
-    expect((await dash('PATCH', `/projects/${project.id}/comments/nope`, owner, { archived: true })).body.error.code).toBe('validation');
-    expect((await dash('PATCH', path, stranger, { archived: true })).status).toBeGreaterThanOrEqual(400);
-    expect(await onSite()).toEqual([true, true]);
+    expect((await dash('PATCH', `/projects/${project.id}/comments/nope`, owner, { status: 'resolved' })).body.error.code).toBe('validation');
+    expect((await dash('PATCH', path, stranger, { status: 'resolved' })).status).toBe(403);
   });
+});
 
+describe('retention', () => {
   it('the daily job runs and keeps recent resolved comments', async () => {
     const c = await root(guestA);
     await widget('PATCH', q(`/comments/${c.id}`), memberToken, { status: 'resolved' });

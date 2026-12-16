@@ -9,13 +9,8 @@ import { formatDateTime, formatRelative } from '@/lib/format';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 /** Open is the normal state, so it stays quiet. */
-export function StatusBadges({ row }: { row: ProjectCommentRow }) {
-  return (
-    <span className="flex flex-wrap gap-1">
-      {row.status === 'resolved' ? <Badge variant="secondary">Resolved</Badge> : <Badge variant="outline">{row.inReview ? 'In review' : 'Open'}</Badge>}
-      {row.archivedAt && <Badge variant="secondary">Archived</Badge>}
-    </span>
-  );
+export function StatusBadge({ row }: { row: ProjectCommentRow }) {
+  return row.status === 'resolved' ? <Badge variant="secondary">Resolved</Badge> : <Badge variant="outline">{row.inReview ? 'In review' : 'Open'}</Badge>;
 }
 
 /** "Resolved by Dana · 2 hours ago" on a resolved thread; nothing while open or when unknown. */

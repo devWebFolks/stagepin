@@ -1,12 +1,12 @@
 import { imagesOf, SCREENSHOT, type Attachment } from '@stagepin/shared/attachments';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browserLabel, deviceLabel, osLabel, viewportLabel } from '@stagepin/shared/context';
-import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
+import type { CommentDTO, CommentReplyDTO, InReviewDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { BodyText } from './body-text';
 import { useHeight } from './composer';
 import { useFocusTrap } from './focus';
-import { EyeIcon, InReviewLine, type CardActions, type PlacementStatus } from './panel';
+import { EyeIcon, type CardActions, type PlacementStatus } from './panel';
 import { BAR_HEIGHT, errorMessage, exactTime, relativeTime } from './util';
 import { useImages } from './images';
 import { looksLikeEmail, type GuestProfile } from './session';
@@ -122,6 +122,18 @@ function Lightbox({ list, index, load, onIndex, onClose }: LightboxProps) {
   );
 }
 
+/** "In review by Alex · 2h ago": the team is done with it and the client is to check. */
+function InReviewLine({ mark }: { mark: InReviewDTO }) {
+  return (
+    <span class="in-review" title={`Done by the team, waiting for a check. ${exactTime(mark.at)}`}>
+      <EyeIcon size={13} />
+      <span>
+        In review by {mark.name} · {relativeTime(mark.at)}
+      </span>
+    </span>
+  );
+}
+
 /** For the team: where the comment was written, and the automatic screenshot, loaded once this is opened. */
 function Details({ comment, load }: { comment: CommentDTO; load: Load }) {
   const [opened, setOpened] = useState(false);
@@ -214,13 +226,7 @@ function Reply({ reply, isMember, actions }: { reply: CommentReplyDTO; isMember:
                 Edit
               </button>
             )}
-            <button
-              type="button"
-              class="link"
-              onClick={() => {
-                if (window.confirm('Delete this reply?')) void actions.remove(reply.id);
-              }}
-            >
+            <button type="button" class="link" onClick={() => actions.remove(reply)}>
               Delete
             </button>
           </div>
@@ -403,7 +409,7 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
                   class="danger"
                   onClick={() => {
                     setMenu(false);
-                    if (window.confirm(`Delete comment ${c.number} and its replies?`)) void run(() => actions.remove(c.id), 'Could not delete');
+                    actions.remove(c);
                   }}
                 >
                   Delete

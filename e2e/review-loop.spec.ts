@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { API, center, createReviewLink, DASHBOARD, DEV_EMAIL, lastPinNumber, pasteScreenshot, PROJECT_KEY, signInDashboard, STAGING, widgetSignIn, openThread, pickMode, showPanel, commentMode } from './helpers';
+import { API, center, createReviewLink, DASHBOARD, DEV_EMAIL, lastPinNumber, pasteScreenshot, PROJECT_KEY, signInDashboard, STAGING, widgetSignIn, openThread, pickMode, showPanel, commentMode, commentOn } from './helpers';
 
 // M2 acceptance: a guest comments on a mobile viewport with a pasted screenshot; a member
 // opens the same URL on desktop, clicks the card, lands on the element, sees `390 × 844`
@@ -82,6 +82,17 @@ test('a member marks a comment as in review; the client sees who did, the inbox 
   await mark.click();
   await expect(mark).toHaveAttribute('aria-pressed', 'true');
   await expect(thread).toContainText(/In review by \S/);
+  // The card only says that it is in review. Pointing at it offers to resolve instead.
+  await thread.getByRole('button', { name: 'Close comment' }).click();
+  const card = site.getByRole('article', { name: `Comment ${pinNumber}` });
+  const resolve = card.getByRole('button', { name: `Resolve comment ${pinNumber}` });
+  await site.mouse.move(900, 400);
+  await expect(card.getByTitle('In review')).toHaveCSS('opacity', '1');
+  await expect(resolve).toHaveCSS('opacity', '0');
+  await expect(card).not.toContainText('In review by');
+  await card.hover();
+  await expect(card.getByTitle('In review')).toHaveCSS('opacity', '0');
+  await expect(resolve).toHaveCSS('opacity', '1');
   await site.close();
 
   // The client sees the mark and has no button for it.
@@ -120,7 +131,10 @@ test('a guest resolves a comment, sees their name on it and reopens it', async (
   await showPanel(page);
   await page.getByRole('tab', { name: /Resolved/ }).tap();
   const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
-  await expect(card).toContainText('Resolved by Mia');
+  // The card shows the status; who resolved it, and the way back, are in the thread.
+  await expect(card.getByTitle('Resolved')).toBeVisible();
+  await expect(card).not.toContainText('Resolved by');
+  await expect(card.getByRole('button')).toHaveCount(1);
 
   // The team sees who it was.
   const dash = await member.newPage();
@@ -130,7 +144,11 @@ test('a guest resolves a comment, sees their name on it and reopens it', async (
   await expect(dash.getByRole('row', { name: `Open comment ${pinNumber}` })).toContainText('Resolved by Mia');
   await dash.close();
 
-  await card.getByRole('button', { name: `Reopen comment ${pinNumber}` }).tap();
+  const settled = await openThread(page, pinNumber);
+  await expect(settled).toContainText('Resolved by Mia');
+  await settled.getByRole('button', { name: 'Reopen' }).tap();
+  await settled.getByRole('button', { name: 'Close comment' }).tap();
+  await showPanel(page);
   await page.getByRole('tab', { name: /Active/ }).tap();
   await expect(card).toBeVisible();
   await page.close();
@@ -191,7 +209,7 @@ test('a member on desktop lands on the element, sees the context and screenshot,
 
   await page.getByRole('tab', { name: /Resolved/ }).click();
   const resolved = page.getByRole('article', { name: `Comment ${pinNumber}` });
-  await expect(resolved.getByRole('button', { name: `Reopen comment ${pinNumber}` })).toBeVisible();
+  await expect(resolved.getByTitle('Resolved')).toBeVisible();
   await page.close();
 });
 
@@ -213,8 +231,19 @@ test('replies, edits and deletes in the panel', async () => {
   await card.getByRole('textbox', { name: `Reply to comment ${pinNumber}` }).fill('Second');
   await page.keyboard.press('Enter');
   await expect(listCard).toContainText('2 replies');
-  page.once('dialog', (d) => d.accept());
+  // Deleting asks first, and Esc or Cancel keeps the reply.
+  const confirm = page.getByRole('dialog', { name: 'Delete this reply?' });
   await card.locator('.reply').last().getByRole('button', { name: 'Delete' }).click();
+  await expect(confirm).toContainText('This cannot be undone');
+  await page.keyboard.press('Escape');
+  await expect(confirm).toHaveCount(0);
+  await expect(card).toBeVisible();
+  await card.locator('.reply').last().getByRole('button', { name: 'Delete' }).click();
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(listCard).toContainText('2 replies');
+  await card.locator('.reply').last().getByRole('button', { name: 'Delete' }).click();
+  await confirm.getByRole('button', { name: 'Delete' }).click();
+  await expect(confirm).toHaveCount(0);
   await expect(listCard).toContainText('1 reply');
 
   await card.locator('.reply').getByRole('button', { name: 'Edit' }).click();
@@ -222,8 +251,8 @@ test('replies, edits and deletes in the panel', async () => {
   await card.getByRole('button', { name: 'Save' }).click();
   await expect(card.locator('.reply')).toContainText('Fixed in publish 42');
 
-  page.once('dialog', (d) => d.accept());
   await card.locator('.reply').getByRole('button', { name: 'Delete' }).click();
+  await confirm.getByRole('button', { name: 'Delete' }).click();
   await expect(card.locator('.reply')).toHaveCount(0);
   await page.close();
 });
@@ -279,7 +308,7 @@ test('the dashboard comments table lists root comments with their viewport', asy
   await page.close();
 });
 
-test('a member resolves and archives a comment from the dashboard; archived comments leave the staging site', async () => {
+test('a member resolves and deletes a comment from the dashboard; deleted comments leave the staging site', async () => {
   const dash = await member.newPage();
   await dash.goto(`${DASHBOARD}/projects`);
   await dash.getByRole('link', { name: 'Plain fixture' }).click();
@@ -297,30 +326,40 @@ test('a member resolves and archives a comment from the dashboard; archived comm
   await status('Open').click();
   await expect(row).toBeVisible();
 
-  // The pin is on the staging page while the comment is live.
+  // Delete asks first; then the comment is gone from the table and from the site.
   const site = await member.newPage();
   await site.goto('/plain/pricing.html');
-  await commentMode(site);
-  const pin = site.locator(`[data-pin-number="${number}"]`);
+  const doomed = await commentOn(site, site.getByRole('heading').first(), 'Loop: to be deleted');
+  const pin = site.locator(`[data-pin-number="${doomed}"]`);
   await expect(pin).toBeVisible();
+  await dash.reload();
+  const gone = dash.getByRole('row', { name: `Open comment ${doomed}` });
+  const confirm = dash.getByRole('alertdialog', { name: `Delete comment #${doomed}?` });
+  await gone.getByRole('button', { name: `Delete comment ${doomed}` }).click();
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(gone).toBeVisible();
 
-  // Archive: the row leaves the table (for the Archived list) and the site loses the pin and the card.
-  await row.getByRole('button', { name: `Archive comment ${number}` }).click();
-  await expect(row).toHaveCount(0);
+  // The same from the sheet, which closes with its comment.
+  await gone.click();
+  const sheet = dash.getByRole('dialog', { name: `Comment #${doomed}` });
+  await sheet.getByRole('button', { name: 'Delete' }).click();
+  await confirm.getByRole('button', { name: 'Delete comment' }).click();
+  await expect(dash.getByText(`Comment #${doomed} deleted`)).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  await expect(gone).toHaveCount(0);
   await site.reload();
-  await expect(site.getByRole('toolbar', { name: 'Stagepin' })).toBeVisible();
+  await expect(site.locator(`[data-pin-number="${number}"]`)).toBeVisible();
   await expect(pin).toHaveCount(0);
-  await showPanel(site);
-  await site.getByRole('combobox', { name: 'Pages' }).selectOption({ label: 'All pages' });
-  await expect(site.getByRole('article', { name: `Comment ${number}` })).toHaveCount(0);
 
-  // Restore from the archived list: the pin is back.
-  await status('Archived').click();
-  await expect(row).toContainText('Archived');
-  await row.getByRole('button', { name: `Restore comment ${number}` }).click();
-  await expect(row).toHaveCount(0);
-  await site.reload();
-  await expect(pin).toBeVisible();
+  // And from the site itself.
+  const own = await commentOn(site, site.getByRole('heading').first(), 'Loop: deleted in the widget');
+  const thread = await openThread(site, own);
+  await thread.getByRole('button', { name: 'More actions' }).click();
+  await thread.getByRole('menuitem', { name: 'Delete' }).click();
+  await site.getByRole('dialog', { name: `Delete comment #${own}?` }).getByRole('button', { name: 'Delete' }).click();
+  await expect(thread).toHaveCount(0);
+  await expect(site.getByRole('article', { name: `Comment ${own}` })).toHaveCount(0);
   await site.close();
   await dash.close();
 });

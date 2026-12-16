@@ -84,7 +84,8 @@ test('the developer resolves in the widget and everyone sees who did it', async 
   await showPanel(site);
   await site.getByRole('tab', { name: /Resolved/ }).click();
   const card = site.getByRole('article', { name: `Comment ${number}` });
-  await expect(card).toContainText('Resolved by teammate');
+  await expect(card.getByTitle('Resolved')).toBeVisible();
+  await expect(await openThread(site, number)).toContainText('Resolved by teammate');
   await shot(site, 'widget-resolved-by');
   await site.close();
 

@@ -42,6 +42,7 @@ import {
   reviewStatement,
 } from '../comments';
 import { decryptText, encryptText, nowIso, randomToken, sha256Hex } from '../crypto';
+import { deleteComments } from '../deletion';
 import { imagePosition, recentUploads, requireOwnUpload, sendImage, storeUpload, UPLOADS_PER_MINUTE } from '../uploads';
 import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
@@ -333,7 +334,7 @@ widgetRoutes.patch('/comments/:id', async (c) => {
   return c.json<UpdateCommentResponse>({ comment: thread });
 });
 
-// Soft delete by the author or any member.
+// The author or any member deletes a comment, for good and with its replies.
 widgetRoutes.delete('/comments/:id', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
@@ -341,7 +342,7 @@ widgetRoutes.delete('/comments/:id', async (c) => {
   if (principal.kind !== 'member' && !isMine(row, authorOf(principal))) {
     throw new ApiFailure('forbidden', 'Only the author or a member can delete a comment');
   }
-  await c.env.DB.prepare('UPDATE comments SET deleted_at = ? WHERE id = ?').bind(nowIso(), row.id).run();
+  await deleteComments(c.env, [row.id]);
   return c.json({ ok: true });
 });
 

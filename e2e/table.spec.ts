@@ -64,6 +64,16 @@ test('the dashboard reads a comment in a sheet, changes several at once and link
   await dash.getByRole('button', { name: 'Undo' }).click();
   await expect(list).toHaveCount(total);
 
+  // Deleting several asks once, with the number. Not confirmed here: other tests need them.
+  await dash.getByRole('checkbox', { name: 'Select all comments' }).check();
+  await dash.getByRole('toolbar', { name: 'Selected comments' }).getByRole('button', { name: `Delete ${total}` }).click();
+  const confirm = dash.getByRole('alertdialog', { name: `Delete ${total} comments?` });
+  await expect(confirm).toContainText('This cannot be undone');
+  await dash.keyboard.press('Escape');
+  await expect(confirm).toHaveCount(0);
+  await expect(list).toHaveCount(total);
+  await dash.getByRole('button', { name: 'Clear selection' }).click();
+
   // Filters stay in the address.
   const status = (name: string) => dash.getByRole('group', { name: 'Status' }).getByRole('button', { name });
   await status('Resolved').click();

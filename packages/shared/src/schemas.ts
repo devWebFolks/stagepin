@@ -504,8 +504,6 @@ export type ProjectCommentRow = {
   browser: string | null;
   os: string | null;
   device: string | null;
-  /** Set when a member archived the thread; archived threads are hidden from the widget. */
-  archivedAt: string | null;
   replies: number;
   hasScreenshot: boolean;
   /** Images the reviewer added, without the automatic screenshot. Absent from an older API. */
@@ -514,19 +512,21 @@ export type ProjectCommentRow = {
 };
 /** Dashboard: one thread with its replies, for the comment sheet. */
 export type ProjectThreadResponse = { comment: CommentDTO };
-/** Dashboard: resolve or reopen, mark as in review, archive or restore a root comment. */
+/** Dashboard: resolve or reopen a root comment, or mark it as in review. */
 export const UpdateProjectCommentSchema = z
-  .object({ status: z.enum(['open', 'resolved']).optional(), inReview: z.boolean().optional(), archived: z.boolean().optional() })
-  .refine((v) => v.status !== undefined || v.inReview !== undefined || v.archived !== undefined, { message: 'Nothing to update' });
+  .object({ status: z.enum(['open', 'resolved']).optional(), inReview: z.boolean().optional() })
+  .refine((v) => v.status !== undefined || v.inReview !== undefined, { message: 'Nothing to update' });
+const CommentIdsSchema = z.array(z.uuid()).min(1).max(200);
 /** The same change for several comments. */
 export const UpdateProjectCommentsSchema = z
   .object({
-    ids: z.array(z.uuid()).min(1).max(200),
+    ids: CommentIdsSchema,
     status: z.enum(['open', 'resolved']).optional(),
     inReview: z.boolean().optional(),
-    archived: z.boolean().optional(),
   })
-  .refine((v) => v.status !== undefined || v.inReview !== undefined || v.archived !== undefined, { message: 'Nothing to update' });
+  .refine((v) => v.status !== undefined || v.inReview !== undefined, { message: 'Nothing to update' });
+/** Dashboard: root comments to delete for good, with their replies. */
+export const DeleteProjectCommentsSchema = z.object({ ids: CommentIdsSchema });
 export type UpdateProjectCommentInput = z.infer<typeof UpdateProjectCommentSchema>;
 
 export type ProjectCommentsResponse = { comments: ProjectCommentRow[] };

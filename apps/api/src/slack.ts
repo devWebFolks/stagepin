@@ -1,4 +1,5 @@
 import { BRAND } from '@stagepin/shared/brand';
+import { pageLabel } from '@stagepin/shared/page';
 import type { Env } from './env';
 import { slackWebhookFor } from './notifications';
 
@@ -35,9 +36,9 @@ export function slackMessage(alert: SlackCommentAlert, dashboardUrl: string): { 
   const excerpt = escape(body.length > EXCERPT ? `${body.slice(0, EXCERPT)}…` : body);
   const what = alert.isReply ? `replied in #${alert.number}` : `left comment #${alert.number}`;
   const dashboard = `${dashboardUrl.replace(/\/$/, '')}/projects/${alert.projectId}`;
-  const page = escape(alert.pagePath || '/');
+  const page = escape(pageLabel(alert.pagePath || '/'));
 
-  const text = `${oneLine(alert.projectName)}: ${oneLine(alert.author)} ${what} on ${alert.pagePath}`;
+  const text = `${oneLine(alert.projectName)}: ${oneLine(alert.author)} ${what} on ${pageLabel(alert.pagePath || '/')}`;
   const mrkdwn =
     `*${project}* · ${author} ${what} on <${alert.pageUrl}|${page}>\n` +
     `>${excerpt}\n` +

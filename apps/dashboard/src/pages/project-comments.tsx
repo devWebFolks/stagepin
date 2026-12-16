@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
   CircleCheckIcon,
   EyeIcon,
   EyeOffIcon,
@@ -9,6 +7,7 @@ import {
   RotateCcwIcon,
   SearchXIcon,
   Share2Icon,
+  Trash2Icon,
   XIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -21,8 +20,9 @@ import type {
   UpdateProjectCommentInput,
 } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { EnvironmentLine, InReviewLine, ResolvedLine, StatusBadges, Thumbnail } from './comment-parts';
+import { EnvironmentLine, InReviewLine, ResolvedLine, Thumbnail } from './comment-parts';
 import { CommentSheet } from './comment-sheet';
+import { DeleteComments } from './delete-comments';
 import { EmptyState, ErrorText, TableSkeleton } from '@/components/page';
 import { RowAction } from '@/components/row-action';
 import { Button } from '@/components/ui/button';
@@ -37,9 +37,9 @@ import { useLive } from '@/lib/live';
 import { markSeen } from '@/lib/seen';
 import { PersonAvatar } from '@/components/person-avatar';
 
-const STATUSES = ['open', 'review', 'resolved', 'archived'] as const;
+const STATUSES = ['open', 'review', 'resolved'] as const;
 type Status = (typeof STATUSES)[number];
-const STATUS_LABELS: Record<Status, string> = { open: 'Open', review: 'In review', resolved: 'Resolved', archived: 'Archived' };
+const STATUS_LABELS: Record<Status, string> = { open: 'Open', review: 'In review', resolved: 'Resolved' };
 
 /** Empty page and author mean all of them. */
 type Filters = { status: Status; page: string; author: string };
@@ -67,7 +67,7 @@ function writeFilters(filters: Filters) {
   history.replaceState(history.state, '', `${location.pathname}${query ? `?${query}` : ''}`);
 }
 
-const statusOf = (r: ProjectCommentRow): Status => (r.archivedAt ? 'archived' : r.inReview ? 'review' : r.status);
+const statusOf = (r: ProjectCommentRow): Status => (r.inReview ? 'review' : r.status);
 const plural = (n: number) => `${n} ${n === 1 ? 'comment' : 'comments'}`;
 
 /** The staging page at the comment's pin. */
@@ -84,6 +84,7 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<ProjectCommentRow[] | null>(null);
   // Where the open comment was in the list, for stepping on after it was resolved out of it.
   const lastIndex = useRef(0);
 
@@ -144,13 +145,9 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
         ? 'resolved'
         : change.status === 'open'
           ? 'reopened'
-          : change.inReview !== undefined
-            ? change.inReview
-              ? 'in review'
-              : 'back to open'
-            : change.archived
-              ? 'archived'
-              : 'restored';
+          : change.inReview
+            ? 'in review'
+            : 'back to open';
     // Resolving again would not bring back who resolved it and when, so a reopen has no undo.
     const undo: UpdateProjectCommentInput | null =
       change.status === 'open'
@@ -158,13 +155,23 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
         : change.status === 'resolved'
           ? // The selection is from one tab, so all of it was in review or none of it.
             { status: 'open', ...(first.inReview ? { inReview: true } : {}) }
-          : change.inReview !== undefined
-            ? { inReview: !change.inReview }
-            : { archived: !change.archived };
+          : { inReview: !change.inReview };
     toast.success(
       `${what} ${done}`,
       undo ? { action: { label: 'Undo', onClick: () => void update(targets.map((r) => r.id), undo) } } : undefined,
     );
+  };
+
+  /** For good, after the dialog has asked. Throws when it fails, so the dialog can say why. */
+  const remove = async (targets: ProjectCommentRow[]) => {
+    const ids = targets.map((r) => r.id);
+    for (let i = 0; i < ids.length; i += BULK_LIMIT) {
+      const body = { ids: ids.slice(i, i + BULK_LIMIT) };
+      setRows((await api<ProjectCommentsResponse>('POST', `/projects/${project.id}/comments/delete`, body)).comments);
+    }
+    setSelected(new Set());
+    if (openId && ids.includes(openId)) setOpenId(null);
+    toast.success(targets.length === 1 ? `Comment #${targets[0]?.number} deleted` : `${plural(targets.length)} deleted`);
   };
 
   if (rows === null) return error ? <ErrorText>{error}</ErrorText> : <TableSkeleton />;
@@ -227,7 +234,7 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
 
       {visible.length === 0 ? (
         <EmptyState
-          icon={narrowed ? <SearchXIcon /> : filters.status === 'open' ? <CircleCheckIcon /> : filters.status === 'review' ? <EyeIcon /> : <ArchiveIcon />}
+          icon={narrowed ? <SearchXIcon /> : filters.status === 'open' ? <CircleCheckIcon /> : filters.status === 'review' ? <EyeIcon /> : <MessageSquareIcon />}
           title={narrowed ? 'No comments match these filters' : filters.status === 'review' ? 'No comments in review here' : `No ${filters.status} comments here`}
         >
           {narrowed && (
@@ -252,7 +259,6 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
                 <TableHead className="w-10">#</TableHead>
                 <TableHead className="min-w-72">Comment</TableHead>
                 <TableHead>Author</TableHead>
-                {filters.status === 'archived' && <TableHead>Status</TableHead>}
                 <TableHead>Date</TableHead>
                 <TableHead className="pr-4">
                   <span className="sr-only">Actions</span>
@@ -309,17 +315,12 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
                       </span>
                     </span>
                   </TableCell>
-                  {filters.status === 'archived' && (
-                    <TableCell>
-                      <StatusBadges row={r} />
-                    </TableCell>
-                  )}
                   <TableCell className="text-muted-foreground" title={formatDateTime(r.createdAt)}>
                     {formatRelative(r.createdAt)}
                   </TableCell>
                   <TableCell className="pr-4" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1">
-                      {!r.archivedAt && r.status === 'open' && (
+                      {r.status === 'open' && (
                         <RowAction
                           label={r.inReview ? `Move comment ${r.number} back to open` : `Mark comment ${r.number} as in review`}
                           hint={r.inReview ? 'Back to open' : 'Mark as in review'}
@@ -329,25 +330,18 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
                           {r.inReview ? <EyeOffIcon /> : <EyeIcon />}
                         </RowAction>
                       )}
-                      {!r.archivedAt && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          aria-label={`${r.status === 'open' ? 'Resolve' : 'Reopen'} comment ${r.number}`}
-                          disabled={busy}
-                          onClick={() => act([r], { status: r.status === 'open' ? 'resolved' : 'open' })}
-                        >
-                          {r.status === 'open' ? <CircleCheckIcon data-icon="inline-start" /> : <RotateCcwIcon data-icon="inline-start" />}
-                          {r.status === 'open' ? 'Resolve' : 'Reopen'}
-                        </Button>
-                      )}
-                      <RowAction
-                        label={`${r.archivedAt ? 'Restore' : 'Archive'} comment ${r.number}`}
-                        hint={r.archivedAt ? 'Restore' : 'Archive'}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={`${r.status === 'open' ? 'Resolve' : 'Reopen'} comment ${r.number}`}
                         disabled={busy}
-                        onClick={() => act([r], { archived: !r.archivedAt })}
+                        onClick={() => act([r], { status: r.status === 'open' ? 'resolved' : 'open' })}
                       >
-                        {r.archivedAt ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+                        {r.status === 'open' ? <CircleCheckIcon data-icon="inline-start" /> : <RotateCcwIcon data-icon="inline-start" />}
+                        {r.status === 'open' ? 'Resolve' : 'Reopen'}
+                      </Button>
+                      <RowAction label={`Delete comment ${r.number}`} hint="Delete" disabled={busy} onClick={() => setToDelete([r])}>
+                        <Trash2Icon />
                       </RowAction>
                     </div>
                   </TableCell>
@@ -368,21 +362,19 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
           <span className="mr-2 tabular-nums" role="status">
             {chosen.length} selected
           </span>
-          {filters.status !== 'archived' && (
-            <Button size="sm" disabled={busy} onClick={() => act(chosen, { status: filters.status === 'resolved' ? 'open' : 'resolved' })}>
-              {filters.status === 'resolved' ? <RotateCcwIcon data-icon="inline-start" /> : <CircleCheckIcon data-icon="inline-start" />}
-              {filters.status === 'resolved' ? 'Reopen' : 'Resolve'} {chosen.length}
-            </Button>
-          )}
-          {(filters.status === 'open' || filters.status === 'review') && (
+          <Button size="sm" disabled={busy} onClick={() => act(chosen, { status: filters.status === 'resolved' ? 'open' : 'resolved' })}>
+            {filters.status === 'resolved' ? <RotateCcwIcon data-icon="inline-start" /> : <CircleCheckIcon data-icon="inline-start" />}
+            {filters.status === 'resolved' ? 'Reopen' : 'Resolve'} {chosen.length}
+          </Button>
+          {filters.status !== 'resolved' && (
             <Button size="sm" variant="outline" disabled={busy} onClick={() => act(chosen, { inReview: filters.status === 'open' })}>
               {filters.status === 'open' ? <EyeIcon data-icon="inline-start" /> : <EyeOffIcon data-icon="inline-start" />}
               {filters.status === 'open' ? 'In review' : 'Back to open'}
             </Button>
           )}
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => act(chosen, { archived: filters.status !== 'archived' })}>
-            {filters.status === 'archived' ? <ArchiveRestoreIcon data-icon="inline-start" /> : <ArchiveIcon data-icon="inline-start" />}
-            {filters.status === 'archived' ? 'Restore' : 'Archive'} {chosen.length}
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => setToDelete(chosen)}>
+            <Trash2Icon data-icon="inline-start" />
+            Delete {chosen.length}
           </Button>
           <RowAction label="Clear selection" hint="Clear selection" disabled={busy} onClick={() => setSelected(new Set())}>
             <XIcon />
@@ -399,8 +391,10 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
         busy={busy}
         onOpen={setOpenId}
         onUpdate={(change) => openRow && act([openRow], change)}
+        onDelete={() => openRow && setToDelete([openRow])}
         onClose={() => setOpenId(null)}
       />
+      <DeleteComments rows={toDelete} onDelete={remove} onClose={() => setToDelete(null)} />
     </div>
   );
 }

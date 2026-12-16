@@ -3,6 +3,7 @@ import {
   ConnectSlackSchema,
   CreateProjectSchema,
   CreateReviewLinkSchema,
+  DeleteProjectCommentsSchema,
   InstallCheckRequestSchema,
   UpdateProjectCommentsSchema,
   MemberTokenRequestSchema,
@@ -24,7 +25,8 @@ import {
 } from '@stagepin/shared/schemas';
 import { issueMemberToken, requireSession } from '../auth';
 import { loadProfile, memberName } from '../profile';
-import { listProjectCommentRows, loadDashboardThread, updateRootComment } from '../comments';
+import { listProjectCommentRows, loadThread, updateRootComment } from '../comments';
+import { deleteComments } from '../deletion';
 import { sendSlackTest } from '../slack';
 import { imagePosition, sendImage } from '../uploads';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
@@ -104,7 +106,7 @@ async function listLinks(env: Env, projectId: string): Promise<ReviewLinkDTO[]> 
     env.DB.prepare(
       `SELECT g.id, g.review_link_id, COALESCE(cl.display_name, g.display_name) AS display_name, g.created_at,
               g.client_id, cl.email,
-              (SELECT COUNT(*) FROM comments c WHERE c.author_guest_id = g.id AND c.deleted_at IS NULL) AS comments
+              (SELECT COUNT(*) FROM comments c WHERE c.author_guest_id = g.id) AS comments
          FROM guests g LEFT JOIN clients cl ON cl.id = g.client_id
         WHERE g.project_id = ? ORDER BY g.created_at`,
     ).bind(projectId),
@@ -206,6 +208,20 @@ dashboardRoutes.patch('/projects/:id/comments', async (c) => {
   return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, project.id) });
 });
 
+// Deletes root comments of this project for good, with their replies. Ids already gone are skipped.
+dashboardRoutes.post('/projects/:id/comments/delete', async (c) => {
+  const user = await session(c);
+  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
+  const { ids } = parse(DeleteProjectCommentsSchema, await readJson(c));
+  const { results } = await c.env.DB.prepare(
+    `SELECT id FROM comments WHERE project_id = ? AND parent_id IS NULL AND id IN (${ids.map(() => '?').join(',')})`,
+  )
+    .bind(project.id, ...ids)
+    .all<{ id: string }>();
+  await deleteComments(c.env, results.map((r) => r.id));
+  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, project.id) });
+});
+
 dashboardRoutes.patch('/projects/:id/comments/:commentId', async (c) => {
   const user = await session(c);
   const project = await requireProjectAccess(c.env, user, param(c, 'id'));
@@ -219,7 +235,7 @@ dashboardRoutes.patch('/projects/:id/comments/:commentId', async (c) => {
 dashboardRoutes.get('/projects/:id/comments/:commentId', async (c) => {
   const user = await session(c);
   const project = await requireProjectAccess(c.env, user, param(c, 'id'));
-  const comment = await loadDashboardThread(c.env, project.id, param(c, 'commentId'), { userId: user.userId });
+  const comment = await loadThread(c.env, project.id, param(c, 'commentId'), { userId: user.userId });
   if (!comment) throw new ApiFailure('validation', 'Comment not found');
   return c.json<ProjectThreadResponse>({ comment });
 });
@@ -228,7 +244,7 @@ dashboardRoutes.get('/projects/:id/comments/:commentId/screenshot', async (c) =>
   const user = await session(c);
   const project = await requireProjectAccess(c.env, user, param(c, 'id'));
   const row = await c.env.DB.prepare(
-    'SELECT screenshot_path FROM comments WHERE id = ? AND project_id = ? AND parent_id IS NULL AND deleted_at IS NULL',
+    'SELECT screenshot_path FROM comments WHERE id = ? AND project_id = ? AND parent_id IS NULL',
   )
     .bind(param(c, 'commentId'), project.id)
     .first<{ screenshot_path: string | null }>();
@@ -240,7 +256,7 @@ dashboardRoutes.get('/projects/:id/comments/:commentId/images/:position', async 
   const project = await requireProjectAccess(c.env, user, param(c, 'id'));
   const row = await c.env.DB.prepare(
     `SELECT i.object_key FROM comment_images i JOIN comments c ON c.id = i.comment_id
-      WHERE c.id = ? AND c.project_id = ? AND c.deleted_at IS NULL AND i.position = ?`,
+      WHERE c.id = ? AND c.project_id = ? AND i.position = ?`,
   )
     .bind(param(c, 'commentId'), project.id, imagePosition(c))
     .first<{ object_key: string }>();

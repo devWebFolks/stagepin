@@ -1,4 +1,5 @@
 import { BRAND } from '@stagepin/shared/brand';
+import { pageLabel } from '@stagepin/shared/page';
 import type { Env } from './env';
 import { sendMail } from './mail';
 
@@ -22,7 +23,7 @@ export function digestMail(digest: Digest, dashboardUrl: string): { subject: str
   const lines = items.slice(0, LISTED).map((i) => {
     const body = oneLine(i.body);
     const excerpt = body.length > EXCERPT ? `${body.slice(0, EXCERPT)}…` : body;
-    return `${oneLine(i.author)} ${i.isReply ? 'replied in' : 'left'} #${i.number} on ${i.pagePath}\n${excerpt}`;
+    return `${oneLine(i.author)} ${i.isReply ? 'replied in' : 'left'} #${i.number} on ${pageLabel(i.pagePath)}\n${excerpt}`;
   });
   if (items.length > LISTED) lines.push(`And ${items.length - LISTED} more.`);
   return {
@@ -45,7 +46,7 @@ export async function runDigest(env: Env, now = Date.now()): Promise<{ sent: num
        FROM comments c
        JOIN projects p ON p.id = c.project_id
        LEFT JOIN comments root ON root.id = c.parent_id
-      WHERE c.author_guest_id IS NOT NULL AND c.deleted_at IS NULL AND p.archived_at IS NULL
+      WHERE c.author_guest_id IS NOT NULL AND p.archived_at IS NULL
         AND c.created_at > ? AND c.created_at > COALESCE(p.notified_at, '') AND c.created_at <= ?
       ORDER BY p.id, c.created_at`,
   )

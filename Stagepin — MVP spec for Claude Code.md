@@ -130,7 +130,6 @@ The database is SQLite on D1, with migrations run by Wrangler. Every table has `
 | `anchor` | jsonb | Section 6.4. Root comments only |
 | `context` | jsonb | Section 6.6 |
 | `screenshot_path` | text, null | Object key in the R2 `screenshots` bucket |
-| `deleted_at` | timestamptz, null | Soft delete |
 
 ## 5. API
 
@@ -145,7 +144,7 @@ Base path `/v1`, JSON, validated with Zod schemas from `packages/shared`. Every 
 | `GET /comments?projectKey&path` | Any | Root comments with replies for one page. `path` omitted returns all pages with counts |
 | `POST /comments` | Any | Create root comment or reply (`parentId`) |
 | `PATCH /comments/:id` | Author or member | Edit `body`. Member only: `status` |
-| `DELETE /comments/:id` | Author or member | Soft delete |
+| `DELETE /comments/:id` | Author or member | Deletes for good, with replies and files |
 | `POST /uploads` | Any | Body is the image. The Worker stores it in R2 and returns screenshotPath. PNG, JPEG, WebP up to 5 MB |
 | `GET /comments/:id/screenshot` | Any | Streams the image from R2 after the auth check. The widget loads it with fetch and shows it through an object URL |
 | `GET/POST/PATCH /projects`, `/projects/:id/review-links` | Member | Dashboard CRUD. `POST review-links` returns the raw token once |

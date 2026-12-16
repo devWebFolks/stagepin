@@ -18,7 +18,7 @@ import { useLinger } from './motion';
 import { finishHint, hintDone } from './onboarding';
 import { loadGuestProfile, saveGuestProfile, type GuestProfile, type KnownMember, type Session } from './session';
 import { Thread } from './thread';
-import { ProfileDialog, ShareDialog } from './dialogs';
+import { DeleteDialog, ProfileDialog, ShareDialog } from './dialogs';
 import { Toolbar, type Account, type DialogName } from './toolbar';
 import { BAR_HEIGHT, currentPageUrl, PIN_HASH, pinHash } from './util';
 import { useViewers } from './viewers';
@@ -163,6 +163,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     }
   };
   const [dialog, setDialog] = useState<DialogName | null>(null);
+  const [removing, setRemoving] = useState<CommentDTO | CommentReplyDTO | null>(null);
   const viewers = useViewers(api);
   const [tab, setTab] = useState<Tab>('active');
   const [scope, setScope] = useState<Scope>('page');
@@ -298,6 +299,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         return;
       }
       if (dialog) return setDialog(null);
+      if (removing) return setRemoving(null);
       // The sidebar, a thread and the lightbox close themselves on Esc.
       if (e.composedPath().includes(host)) return;
       e.preventDefault();
@@ -305,14 +307,14 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [mode, draft, hint, dialog]);
+  }, [mode, draft, hint, dialog, removing]);
 
   // C turns Comment mode on and off, as in Figma, unless someone is typing. Read through
   // a ref, so quick presses always act on the mode that is on screen.
   const toolbar = useRef<HTMLDivElement>(null);
   const onShortcut = useRef<(e: KeyboardEvent) => void>(() => undefined);
   onShortcut.current = (e) => {
-    if (e.key.toLowerCase() !== 'c' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || draft || dialog) return;
+    if (e.key.toLowerCase() !== 'c' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || draft || dialog || removing) return;
     const from = e.composedPath()[0];
     if (from instanceof HTMLElement && (from.isContentEditable || from.closest('input, textarea, select'))) return;
     // The widget's shadow root is closed, so its own fields never show up in the event's path.
@@ -469,11 +471,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       if ('comment' in res) update((list) => replaceRoot(list, res.comment));
       else update((list) => upsertReply(list, res.reply));
     },
-    remove: async (id) => {
-      await api.deleteComment(id);
-      update((list) => removeAny(list, id));
-      if (id === selectedId) setSelectedId(null);
-    },
+    remove: setRemoving,
     reply: async (c, written, profile) => {
       await ensureProfile(profile);
       const { reply } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, context: captureContext(), ...(await ready(written)) });
@@ -646,6 +644,18 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         onSignOut={onSignOut}
       />
 
+      {removing && (
+        <DeleteDialog
+          target={removing}
+          onDelete={async () => {
+            await api.deleteComment(removing.id);
+            update((list) => removeAny(list, removing.id));
+            if (removing.id === selectedId) setSelectedId(null);
+            setRemoving(null);
+          }}
+          onClose={() => setRemoving(null)}
+        />
+      )}
       {dialog === 'share' && <ShareDialog loadLink={loadShareLink} viewers={viewers} onClose={() => setDialog(null)} />}
       {dialog === 'profile' && (
         <ProfileDialog

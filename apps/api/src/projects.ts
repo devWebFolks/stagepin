@@ -91,12 +91,12 @@ const DTO_SELECT = `
   ) AS owner_name, (
     SELECT COUNT(*) FROM comments
      WHERE comments.project_id = projects.id AND comments.parent_id IS NULL
-       AND comments.status = 'open' AND comments.deleted_at IS NULL AND comments.archived_at IS NULL
+       AND comments.status = 'open'
   ) AS open_comments, (
-    SELECT MAX(created_at) FROM comments WHERE comments.project_id = projects.id AND comments.deleted_at IS NULL
+    SELECT MAX(created_at) FROM comments WHERE comments.project_id = projects.id
   ) AS last_comment_at, (
     SELECT MAX(created_at) FROM comments
-     WHERE comments.project_id = projects.id AND comments.deleted_at IS NULL AND comments.author_guest_id IS NOT NULL
+     WHERE comments.project_id = projects.id AND comments.author_guest_id IS NOT NULL
   ) AS last_guest_comment_at
   FROM projects`;
 

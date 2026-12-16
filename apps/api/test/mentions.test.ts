@@ -68,7 +68,11 @@ describe('mentions', () => {
     const before = notices('gail@mention.example').length;
     await post(client, 'Note to self @Gail', { mentions: [idOf('Gail')] });
     const team = notices('mention-owner@example.com').length;
-    for (let i = 0; i < 22; i++) await post(client, `@mention-owner ${i}`, { mentions: [idOf('mention-owner')] });
+    for (let i = 0; i < 22; i++) {
+      const sent = await post(client, `@mention-owner ${i}`, { mentions: [idOf('mention-owner')] });
+      // Deleting what was just sent does not make room for more.
+      if (i < 5) expect((await widget('DELETE', q(`/comments/${sent.body.comment.id}`), client)).status).toBe(200);
+    }
     await new Promise((r) => setTimeout(r, 300));
     expect(notices('gail@mention.example').length).toBe(before);
     // 22 of 24 mentions by this client in all; two of them were in the tests above.

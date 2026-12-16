@@ -15,6 +15,7 @@ export const STYLES = `
   --line: #e5e7eb;
   --surface: #ffffff;
   --warn: #b45309;
+  --danger: #b91c1c;
   /* The bar in Comment mode. Keep the 44 px in step with BAR_HEIGHT in util.ts. */
   --bar: calc(44px + env(safe-area-inset-bottom, 0px));
   /* Controls: small, as in Figma, and full-size for fingers. */
@@ -242,8 +243,9 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   padding: 6px 12px;
 }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn:disabled { opacity: 0.5; cursor: default; }
-.error { color: #b91c1c; font-size: 12px; margin-top: 6px; }
+.error { color: var(--danger); font-size: 12px; margin-top: 6px; }
 
 .composer.dragging, .thread.dragging { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .picked { display: flex; gap: 8px; margin: 6px 0 8px; padding: 0; list-style: none; }
@@ -401,10 +403,18 @@ img.avatar { object-fit: cover; background: var(--line); }
 .in-review { display: flex; align-items: center; gap: 5px; margin-top: 6px; color: var(--accent); font-size: 12px; font-weight: 500; min-width: 0; }
 .in-review svg { flex: none; }
 .in-review span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Resolve sits in the card's top right corner, shown for the hovered or selected card. */
+/* The status sits in the card's top right corner. Pointing at an unresolved card puts Resolve there instead. */
+.card .state { position: absolute; top: 14px; right: 12px; display: flex; color: var(--accent); }
 .card .resolve { position: absolute; top: 8px; right: 6px; opacity: 0; }
-.card:hover .resolve, .card.selected .resolve, .card .resolve:focus-visible, .card .resolve.on { opacity: 1; }
-@media (pointer: coarse) { .card .resolve { opacity: 1; } }
+.card:hover .resolve, .card.selected .resolve, .card .resolve:focus-visible { opacity: 1; }
+.card:hover .state.review, .card.selected .state.review { opacity: 0; }
+.card:has(.resolve:focus-visible) .state.review { opacity: 0; }
+/* Fingers do not hover: both show, side by side. */
+@media (pointer: coarse) {
+  .card .resolve { opacity: 1; }
+  .card .state.review { right: 40px; opacity: 1 !important; }
+  .card:has(.state.review) .who { padding-right: 60px; }
+}
 
 .badge {
   display: inline-block;
@@ -445,7 +455,7 @@ img.avatar { object-fit: cover; background: var(--line); }
 .menu button, .menu a { display: block; width: 100%; text-align: left; border: 0; background: transparent; border-radius: 5px; padding: 6px 10px; }
 .menu a { color: inherit; text-decoration: none; }
 .menu button:hover, .menu a:hover { background: #f3f4f6; }
-.menu .danger { color: #b91c1c; }
+.menu .danger { color: var(--danger); }
 .thread-body { overflow-y: auto; padding: 14px 16px 4px; }
 .msgs { list-style: none; margin: 0; padding: 0; }
 .msg { display: flex; gap: 10px; align-items: flex-start; }

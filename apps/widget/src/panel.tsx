@@ -1,6 +1,6 @@
 import type { Written } from './write-field';
 import { useEffect, useRef } from 'preact/hooks';
-import type { CommentDTO, InReviewDTO } from '@stagepin/shared/schemas';
+import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import { pageLabel } from '@stagepin/shared/page';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
@@ -19,7 +19,8 @@ export type CardActions = {
   /** Members only: an open comment is done and waits for the client's check, or not yet. */
   setInReview: (c: CommentDTO, on: boolean) => Promise<void>;
   editBody: (id: string, body: string) => Promise<void>;
-  remove: (id: string) => Promise<void>;
+  /** Asks first, then deletes the comment or the reply for good. */
+  remove: (target: CommentDTO | CommentReplyDTO) => void;
   /** `profile` is set when a guest gives their name and email with this reply. */
   reply: (c: CommentDTO, written: Written, profile?: GuestProfile) => Promise<void>;
   /** One of the comment's attachments, by its path. */
@@ -129,18 +130,6 @@ function Extras({ comment }: { comment: CommentDTO }) {
   );
 }
 
-/** "In review by Alex · 2h ago": the team is done with it and the client is to check. */
-export function InReviewLine({ mark }: { mark: InReviewDTO }) {
-  return (
-    <span class="in-review" title={`Done by the team, waiting for a check. ${exactTime(mark.at)}`}>
-      <EyeIcon size={13} />
-      <span>
-        In review by {mark.name} · {relativeTime(mark.at)}
-      </span>
-    </span>
-  );
-}
-
 export function EyeIcon({ size = 16 }: { size?: number }) {
   return (
     <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
@@ -150,9 +139,28 @@ export function EyeIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+/** The status in the card's corner. Open is the normal one, so it shows nothing. Who and when is in the thread. */
+function StatusMark({ comment: c }: { comment: CommentDTO }) {
+  if (c.status === 'resolved') {
+    return (
+      <span class="state" title="Resolved">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+          <circle cx="8" cy="8" r="7" fill="currentColor" />
+          <path d="M5.2 8.2l2 2 3.6-4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </span>
+    );
+  }
+  return c.inReview ? (
+    <span class="state review" title="In review">
+      <EyeIcon />
+    </span>
+  ) : null;
+}
+
 /**
  * A compact list entry, one thing per line: who and when, the number and the page, up to two
- * lines of the comment, its replies and images. Clicking it goes to the comment and opens its thread.
+ * lines of the comment, its replies and images, and the status in the corner. Clicking it goes to the comment and opens its thread.
  */
 function CommentCard({ comment: c, selected, status, actions }: CardProps) {
   const ref = useRef<HTMLElement>(null);
@@ -170,7 +178,7 @@ function CommentCard({ comment: c, selected, status, actions }: CardProps) {
         onMouseLeave={() => actions.highlight(null)}
         onFocus={() => actions.highlight(c)}
         onBlur={() => actions.highlight(null)}
-        aria-label={`Show comment ${c.number} on the page`}
+        aria-label={`Show comment ${c.number} on the page${c.status === 'resolved' ? ', resolved' : c.inReview ? ', in review' : ''}`}
       >
         <span class="who">
           <Avatar name={c.authorName} src={c.authorAvatar} />
@@ -185,26 +193,22 @@ function CommentCard({ comment: c, selected, status, actions }: CardProps) {
         <span class="excerpt">{c.body}</span>
         <Extras comment={c} />
         {status === 'detached' && <span class="badge">Location not found</span>}
-        {c.inReview && <InReviewLine mark={c.inReview} />}
-        {c.status === 'resolved' && c.resolvedBy && (
-          <span class="resolved-by" title={c.resolvedAt ? exactTime(c.resolvedAt) : undefined}>
-            Resolved by {c.resolvedBy.name}
-            {c.resolvedAt && ` · ${relativeTime(c.resolvedAt)}`}
-          </span>
-        )}
+        <StatusMark comment={c} />
       </button>
-      <button
-        type="button"
-        class={`tool resolve${c.status === 'resolved' ? ' on' : ''}`}
-        aria-label={`${c.status === 'open' ? 'Resolve' : 'Reopen'} comment ${c.number}`}
-        title={c.status === 'open' ? 'Mark as resolved' : 'Reopen'}
-        onClick={() => void actions.setStatus(c, c.status === 'open' ? 'resolved' : 'open').catch(() => undefined)}
-      >
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
-          <circle cx="8" cy="8" r="6.3" />
-          <path d="M5.2 8.2l2 2 3.6-4" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </button>
+      {c.status === 'open' && (
+        <button
+          type="button"
+          class="tool resolve"
+          aria-label={`Resolve comment ${c.number}`}
+          title="Mark as resolved"
+          onClick={() => void actions.setStatus(c, 'resolved').catch(() => undefined)}
+        >
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
+            <circle cx="8" cy="8" r="6.3" />
+            <path d="M5.2 8.2l2 2 3.6-4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      )}
     </article>
   );
 }

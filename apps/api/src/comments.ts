@@ -84,10 +84,6 @@ const COLUMNS = `id, project_id, parent_id, number, page_url, page_path, author_
   (SELECT ag.client_id FROM guests ag WHERE ag.id = comments.author_guest_id) AS author_client_id,
   resolved_by, resolved_by_guest, review_by, review_at, ${RESOLVER}`;
 
-// What the widget may see: not deleted, not archived, and not a reply of an archived thread.
-const LIVE = `deleted_at IS NULL AND archived_at IS NULL
-  AND (parent_id IS NULL OR parent_id NOT IN (SELECT id FROM comments WHERE archived_at IS NOT NULL))`;
-
 export function authorOf(principal: WidgetPrincipal): Author {
   return principal.kind === 'member'
     ? { userId: principal.userId }
@@ -175,7 +171,7 @@ export async function listPageComments(
 ): Promise<CommentDTO[]> {
   const { results } = await env.DB.prepare(
     `SELECT ${COLUMNS} FROM comments
-      WHERE project_id = ? AND page_path = ? AND ${LIVE}
+      WHERE project_id = ? AND page_path = ?
       ORDER BY created_at ASC`,
   )
     .bind(projectId, pagePath)
@@ -185,7 +181,7 @@ export async function listPageComments(
 
 export async function listAllComments(env: Env, projectId: string, viewer: Author): Promise<CommentDTO[]> {
   const { results } = await env.DB.prepare(
-    `SELECT ${COLUMNS} FROM comments WHERE project_id = ? AND ${LIVE} ORDER BY created_at ASC`,
+    `SELECT ${COLUMNS} FROM comments WHERE project_id = ? ORDER BY created_at ASC`,
   )
     .bind(projectId)
     .all<CommentRow>();
@@ -197,7 +193,7 @@ export async function listPages(env: Env, projectId: string): Promise<PageCount[
     `SELECT page_path AS "pagePath", MAX(page_url) AS "pageUrl",
             SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open, COUNT(*) AS total
        FROM comments
-      WHERE project_id = ? AND parent_id IS NULL AND deleted_at IS NULL AND archived_at IS NULL
+      WHERE project_id = ? AND parent_id IS NULL
       GROUP BY page_path ORDER BY page_path`,
   )
     .bind(projectId)
@@ -205,30 +201,18 @@ export async function listPages(env: Env, projectId: string): Promise<PageCount[
   return results;
 }
 
-/** A comment of the project that the widget may see (not deleted, not archived). */
+/** A comment or a reply of the project. */
 export async function findComment(env: Env, projectId: string, id: string): Promise<CommentRow | null> {
-  return env.DB.prepare(`SELECT ${COLUMNS} FROM comments WHERE id = ? AND project_id = ? AND ${LIVE}`)
+  return env.DB.prepare(`SELECT ${COLUMNS} FROM comments WHERE id = ? AND project_id = ?`)
     .bind(id, projectId)
     .first<CommentRow>();
-}
-
-/** Dashboard: a thread with its replies, archived ones included. */
-export async function loadDashboardThread(env: Env, projectId: string, rootId: string, viewer: Author): Promise<CommentDTO | null> {
-  const { results } = await env.DB.prepare(
-    `SELECT ${COLUMNS} FROM comments
-      WHERE project_id = ?1 AND deleted_at IS NULL AND (id = ?2 OR parent_id = ?2)
-      ORDER BY created_at ASC`,
-  )
-    .bind(projectId, rootId)
-    .all<CommentRow>();
-  return groupThreads(results, viewer)[0] ?? null;
 }
 
 /** The root comment with replies, as seen by `viewer`. */
 export async function loadThread(env: Env, projectId: string, rootId: string, viewer: Author): Promise<CommentDTO | null> {
   const { results } = await env.DB.prepare(
     `SELECT ${COLUMNS} FROM comments
-      WHERE project_id = ? AND ${LIVE} AND (id = ?2 OR parent_id = ?2)
+      WHERE project_id = ?1 AND (id = ?2 OR parent_id = ?2)
       ORDER BY created_at ASC`,
   )
     .bind(projectId, rootId)
@@ -241,7 +225,8 @@ export function replyDto(row: CommentRow, viewer: Author): CommentReplyDTO {
 }
 
 /**
- * The images and mentions of the comment in `saved`, inserted in the same statement, so it never loses them halfway.
+ * The images and mentions of the comment in `saved`, inserted in the same statement, so it never loses them halfway,
+ * and its line in the log that the rate limits count.
  * The parameters are ready JSON, hence `::text` first: postgres.js would encode a jsonb one again.
  */
 const EXTRAS = `images AS (INSERT INTO comment_images (comment_id, position, object_key)
@@ -249,13 +234,16 @@ const EXTRAS = `images AS (INSERT INTO comment_images (comment_id, position, obj
        FROM saved, jsonb_array_elements_text(?::text::jsonb) WITH ORDINALITY AS i(object_key, n)),
      pings AS (INSERT INTO comment_mentions (comment_id, person_id, user_id, client_id, name)
      SELECT saved.id, m.id, CASE WHEN m.member THEN m.id END, CASE WHEN NOT m.member THEN m.id END, m.name
-       FROM saved, jsonb_to_recordset(?::text::jsonb) AS m(id TEXT, member BOOLEAN, name TEXT))`;
+       FROM saved, jsonb_to_recordset(?::text::jsonb) AS m(id TEXT, member BOOLEAN, name TEXT)),
+     logged AS (INSERT INTO comment_log (author_id, pings)
+     SELECT COALESCE(saved.author_user_id, saved.author_guest_id), ?::int FROM saved)`;
 
 type Extras = { imagePaths: string[]; mentions: Person[] };
 
 const extraValues = ({ imagePaths, mentions }: Extras) => [
   JSON.stringify(imagePaths),
   JSON.stringify(mentions.map((m) => ({ id: m.id, member: m.isMember, name: m.name }))),
+  mentions.length,
 ];
 
 /** The statement cannot see the rows it has just inserted next to the comment. */
@@ -350,13 +338,11 @@ export async function insertReply(env: Env, input: NewReply): Promise<CommentRep
   return toReply(withExtras(row, input), input.author);
 }
 
-/** Comment writes by one author in the last minute, for the per-token rate limit. */
+/** Comment writes by one author in the last minute, deleted ones too, for the per-token rate limit. */
 export async function recentWrites(env: Env, author: Author): Promise<number> {
   const since = new Date(Date.now() - 60_000).toISOString();
-  const column = 'userId' in author ? 'author_user_id' : 'author_guest_id';
-  const id = 'userId' in author ? author.userId : author.guestId;
-  const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM comments WHERE ${column} = ? AND created_at > ?`)
-    .bind(id, since)
+  const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM comment_log WHERE author_id = ? AND created_at > ?')
+    .bind('userId' in author ? author.userId : author.guestId, since)
     .first<{ n: number }>();
   return row?.n ?? 0;
 }
@@ -364,17 +350,17 @@ export async function recentWrites(env: Env, author: Author): Promise<number> {
 /** Root comments across pages for the dashboard table. */
 export async function listProjectCommentRows(env: Env, projectId: string): Promise<ProjectCommentRow[]> {
   const { results } = await env.DB.prepare(
-    `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.body, c.status, c.context, c.archived_at, c.created_at,
+    `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.body, c.status, c.context, c.created_at,
             c.resolved_at, c.resolved_by, c.resolved_by_guest, c.review_by, c.review_at, ${RESOLVER.replaceAll('comments.', 'c.')},
             c.screenshot_path IS NOT NULL AS has_screenshot,
             (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = c.id) AS image_count, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
             cl.email AS author_email,
-            (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL) AS replies
+            (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id) AS replies
        FROM comments c
        LEFT JOIN users u ON u.id = c.author_user_id
        LEFT JOIN guests g ON g.id = c.author_guest_id
        LEFT JOIN clients cl ON cl.id = g.client_id
-      WHERE c.project_id = ? AND c.parent_id IS NULL AND c.deleted_at IS NULL
+      WHERE c.project_id = ? AND c.parent_id IS NULL
       ORDER BY c.number DESC`,
   )
     .bind(projectId)
@@ -387,7 +373,6 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       body: string;
       status: CommentStatus;
       context: string | null;
-      archived_at: string | null;
       created_at: string;
       has_screenshot: boolean;
       image_count: number;
@@ -416,7 +401,6 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       browser: context?.browser ? browserLabel(context) : null,
       os: context?.os ? osLabel(context) : null,
       device: context ? deviceLabel(context) : null,
-      archivedAt: r.archived_at,
       replies: r.replies,
       hasScreenshot: r.has_screenshot,
       imageCount: r.image_count,
@@ -446,37 +430,35 @@ export function reviewStatement(env: Env, id: string, userId: string, on: boolea
 }
 
 /**
- * Dashboard actions on a root comment: resolve or reopen, put in review (same effect as in the widget),
- * archive or restore. Returns false when the project has no such root comment.
+ * Dashboard actions on a root comment: resolve or reopen, put in review (same effect as in the widget).
+ * Returns false when the project has no such root comment.
  */
 export async function updateRootComment(
   env: Env,
   projectId: string,
   id: string,
   userId: string,
-  input: { status?: CommentStatus | undefined; inReview?: boolean | undefined; archived?: boolean | undefined },
+  input: { status?: CommentStatus | undefined; inReview?: boolean | undefined },
 ): Promise<boolean> {
   const row = await env.DB.prepare(
-    'SELECT status, archived_at FROM comments WHERE id = ? AND project_id = ? AND parent_id IS NULL AND deleted_at IS NULL',
+    'SELECT status FROM comments WHERE id = ? AND project_id = ? AND parent_id IS NULL',
   )
     .bind(id, projectId)
-    .first<{ status: CommentStatus; archived_at: string | null }>();
+    .first<{ status: CommentStatus }>();
   if (!row) return false;
-  const now = new Date().toISOString();
   const statements = [];
   if (input.status === 'resolved' && row.status !== 'resolved') {
     statements.push(
-      env.DB.prepare("UPDATE comments SET status = 'resolved', resolved_by = ?, resolved_at = ? WHERE id = ?").bind(userId, now, id),
+      env.DB.prepare("UPDATE comments SET status = 'resolved', resolved_by = ?, resolved_at = ? WHERE id = ?").bind(
+        userId,
+        new Date().toISOString(),
+        id,
+      ),
     );
   } else if (input.status === 'open' && row.status !== 'open') {
     statements.push(reopenStatement(env, id, input.inReview === true));
   }
   if (input.inReview !== undefined) statements.push(reviewStatement(env, id, userId, input.inReview));
-  if (input.archived === true && !row.archived_at) {
-    statements.push(env.DB.prepare('UPDATE comments SET archived_at = ? WHERE id = ?').bind(now, id));
-  } else if (input.archived === false && row.archived_at) {
-    statements.push(env.DB.prepare('UPDATE comments SET archived_at = NULL WHERE id = ?').bind(id));
-  }
   if (statements.length > 0) await env.DB.batch(statements);
   return true;
 }

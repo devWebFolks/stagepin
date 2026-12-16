@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
   ChevronDownIcon,
   ChevronUpIcon,
   CircleCheckIcon,
@@ -9,13 +7,14 @@ import {
   EyeIcon,
   EyeOffIcon,
   RotateCcwIcon,
+  Trash2Icon,
 } from 'lucide-react';
 import { imagesOf, SCREENSHOT } from '@stagepin/shared/attachments';
 import { pageLabel } from '@stagepin/shared/page';
 import { splitMentions } from '@stagepin/shared/mentions';
 import type { CommentDTO, MentionDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { InReviewLine, ResolvedLine, StatusBadges, environmentLines } from './comment-parts';
+import { InReviewLine, ResolvedLine, StatusBadge, environmentLines } from './comment-parts';
 import { ErrorText } from '@/components/page';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -38,6 +37,7 @@ type SheetProps = {
   busy: boolean;
   onOpen: (id: string) => void;
   onUpdate: (change: UpdateProjectCommentInput) => void;
+  onDelete: () => void;
   onClose: () => void;
 };
 
@@ -45,7 +45,7 @@ type SheetProps = {
  * Reading a comment without leaving the dashboard: the whole text, the images, the
  * replies and the actions. Up and down arrows step through the list.
  */
-export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen, onUpdate, onClose }: SheetProps) {
+export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen, onUpdate, onDelete, onClose }: SheetProps) {
   const [thread, setThread] = useState<CommentDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
   const rowId = row?.id;
@@ -92,7 +92,7 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
             <SheetHeader className="border-b pr-12">
               <div className="flex items-center gap-2">
                 <SheetTitle className="text-base">Comment #{row.number}</SheetTitle>
-                <StatusBadges row={row} />
+                <StatusBadge row={row} />
                 <span className="ml-auto flex items-center">
                   <Button variant="ghost" size="icon-sm" aria-label="Previous comment" title="Previous (↑)" disabled={!previous} onClick={() => previous && onOpen(previous)}>
                     <ChevronUpIcon />
@@ -192,22 +192,20 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                 {row.status === 'open' ? <CircleCheckIcon data-icon="inline-start" /> : <RotateCcwIcon data-icon="inline-start" />}
                 {row.status === 'open' ? 'Resolve' : 'Reopen'}
               </Button>
-              {row.status === 'open' && !row.archivedAt && (
+              {row.status === 'open' && (
                 <Button variant="outline" disabled={busy} onClick={() => onUpdate({ inReview: !row.inReview })}>
                   {row.inReview ? <EyeOffIcon data-icon="inline-start" /> : <EyeIcon data-icon="inline-start" />}
                   {row.inReview ? 'Back to open' : 'In review'}
                 </Button>
               )}
-              <Button variant="outline" disabled={busy} onClick={() => onUpdate({ archived: !row.archivedAt })}>
-                {row.archivedAt ? <ArchiveRestoreIcon data-icon="inline-start" /> : <ArchiveIcon data-icon="inline-start" />}
-                {row.archivedAt ? 'Restore' : 'Archive'}
+              <Button variant="ghost" disabled={busy} onClick={onDelete}>
+                <Trash2Icon data-icon="inline-start" />
+                Delete
               </Button>
-              {!row.archivedAt && (
-                <a href={url} target="_blank" rel="noopener" className={cn(buttonVariants({ variant: 'ghost' }), 'ml-auto')}>
-                  Open on page
-                  <ExternalLinkIcon data-icon="inline-end" />
-                </a>
-              )}
+              <a href={url} target="_blank" rel="noopener" className={cn(buttonVariants({ variant: 'ghost' }), 'ml-auto')}>
+                Open on page
+                <ExternalLinkIcon data-icon="inline-end" />
+              </a>
             </SheetFooter>
           </>
         )}
