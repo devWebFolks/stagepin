@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { commentOn, DASHBOARD, DEV_EMAIL, openThread, showPanel, signInDashboard, widgetSignIn } from './helpers';
+import { commentOn, DASHBOARD, DEV_EMAIL, openThread, pickFilter, showPanel, signInDashboard, widgetSignIn } from './helpers';
 
 // Invites: the owner creates a one-time link in the Team tab, a developer joins the one
 // project with it, works in the widget, and everyone sees who resolved a thread.
@@ -82,7 +82,7 @@ test('the developer resolves in the widget and everyone sees who did it', async 
   await thread.getByRole('button', { name: 'Resolve', exact: true }).click();
   await expect(thread).toHaveCount(0);
   await showPanel(site);
-  await site.getByRole('tab', { name: /Resolved/ }).click();
+  await pickFilter(site, 'Show resolved comments');
   const card = site.getByRole('article', { name: `Comment ${number}` });
   await expect(card.getByTitle('Resolved')).toBeVisible();
   await expect(await openThread(site, number)).toContainText('Resolved by teammate');

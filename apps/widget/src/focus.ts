@@ -18,7 +18,7 @@ function focusables(container: HTMLElement): HTMLElement[] {
  * Keeps Tab and Shift+Tab inside the container while it is open, and moves focus back
  * to the element that had it when the container closes (spec section 8, accessibility).
  */
-export function useFocusTrap(ref: RefObject<HTMLElement | null>, options: { initial?: boolean; onEscape?: () => void } = {}) {
+export function useFocusTrap(ref: RefObject<HTMLElement | null>, options: { initial?: boolean | 'container'; onEscape?: () => void } = {}) {
   // Layout effect: the trap must be in place before the next key press, or Esc on a
   // nested dialog (the screenshot lightbox) would reach the panel behind it.
   useLayoutEffect(() => {
@@ -27,7 +27,8 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, options: { init
     const root = container.getRootNode();
     const previous = activeIn(root) as HTMLElement | null;
     if (options.initial !== false && !container.contains(activeIn(root))) {
-      (focusables(container)[0] ?? container).focus({ preventScroll: true });
+      const first = options.initial === 'container' ? undefined : focusables(container)[0];
+      (first ?? container).focus({ preventScroll: true });
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && options.onEscape) {
@@ -42,7 +43,7 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, options: { init
       const first = items[0]!;
       const last = items[items.length - 1]!;
       const current = activeIn(root);
-      if (e.shiftKey && (current === first || !container.contains(current))) {
+      if (e.shiftKey && (current === first || current === container || !container.contains(current))) {
         e.preventDefault();
         last.focus();
       } else if (!e.shiftKey && (current === last || !container.contains(current))) {

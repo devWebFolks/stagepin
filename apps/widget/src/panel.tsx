@@ -1,14 +1,14 @@
 import type { Written } from './write-field';
 import { useEffect, useRef } from 'preact/hooks';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
+import type { CommentFilters } from '@stagepin/shared/comment-list';
 import { pageLabel } from '@stagepin/shared/page';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
+import { ListTools } from './list-tools';
 import { exactTime, relativeTime } from './util';
 import type { GuestProfile } from './session';
 
-export type Tab = 'active' | 'resolved';
-export type Scope = 'page' | 'all';
 export type PlacementStatus = 'visible' | 'hidden' | 'detached' | 'elsewhere';
 
 export type CardActions = {
@@ -33,14 +33,13 @@ export type CardActions = {
 
 type PanelProps = {
   comments: CommentDTO[];
-  tab: Tab;
-  scope: Scope;
-  counts: { active: number; resolved: number };
+  query: string;
+  filters: CommentFilters;
   selectedId: string | null;
   statusOf: (c: CommentDTO) => PlacementStatus;
   actions: CardActions;
-  onTab: (tab: Tab) => void;
-  onScope: (scope: Scope) => void;
+  onQuery: (query: string) => void;
+  onFilters: (filters: CommentFilters) => void;
   onClose: () => void;
   /** On its way out: only a picture. */
   leaving: boolean;
@@ -48,37 +47,31 @@ type PanelProps = {
 };
 
 export function Panel(props: PanelProps) {
-  const { comments, tab, scope, counts, selectedId, onTab, onScope, onClose } = props;
+  const { comments, query, filters, selectedId, onClose } = props;
   const ref = useRef<HTMLElement>(null);
-  useFocusTrap(ref, { onEscape: onClose });
+  // Not the search field: that would bring up the keyboard on a phone.
+  useFocusTrap(ref, { initial: 'container', onEscape: onClose });
   return (
     <aside ref={ref} class={`panel${props.leaving ? ' leaving' : ''}`} aria-label="Comments" tabIndex={-1} inert={props.leaving}>
       <header>
-        <div class="tabs" role="tablist" aria-label="Status">
-          <button type="button" role="tab" aria-selected={tab === 'active'} onClick={() => onTab('active')}>
-            Active <span class="count">{counts.active}</span>
-          </button>
-          <button type="button" role="tab" aria-selected={tab === 'resolved'} onClick={() => onTab('resolved')}>
-            Resolved <span class="count">{counts.resolved}</span>
-          </button>
-        </div>
-        <select
-          class="pages"
-          aria-label="Pages"
-          value={scope}
-          onChange={(e) => onScope(e.currentTarget.value === 'all' ? 'all' : 'page')}
-        >
-          <option value="page">This page</option>
-          <option value="all">All pages</option>
-        </select>
-        <button type="button" class="btn icon" aria-label="Close comments panel" title="Hide comments" onClick={onClose}>
-          ×
+        <ListTools query={query} filters={filters} onQuery={props.onQuery} onFilters={props.onFilters} />
+        <button type="button" class="tool" aria-label="Close comments panel" title="Hide comments" onClick={onClose}>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+            <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
+          </svg>
         </button>
       </header>
       {props.loading ? (
         <p class="empty">Loading…</p>
       ) : comments.length === 0 ? (
-        <p class="empty">{tab === 'active' ? 'No open comments.' : 'No resolved comments.'}</p>
+        <div class="empty" role="status">
+          <p>{emptyText(query, filters)}</p>
+          {filters.page && (
+            <button type="button" class="btn small" onClick={() => props.onFilters({ ...filters, page: false })}>
+              Look on all pages
+            </button>
+          )}
+        </div>
       ) : (
         <ol onKeyDown={stepCards}>
           {comments.map((c) => (
@@ -95,6 +88,11 @@ export function Panel(props: PanelProps) {
       )}
     </aside>
   );
+}
+
+function emptyText(query: string, { mine, resolved, page }: CommentFilters): string {
+  const what = query.trim() ? `Nothing found for “${query.trim()}”` : mine ? 'No threads with you' : resolved ? 'No comments' : 'No open comments';
+  return `${what}${page ? ' on this page' : ''}.`;
 }
 
 type CardProps = {

@@ -176,12 +176,6 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .mode-switch[aria-checked="true"] .track { background: var(--accent); }
 .mode-switch[aria-checked="true"] .thumb { transform: translateX(14px); }
 
-/* Which pages the list covers, beside the status tabs. */
-.pages {
-  min-height: 28px; padding: 0 2px; border: 0; border-radius: 6px; background: transparent;
-  color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
-}
-.pages:hover { background: #f3f4f6; }
 /* First run: next to the cursor once it moves, above the switch until then and on touch. */
 .hint {
   position: fixed; bottom: calc(var(--bar) + 12px); left: 50%; transform: translateX(-50%);
@@ -335,33 +329,37 @@ img.avatar { object-fit: cover; background: var(--line); }
 @media (max-width: 479px) {
   .panel { width: 100%; top: 25vh; border-right: 0; border-top: 1px solid var(--line); border-radius: 12px 12px 0 0; }
 }
+.panel:focus { outline: none; }
 .panel header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 4px;
-  padding: 4px 4px 0;
+  padding: 8px;
   border-bottom: 1px solid var(--line);
 }
-.tabs { display: flex; gap: 2px; margin-right: auto; }
-.tabs button {
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  padding: 6px 8px 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
+.search { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; margin-right: 4px; color: var(--muted); }
+.search > svg { position: absolute; left: 8px; pointer-events: none; }
+.search input {
+  width: 100%; height: 32px; margin: 0; padding: 0 28px 0 30px; border: 1px solid transparent; border-radius: 6px;
+  background: #f3f4f6; color: var(--ink); font-family: inherit; font-size: 13px; appearance: none; -webkit-appearance: none;
 }
-.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
-.tabs .count {
-  display: inline-block;
-  min-width: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: #f3f4f6;
-  font-weight: 600;
-  text-align: center;
+.search input::placeholder { color: var(--muted); opacity: 1; }
+.search input::-webkit-search-cancel-button, .search input::-webkit-search-decoration { display: none; }
+.search input:focus { outline: none; border-color: var(--accent); background: var(--surface); }
+.search .clear { position: absolute; right: 2px; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--muted); }
+.search .clear:hover { color: var(--ink); }
+.filter { position: relative; flex: none; }
+.filter .tool.on { background: #e8edff; color: var(--accent); }
+.menu.filters { top: calc(100% + 4px); width: 216px; }
+.menu .pick { display: flex; align-items: center; gap: 8px; }
+.menu .pick svg { flex: none; color: var(--accent); }
+.menu-line { height: 1px; margin: 4px 0; background: var(--line); }
+@media (pointer: coarse) {
+  .search input { height: 44px; font-size: 16px; }
+  .panel header .tool { width: 44px; height: 44px; }
+  .search .clear { width: 40px; height: 44px; right: 0; }
+  .menu.filters { width: 240px; }
+  .menu.filters button { min-height: 44px; }
 }
 .panel ol { list-style: none; margin: 0; padding: 4px; overflow-y: auto; flex: 1; }
 .card { position: relative; border-radius: 8px; }
@@ -597,5 +595,7 @@ img.avatar { object-fit: cover; background: var(--line); }
 .person { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
 .person .author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person .time { font-size: 12px; }
-.empty { padding: 24px 16px; color: var(--muted); }
+.empty { padding: 24px 16px; color: var(--muted); overflow-wrap: anywhere; }
+.empty p { margin: 0 0 12px; }
+.empty .btn { color: var(--ink); }
 `;

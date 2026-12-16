@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { API, center, createReviewLink, DASHBOARD, DEV_EMAIL, lastPinNumber, pasteScreenshot, PROJECT_KEY, signInDashboard, STAGING, widgetSignIn, openThread, pickMode, showPanel, commentMode, commentOn } from './helpers';
+import { API, center, createReviewLink, DASHBOARD, DEV_EMAIL, lastPinNumber, pasteScreenshot, PROJECT_KEY, signInDashboard, STAGING, widgetSignIn, openThread, pickFilter, pickMode, showPanel, commentMode, commentOn } from './helpers';
 
 // M2 acceptance: a guest comments on a mobile viewport with a pasted screenshot; a member
 // opens the same URL on desktop, clicks the card, lands on the element, sees `390 × 844`
@@ -129,7 +129,7 @@ test('a guest resolves a comment, sees their name on it and reopens it', async (
   await expect(page.locator(`[data-pin-number="${pinNumber}"]`)).toHaveCount(0);
 
   await showPanel(page);
-  await page.getByRole('tab', { name: /Resolved/ }).tap();
+  await pickFilter(page, 'Show resolved comments');
   const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
   // The card shows the status; who resolved it, and the way back, are in the thread.
   await expect(card.getByTitle('Resolved')).toBeVisible();
@@ -149,7 +149,7 @@ test('a guest resolves a comment, sees their name on it and reopens it', async (
   await settled.getByRole('button', { name: 'Reopen' }).tap();
   await settled.getByRole('button', { name: 'Close comment' }).tap();
   await showPanel(page);
-  await page.getByRole('tab', { name: /Active/ }).tap();
+  await pickFilter(page, 'Show resolved comments');
   await expect(card).toBeVisible();
   await page.close();
 });
@@ -207,7 +207,7 @@ test('a member on desktop lands on the element, sees the context and screenshot,
   await expect(page.getByRole('article', { name: `Comment ${pinNumber}` })).toHaveCount(0);
   await expect(page.locator(`[data-pin-number="${pinNumber}"]`)).toHaveCount(0);
 
-  await page.getByRole('tab', { name: /Resolved/ }).click();
+  await pickFilter(page, 'Show resolved comments');
   const resolved = page.getByRole('article', { name: `Comment ${pinNumber}` });
   await expect(resolved.getByTitle('Resolved')).toBeVisible();
   await page.close();
@@ -217,7 +217,7 @@ test('replies, edits and deletes in the panel', async () => {
   const page = await member.newPage();
   await page.goto('/plain/');
   await showPanel(page);
-  await page.getByRole('tab', { name: /Resolved/ }).click();
+  await pickFilter(page, 'Show resolved comments');
   // Replies live in the thread popover; the card only counts them.
   const listCard = page.getByRole('article', { name: `Comment ${pinNumber}` });
   await expect(listCard).not.toContainText('reply');
@@ -272,11 +272,11 @@ test('a card from another page navigates there and focuses the pin', async () =>
   const studioPin = await lastPinNumber(g);
   await g.close();
 
-  // Member on the home page opens "All pages" and clicks that card.
+  // Member on the home page lists all pages and clicks that card.
   const page = await member.newPage();
   await page.goto('/plain/');
   await showPanel(page);
-  await page.getByRole('combobox', { name: 'Pages' }).selectOption({ label: 'All pages' });
+  await pickFilter(page, 'Only current page');
   const card = page.getByRole('article', { name: `Comment ${studioPin}` });
   await expect(card).toContainText('/plain/pricing.html');
   await card.getByRole('button', { name: `Show comment ${studioPin} on the page` }).click();

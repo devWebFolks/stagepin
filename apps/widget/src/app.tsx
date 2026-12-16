@@ -2,6 +2,7 @@ import { avatarColor, initial } from './initial';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
+import { DEFAULT_FILTERS, listComments, type CommentFilters } from '@stagepin/shared/comment-list';
 import { watchLive } from '@stagepin/shared/live';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import type { WidgetApi } from './api';
@@ -13,7 +14,7 @@ import { useDock } from './dock';
 import { closeOnEscape } from './escape';
 import { useFrameTick, useResolvedAnchors } from './hooks';
 import { prepareScreenshot } from './image';
-import { Panel, type CardActions, type PlacementStatus, type Scope, type Tab } from './panel';
+import { Panel, type CardActions, type PlacementStatus } from './panel';
 import { useLinger } from './motion';
 import { finishHint, hintDone } from './onboarding';
 import { loadGuestProfile, saveGuestProfile, type GuestProfile, type KnownMember, type Session } from './session';
@@ -165,8 +166,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [removing, setRemoving] = useState<CommentDTO | CommentReplyDTO | null>(null);
   const viewers = useViewers(api);
-  const [tab, setTab] = useState<Tab>('active');
-  const [scope, setScope] = useState<Scope>('page');
+  const [query, setQuery] = useState('');
+  const [filters, setFilters] = useState<CommentFilters>(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Review token for shareable comment links: undefined until asked for, null when there is none.
@@ -189,7 +190,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         };
 
   const openOnPage = comments.filter((c) => c.status === 'open');
-  const showResolvedPins = panelOpen && tab === 'resolved' && scope === 'page';
+  const showResolvedPins = panelOpen && filters.resolved;
   // Outside Comment mode the page is shown clean: no pins, no sidebar, only the switch.
   const commenting = mode === 'comment';
   const pinned = commenting ? comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId) : [];
@@ -217,14 +218,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const dock = { left: window.innerWidth >= DOCK_BREAKPOINT ? panelWidth : 0, bottom: commenting ? BAR_HEIGHT : 0 };
   useDock(host, dock.left, dock.bottom);
 
-  const source = scope === 'page' ? comments : (all ?? []);
-  const listed = source.filter((c) => (tab === 'active' ? c.status === 'open' : c.status === 'resolved'));
+  const listed = listComments(filters.page ? comments : (all ?? []), filters, query);
   // Only for a card that is still in the list: it may have been resolved away under the pointer.
   const highlightedEl = panelOpen && highlighted && listed.some((c) => c.id === highlighted) ? resolved.get(highlighted)?.element : undefined;
-  const counts = {
-    active: source.filter((c) => c.status === 'open').length,
-    resolved: source.filter((c) => c.status === 'resolved').length,
-  };
 
   const update = (fn: (list: CommentDTO[]) => CommentDTO[]) => {
     setComments(fn);
@@ -244,7 +240,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const openThread = (c: CommentDTO) => {
     setMode('comment');
     storeMode('comment');
-    setTab(c.status === 'open' ? 'active' : 'resolved');
     setSelectedId(c.id);
   };
 
@@ -328,9 +323,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // "All pages" fetches comments across pages each time it is opened.
+  // The list of the whole site is fetched each time it is opened.
   useEffect(() => {
-    if (!panelOpen || scope !== 'all') return;
+    if (!panelOpen || filters.page) return;
     let alive = true;
     setAll(null);
     api
@@ -340,11 +335,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     return () => {
       alive = false;
     };
-  }, [panelOpen, scope]);
+  }, [panelOpen, filters.page]);
 
   // What others do here or in the dashboard shows up without a reload: in Comment mode on
   // a timer and on coming back to the tab, and once when Comment mode is turned on.
-  const listsAll = panelOpen && scope === 'all';
+  const listsAll = panelOpen && !filters.page;
   const refresh = useRef<() => Promise<void>>(async () => undefined);
   refresh.current = async () => {
     const path = location.pathname;
@@ -599,15 +594,14 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         <Panel
           leaving={!panelOpen}
           comments={listed}
-          tab={tab}
-          scope={scope}
-          counts={counts}
+          query={query}
+          filters={filters}
           selectedId={selectedId}
           statusOf={statusOf}
           actions={actions}
-          loading={scope === 'all' && all === null}
-          onTab={setTab}
-          onScope={setScope}
+          loading={!filters.page && all === null}
+          onQuery={setQuery}
+          onFilters={setFilters}
           onClose={() => setPanelOpen(false)}
         />
       )}

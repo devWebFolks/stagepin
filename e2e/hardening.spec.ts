@@ -122,7 +122,9 @@ test('keyboard: the panel traps focus and Esc returns focus to its button', asyn
   await panelButton.focus();
   await page.keyboard.press('Enter');
   const panel = page.getByRole('complementary', { name: 'Comments' });
-  await expect(panel.getByRole('tab', { name: /Active/ })).toBeFocused();
+  await expect(panel).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(panel.getByRole('searchbox', { name: 'Search comments' })).toBeFocused();
   for (let i = 0; i < 40; i++) {
     await page.keyboard.press('Tab');
     expect(await panel.evaluate((el) => el.contains((el.getRootNode() as ShadowRoot).activeElement))).toBe(true);

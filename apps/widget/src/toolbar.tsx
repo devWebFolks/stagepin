@@ -1,10 +1,10 @@
-import { useRef, useState } from 'preact/hooks';
-import type { ComponentChildren, RefObject } from 'preact';
+import { useState } from 'preact/hooks';
+import type { RefObject } from 'preact';
 import { BRAND } from '@stagepin/shared/brand';
 import type { ViewerDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { viewerName, ViewerAvatar } from './dialogs';
-import { useFocusTrap } from './focus';
+import { Menu } from './menu';
 import { useMorph } from './morph';
 import { relativeTime } from './util';
 
@@ -132,7 +132,7 @@ function AccountMenu({ account, onDialog, onSignOut }: AccountProps) {
         {account.name ? <Avatar name={account.name} src={account.avatarUrl} /> : <PersonIcon />}
       </button>
       {open && (
-        <AccountItems onClose={() => setOpen(false)}>
+        <Menu label="Account" class="up" onClose={() => setOpen(false)}>
           <div class="menu-who">
             <span class="author">{account.name ?? 'Guest'}</span>
             <span class="muted">{account.isMember ? 'Team member' : (account.email ?? 'No name or email yet')}</span>
@@ -151,23 +151,9 @@ function AccountMenu({ account, onDialog, onSignOut }: AccountProps) {
               {account.name ? 'Edit name and email' : 'Add name and email'}
             </button>
           )}
-        </AccountItems>
+        </Menu>
       )}
     </div>
-  );
-}
-
-function AccountItems({ onClose, children }: { onClose: () => void; children: ComponentChildren }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useFocusTrap(ref, { onEscape: onClose });
-  return (
-    <>
-      {/* Catches a click anywhere else, the page included, and only closes the menu. */}
-      <div class="menu-catch" onClick={onClose} />
-      <div ref={ref} class="menu up" role="menu" aria-label="Account" tabIndex={-1}>
-        {children}
-      </div>
-    </>
   );
 }
 

@@ -142,6 +142,14 @@ export async function showPanel(page: Page): Promise<void> {
   await expect(sidebar(page)).toBeVisible();
 }
 
+/** Picks an item of the sidebar's sort-and-filter menu: a choice of order, or a filter on and off. */
+export async function pickFilter(page: Page, name: string): Promise<void> {
+  await sidebar(page).getByRole('button', { name: /^Sort and filter/ }).click();
+  const item = page.getByRole('menu', { name: 'Sort and filter' }).getByText(name, { exact: true });
+  await item.click();
+  await expect(item).toHaveCount(0);
+}
+
 /** Closes the sidebar. */
 export async function hidePanel(page: Page): Promise<void> {
   if (await sidebar(page).isVisible()) await page.getByRole('button', { name: 'Close comments panel' }).click();

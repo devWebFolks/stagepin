@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { commentMode, commentOn, commentsButton, createReviewLink, DASHBOARD, DEV_EMAIL, openThread, signInDashboard, STAGING, widgetSignIn } from './helpers';
+import { commentMode, commentOn, commentsButton, createReviewLink, DASHBOARD, DEV_EMAIL, openThread, pickFilter, signInDashboard, STAGING, widgetSignIn } from './helpers';
 
 // The dashboard's table of comments: the side sheet, changes to several at once, filters.
 // The team and its clients see one list, resolved comments included.
@@ -50,8 +50,11 @@ test('the dashboard reads a comment in a sheet, changes several at once and link
   await expect(lightbox).toBeHidden();
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole('link', { name: 'Open on page' })).toHaveAttribute('href', `${STAGING}/plain/#stagepin-${kept}`);
-  await dash.keyboard.press('Escape');
-  await expect(sheet).toHaveCount(0);
+  // An Esc within the moment the popup takes to go is not for the sheet yet.
+  await expect(async () => {
+    await dash.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
 
   // Several at once, with a way back.
   const list = dash.getByRole('row', { name: /Open comment/ });
@@ -67,7 +70,7 @@ test('the dashboard reads a comment in a sheet, changes several at once and link
   // Deleting several asks once, with the number. Not confirmed here: other tests need them.
   await dash.getByRole('checkbox', { name: 'Select all comments' }).check();
   await dash.getByRole('toolbar', { name: 'Selected comments' }).getByRole('button', { name: `Delete ${total}` }).click();
-  const confirm = dash.getByRole('alertdialog', { name: `Delete ${total} comments?` });
+  const confirm = dash.getByRole('alertdialog', { name: total === 1 ? `Delete comment #${kept}?` : `Delete ${total} comments?` });
   await expect(confirm).toContainText('This cannot be undone');
   await dash.keyboard.press('Escape');
   await expect(confirm).toHaveCount(0);
@@ -95,7 +98,7 @@ test('the dashboard reads a comment in a sheet, changes several at once and link
   await dash.close();
 });
 
-test('a guest sees the open pins, and resolved comments in their tab', async ({ browser }) => {
+test('a guest sees the open pins, and resolved comments when the list shows them', async ({ browser }) => {
   const reviewUrl = await createReviewLink(member, '/plain/');
   const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await guest.newPage();
@@ -104,7 +107,7 @@ test('a guest sees the open pins, and resolved comments in their tab', async ({ 
   await expect(page.locator(`[data-pin-number="${kept}"]`)).toBeVisible();
   await expect(page.locator(`[data-pin-number="${done}"]`)).toHaveCount(0);
   await commentsButton(page).click();
-  await page.getByRole('tab', { name: /Resolved/ }).click();
+  await pickFilter(page, 'Show resolved comments');
   await expect(page.locator(`[data-comment-number="${done}"]`)).toBeVisible();
   await guest.close();
 });
