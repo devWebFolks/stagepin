@@ -47,6 +47,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { errorText } from '@/lib/errors';
 import { formatDateTime, formatRelative } from '@/lib/format';
+import { useLive } from '@/lib/live';
 import { markSeen } from '@/lib/seen';
 import { PersonAvatar } from '@/components/person-avatar';
 
@@ -123,6 +124,20 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
     void loadRows();
     loadVersions().catch(() => setVersions([]));
   }, [project.id]);
+
+  // What clients and teammates do on the site shows up here without a reload.
+  useLive(async () => {
+    const [comments, rounds] = await Promise.all([
+      api<ProjectCommentsResponse>('GET', `/projects/${project.id}/comments`),
+      api<VersionsResponse>('GET', `/projects/${project.id}/versions`),
+    ]);
+    return () => {
+      if (rows === null) setError(null);
+      setRows(comments.comments);
+      setVersions(rounds.versions);
+      markSeen(project.id);
+    };
+  });
 
   const filter = (change: Partial<Filters>) => {
     const next = { ...filters, ...change };

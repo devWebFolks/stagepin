@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -20,6 +20,7 @@ import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorText } from '@/lib/errors';
+import { useLive } from '@/lib/live';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { PersonAvatar } from '@/components/person-avatar';
@@ -53,24 +54,45 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
     let alive = true;
     setThread(null);
     setError(null);
-    setShot(null);
-    let objectUrl: string | null = null;
     api<ProjectThreadResponse>('GET', `/projects/${projectId}/comments/${rowId}`)
-      .then(async ({ comment }) => {
-        if (!alive) return;
-        setThread(comment);
-        if (!comment.hasScreenshot) return;
-        const blob = await apiBlob(`/projects/${projectId}/comments/${rowId}/screenshot`);
+      .then(({ comment }) => alive && setThread(comment))
+      .catch((err) => alive && setError(errorText(err, 'Could not load the comment')));
+    return () => {
+      alive = false;
+    };
+  }, [projectId, rowId]);
+
+  // New replies show up while the sheet is open.
+  const shownId = useRef(rowId);
+  shownId.current = rowId;
+  useLive(async () => {
+    const { comment } = await api<ProjectThreadResponse>('GET', `/projects/${projectId}/comments/${rowId}`);
+    return () => {
+      if (comment.id !== shownId.current) return; // stepped on to another comment meanwhile
+      setError(null);
+      setThread(comment);
+    };
+  }, rowId !== undefined);
+
+  // An automatic screenshot is attached a moment after its comment.
+  const shotOf = thread?.hasScreenshot ? thread.id : null;
+  useEffect(() => {
+    setShot(null);
+    if (!shotOf) return;
+    let alive = true;
+    let objectUrl: string | null = null;
+    apiBlob(`/projects/${projectId}/comments/${shotOf}/screenshot`)
+      .then((blob) => {
         if (!alive) return;
         objectUrl = URL.createObjectURL(blob);
         setShot(objectUrl);
       })
-      .catch((err) => alive && setError(errorText(err, 'Could not load the comment')));
+      .catch((err) => alive && setError(errorText(err, 'Could not load the screenshot')));
     return () => {
       alive = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [projectId, rowId]);
+  }, [projectId, shotOf]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable="true"]');

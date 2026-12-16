@@ -31,8 +31,22 @@ export function setSession(token: string | null) {
   else localStorage.removeItem(SESSION_KEY);
 }
 
+let writes = 0;
+/** Moves on when a change is sent and again when it is answered. */
+export const writeCount = () => writes;
+
 /** Calls the API with the session token. */
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (method === 'GET') return call<T>(method, path, body);
+  writes++;
+  try {
+    return await call<T>(method, path, body);
+  } finally {
+    writes++;
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const session = getSession();

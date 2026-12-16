@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { isInstalled } from '@/lib/install';
+import { useLive } from '@/lib/live';
 import { hasNews } from '@/lib/seen';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
@@ -47,6 +48,13 @@ export function Projects() {
   useEffect(() => {
     void load();
   }, []);
+  useLive(async () => {
+    const d = await api<ProjectsResponse>('GET', '/projects');
+    return () => {
+      if (projects === null) setError(null);
+      setProjects(d.projects);
+    };
+  });
 
   const openDialog = (dialog: NameDialog) => {
     setName(dialog.mode === 'rename' ? dialog.project.name : '');

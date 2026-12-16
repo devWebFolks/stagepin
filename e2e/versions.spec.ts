@@ -82,6 +82,14 @@ test('the dashboard reads a comment in a sheet and starts a new version that kee
   await expect(dash.getByText('Round 2 started')).toBeVisible();
   await expect(dash.getByRole('button', { name: 'Round: Round 2' })).toBeVisible();
   await expect(dash.getByRole('row', { name: `Open comment ${kept}` })).toBeVisible();
+
+  // The site that was open all along moves to the new round too, and keeps what was being typed.
+  const open = await openThread(site, kept);
+  await open.getByRole('textbox', { name: `Reply to comment ${kept}` }).fill('Half a thought');
+  await site.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(site.getByRole('combobox', { name: 'Round' })).toHaveValue('2');
+  await expect(open.getByRole('textbox', { name: `Reply to comment ${kept}` })).toHaveValue('Half a thought');
+
   await expect(dash.getByRole('row', { name: `Open comment ${done}` })).toHaveCount(0);
 
   await dash.getByRole('button', { name: 'Round: Round 2' }).click();

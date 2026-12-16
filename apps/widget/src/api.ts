@@ -52,7 +52,7 @@ export class WidgetApi {
 
   /** Members only: starts the next round and returns the new list. */
   createVersion(name: string): Promise<WidgetVersionsResponse> {
-    return this.request('POST', this.withKey('/versions'), name ? { name } : {});
+    return this.change('POST', this.withKey('/versions'), name ? { name } : {});
   }
 
   /** Reports this person as here, and returns who else is or was. */
@@ -84,6 +84,19 @@ export class WidgetApi {
     return res;
   }
 
+  /** Moves on when a change is sent and again when it is answered. */
+  writes = 0;
+
+  /** A request that changes what the lists show. */
+  private async change<T>(method: string, path: string, body?: unknown): Promise<T> {
+    this.writes++;
+    try {
+      return await this.request<T>(method, path, body);
+    } finally {
+      this.writes++;
+    }
+  }
+
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await this.send(
       method,
@@ -111,7 +124,7 @@ export class WidgetApi {
   }
 
   updateGuest(displayName: string, email: string): Promise<GuestMeResponse> {
-    return this.request('PATCH', '/guest/me', { projectKey: this.projectKey, displayName, email });
+    return this.change('PATCH', '/guest/me', { projectKey: this.projectKey, displayName, email });
   }
 
   listComments(path: string): Promise<ListCommentsResponse> {
@@ -123,11 +136,11 @@ export class WidgetApi {
   }
 
   createComment(input: Omit<CreateCommentRequest, 'projectKey' | 'parentId'>): Promise<CreateCommentResponse> {
-    return this.request('POST', '/comments', { ...input, projectKey: this.projectKey });
+    return this.change('POST', '/comments', { ...input, projectKey: this.projectKey });
   }
 
   reply(input: Omit<CreateCommentRequest, 'projectKey' | 'anchor'> & { parentId: string }): Promise<CreateReplyResponse> {
-    return this.request('POST', '/comments', { ...input, projectKey: this.projectKey });
+    return this.change('POST', '/comments', { ...input, projectKey: this.projectKey });
   }
 
   private withKey(path: string): string {
@@ -135,11 +148,11 @@ export class WidgetApi {
   }
 
   updateComment(id: string, patch: { body?: string; status?: 'open' | 'resolved'; inReview?: boolean; screenshotPath?: string }): Promise<UpdateCommentResponse> {
-    return this.request('PATCH', this.withKey(`/comments/${encodeURIComponent(id)}`), patch);
+    return this.change('PATCH', this.withKey(`/comments/${encodeURIComponent(id)}`), patch);
   }
 
   deleteComment(id: string): Promise<{ ok: true }> {
-    return this.request('DELETE', this.withKey(`/comments/${encodeURIComponent(id)}`));
+    return this.change('DELETE', this.withKey(`/comments/${encodeURIComponent(id)}`));
   }
 
   async upload(image: Blob): Promise<UploadResponse> {

@@ -60,6 +60,9 @@ class Widget {
   /** Members only: the project's versions, and the one on screen (null: the current one). */
   private versions: WidgetVersionsResponse | null = null;
   private viewing: number | null = null;
+  /** What the mounted app was given; a new key remounts it with other comments. */
+  private shown: { key: string; comments: CommentDTO[] } = { key: '', comments: [] };
+  private views = 0;
   /** Set when a review link has just started a guest session. */
   firstRun = false;
   /** Who the sign-in button greets: "Continue as <name>". */
@@ -120,6 +123,17 @@ class Widget {
     if (comments) this.showApp(session, comments);
   }
 
+  /** Picks up a round started elsewhere. The app stays mounted, so nothing typed is lost. */
+  async refreshVersions(): Promise<void> {
+    const session = this.session;
+    if (session?.kind !== 'member') return;
+    const before = this.api.writes;
+    const versions = await this.api.versions();
+    if (this.session !== session || this.api.writes !== before || versions.current === this.versions?.current) return;
+    this.versions = versions;
+    this.renderApp(session);
+  }
+
   /** Starts the next round and shows it: the open comments have moved there. */
   async startRound(name: string): Promise<void> {
     const session = this.session;
@@ -143,13 +157,19 @@ class Widget {
   }
 
   showApp(session: Session, comments: CommentDTO[]) {
-    const { host, mount } = this.ensureMount();
     if (session.token !== this.session?.token) forgetViewers();
     this.session = session;
+    // Every new list (another path or version) remounts the app with those comments.
+    this.shown = { key: String(++this.views), comments };
+    this.renderApp(session);
+    this.firstRun = false;
+  }
+
+  private renderApp(session: Session) {
+    const { host, mount } = this.ensureMount();
     render(
       <App
-        // A new path or version remounts the app with those comments.
-        key={`${location.pathname}#${this.viewing ?? this.versions?.current ?? 'current'}`}
+        key={this.shown.key}
         api={this.api}
         host={host}
         session={session}
@@ -159,8 +179,9 @@ class Widget {
           this.showVersion(n).catch(() => {});
         }}
         onNewRound={(name) => this.startRound(name)}
+        onRefreshVersions={() => this.refreshVersions()}
         onSignOut={() => this.signOut()}
-        initialComments={comments}
+        initialComments={this.shown.comments}
         firstRun={this.firstRun}
         onSessionChange={(next) => {
           this.session = next;
@@ -169,7 +190,6 @@ class Widget {
       />,
       mount,
     );
-    this.firstRun = false;
   }
 
   /** Single-page navigation: fetch the new path's comments. A later navigation wins. */

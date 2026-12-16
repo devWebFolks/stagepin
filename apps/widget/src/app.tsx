@@ -2,6 +2,7 @@ import { avatarColor, initial } from './initial';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
+import { watchLive } from '@stagepin/shared/live';
 import type { CommentDTO, CommentReplyDTO, WidgetVersionsResponse } from '@stagepin/shared/schemas';
 import type { WidgetApi } from './api';
 import { captureViewport } from './auto-capture';
@@ -72,6 +73,8 @@ type Props = {
   viewing: number | null;
   onVersion: (number: number) => void;
   onNewRound: (name: string) => Promise<void>;
+  /** Members only: looks for a round started elsewhere, such as in the dashboard. */
+  onRefreshVersions: () => Promise<void>;
   onSignOut: () => void;
   /** A guest who has just arrived by the review link: start in Comment mode. */
   firstRun: boolean;
@@ -113,6 +116,11 @@ function place(comment: CommentDTO, element: Element | undefined): Placement {
 
 // ---- list updates shared by "this page" and "all pages" ----
 
+/** The same list object when nothing changed, so the pins are not looked up again. */
+function keepIfSame<T extends CommentDTO[] | null>(prev: T, next: CommentDTO[]): T | CommentDTO[] {
+  return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+}
+
 function replaceRoot(list: CommentDTO[], updated: CommentDTO): CommentDTO[] {
   return list.map((c) => (c.id === updated.id ? updated : c));
 }
@@ -129,7 +137,7 @@ function removeAny(list: CommentDTO[], id: string): CommentDTO[] {
   return list.filter((c) => c.id !== id).map((c) => (c.replies.some((r) => r.id === id) ? { ...c, replies: c.replies.filter((r) => r.id !== id) } : c));
 }
 
-export function App({ api, host, session: initialSession, initialComments, onSessionChange, versions, viewing, onVersion, onNewRound, onSignOut, firstRun }: Props) {
+export function App({ api, host, session: initialSession, initialComments, onSessionChange, versions, viewing, onVersion, onNewRound, onRefreshVersions, onSignOut, firstRun }: Props) {
   // An earlier round is a record of a past round: it can be read, not changed.
   const readOnly = viewing !== null;
   const viewingName = versions?.versions.find((v) => v.number === viewing)?.name ?? `Round ${viewing}`;
@@ -343,6 +351,31 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     };
   }, [panelOpen, scope]);
 
+  // What others do here or in the dashboard shows up without a reload: in Comment mode on
+  // a timer and on coming back to the tab, and once when Comment mode is turned on.
+  const listsAll = panelOpen && scope === 'all';
+  const refresh = useRef<() => Promise<void>>(async () => undefined);
+  refresh.current = async () => {
+    const path = location.pathname;
+    const before = api.writes;
+    const [{ comments: fresh }] = await Promise.all([
+      listsAll ? api.listAll() : api.listComments(path),
+      onRefreshVersions().catch(() => undefined),
+    ]);
+    // A change made here meanwhile may be newer than this answer; the page may be another one.
+    if (api.writes !== before || location.pathname !== path) return;
+    setComments((prev) => keepIfSame(prev, listsAll ? fresh.filter((c) => c.pagePath === path) : fresh));
+    if (listsAll) setAll((prev) => keepIfSame(prev, fresh));
+  };
+  const justLoaded = useRef(true);
+  useEffect(() => {
+    const first = justLoaded.current;
+    justLoaded.current = false;
+    if (!commenting) return;
+    if (!first) refresh.current().catch(() => undefined);
+    return watchLive(() => refresh.current());
+  }, [commenting]);
+
   const ensureProfile = async (profile?: GuestProfile) => {
     if (!profile) return;
     const me = await api.updateGuest(profile.name, profile.email);
@@ -547,7 +580,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
                 console.warn('[stagepin] automatic screenshot failed', err);
               }
             }
-            update((list) => [...list, comment]);
+            // A background refresh may have brought it in while the screenshot was on its way.
+            update((list) => (list.some((c) => c.id === comment.id) ? replaceRoot(list, comment) : [...list, comment]));
             endHint();
             setDraft(null);
           }}

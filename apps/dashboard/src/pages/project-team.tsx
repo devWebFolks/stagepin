@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { errorText } from '@/lib/errors';
+import { useLive } from '@/lib/live';
 import { formatDay, formatRelative } from '@/lib/format';
 
 /**
@@ -38,6 +39,13 @@ export function Team({ project }: { project: ProjectDTO }) {
       .then(setTeam)
       .catch((err) => setError(errorText(err, 'Could not load the team')));
   }, [project.id]);
+  useLive(async () => {
+    const next = await api<ProjectTeamResponse>('GET', `/projects/${project.id}/team`);
+    return () => {
+      setError(null);
+      setTeam(next);
+    };
+  });
 
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!team) return <TableSkeleton rows={3} />;
