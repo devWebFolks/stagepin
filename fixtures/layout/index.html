@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- What a page can lay out by the window itself: fixed, absolute, 100vh and 100vw boxes. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Layout fixture</title>
+  <style>
+    * { box-sizing: border-box; }
+    html { height: 100%; }
+    body { margin: 0; min-height: 100%; font: 16px/1.5 Arial, sans-serif; color: #1a1a1a; }
+    .nav { position: fixed; top: 0; left: 0; width: 100%; z-index: 10; display: flex; justify-content: space-between; padding: 16px 24px; background: #0f172a; color: #fff; }
+    .promo { position: fixed; left: 24px; right: 24px; top: 72px; padding: 8px 16px; background: #fde68a; transition: all 0.3s; }
+    .badge { position: absolute; left: 0; top: 140px; padding: 4px 12px; background: #16a34a; color: #fff; }
+    .chat { position: fixed; right: 24px; bottom: 24px; width: 56px; height: 56px; border-radius: 50%; background: #2563eb; }
+    .cookies { position: fixed; left: 24px; bottom: 24px; width: 320px; padding: 16px; background: #fff; border: 1px solid #ccc; }
+    .drawer { position: fixed; left: 0; top: 0; width: 280px; height: 100vh; background: #f1f5f9; transform: translateX(-100%); }
+    .hero { min-height: 100vh; display: flex; flex-direction: column; justify-content: space-between; padding: 200px 40px 0; background: #e0e7ff; }
+    .hero p { margin: 0; }
+    .wide { width: 100vw; margin-left: calc(50% - 50vw); padding: 60px 40px; background: #fecaca; }
+    .content { max-width: 900px; margin: 0 auto; padding: 60px 24px; }
+    .content p { margin: 0 0 500px; }
+    .end { margin: 0 !important; }
+  </style>
+  <script defer src="/review.js" data-project="proj_dev0000000000001"></script>
+</head>
+<body>
+  <div class="nav"><b>Layout</b><span class="nav-end">Contact</span></div>
+  <div class="promo">Inset by 24 px on both sides</div>
+  <div class="badge">Absolute</div>
+  <section class="hero"><h1>As tall as the window</h1><p class="hero-end">At the bottom of the first screen</p></section>
+  <div class="content"><div class="wide">As wide as the window</div><p>Text</p><p class="end">The last line</p></div>
+  <div class="chat"></div>
+  <div class="cookies">Cookies, at the bottom left</div>
+  <div class="drawer">A closed drawer</div>
+</body>
+</html>

@@ -16,10 +16,10 @@ async function viaResend(env: Env, mail: Mail): Promise<void> {
 
 const logOnly = (env: Env) => !env.RESEND_API_KEY && env.ENVIRONMENT === 'development';
 
-/** Sends an email to the team. In development without a key, logs it instead. */
+/** Sends an email to the team or a client. In development without a key, logs it instead. */
 export async function sendMail(env: Env, mail: Mail): Promise<void> {
   if (logOnly(env)) {
-    console.log(`[mail] digest to=${mail.to.join(',')} subject=${mail.subject}`);
+    console.log(`[mail] notice to=${mail.to.join(',')} subject=${mail.subject}`);
     return;
   }
   await viaResend(env, mail);

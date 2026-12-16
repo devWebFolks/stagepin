@@ -22,9 +22,9 @@ function lateInFrame<T>(run: () => T): Promise<T> {
 }
 
 /** Screenshot of the visible viewport without the widget, with the commented element outlined. */
-export async function captureViewport(host: HTMLElement, mark?: Element | null): Promise<Blob> {
+export async function captureViewport(host: HTMLElement, mark: Element | null, room: { left: number; bottom: number }): Promise<Blob> {
   const capture = await loadSibling<CaptureViewport>('review-capture.js', '__stagepinCapture');
   // Wrapped, or the promise would wait for the drawing inside the frame.
-  const { shot } = await lateInFrame(() => ({ shot: capture(host, mark) }));
+  const { shot } = await lateInFrame(() => ({ shot: capture(host, mark, room) }));
   return shot;
 }

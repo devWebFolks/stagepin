@@ -31,9 +31,9 @@ type Props = {
 };
 
 /**
- * Outside Comment mode: a small pill with the switch, so the page stays clean. In Comment
- * mode the pill grows into a floating toolbar, as wide as its tools: the comments, people,
- * sharing and the account. The switch is the same element in both.
+ * Outside Comment mode: a small floating pill with the switch, so the page stays clean. In
+ * Comment mode the pill opens into a bar along the bottom edge, below the page: the comments,
+ * people, sharing and the account. The switch is the same element in both.
  */
 export function Toolbar(props: Props) {
   const { commenting, openCount, panelOpen, viewers } = props;

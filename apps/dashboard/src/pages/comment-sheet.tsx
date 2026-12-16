@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -10,7 +10,8 @@ import {
   EyeOffIcon,
   RotateCcwIcon,
 } from 'lucide-react';
-import type { CommentDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
+import { splitMentions } from '@stagepin/shared/mentions';
+import type { CommentDTO, MentionDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { InReviewLine, ResolvedLine, StatusBadges, environmentLines } from './comment-parts';
 import { ErrorText } from '@/components/page';
@@ -109,6 +110,7 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                 avatar={thread?.authorAvatar ?? row.authorAvatar}
                 at={row.createdAt}
                 body={thread?.body ?? row.body ?? ''}
+                mentions={thread?.mentions}
               />
 
               {error && <ErrorText>{error}</ErrorText>}
@@ -152,7 +154,12 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                       {thread.replies.length} {thread.replies.length === 1 ? 'reply' : 'replies'}
                     </h3>
                     {thread.replies.map((r) => (
-                      <Message key={r.id} name={r.authorName} avatar={r.authorAvatar} at={r.createdAt} body={r.body} />
+                      <Message key={r.id} name={r.authorName} avatar={r.authorAvatar} at={r.createdAt} body={r.body} mentions={r.mentions}>
+                        <Attachments
+                          base={`/projects/${projectId}/comments/${r.id}`}
+                          comment={{ number: row.number, imageCount: r.imageCount ?? 0, hasScreenshot: false }}
+                        />
+                      </Message>
                     ))}
                   </section>
                 )
@@ -197,6 +204,8 @@ function Message({
   avatar,
   at,
   body,
+  mentions = [],
+  children,
 }: {
   name: string;
   /** A client's email, shown to the team next to the name. */
@@ -204,6 +213,9 @@ function Message({
   avatar?: string | null | undefined;
   at: string;
   body: string;
+  /** People pinged in the text. Missing from an older API. */
+  mentions?: MentionDTO[] | undefined;
+  children?: ReactNode;
 }) {
   return (
     <article className="flex gap-3">
@@ -220,7 +232,18 @@ function Message({
             {formatRelative(at)}
           </time>
         </p>
-        <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{body}</p>
+        <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
+          {splitMentions(body, mentions.map((m) => m.name)).map((part, i) =>
+            part.name ? (
+              <span key={i} className="font-medium text-primary">
+                {part.text}
+              </span>
+            ) : (
+              part.text
+            ),
+          )}
+        </p>
+        {children}
       </div>
     </article>
   );

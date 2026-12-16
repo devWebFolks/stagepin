@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { API, center, DASHBOARD, DEV_EMAIL, signInDashboard, widgetSignIn, openThread, pickMode, hidePanel } from './helpers';
+import { API, center, DASHBOARD, DEV_EMAIL, signInDashboard, widgetSignIn, openThread, pickMode, hidePanel, showPanel } from './helpers';
 
 // Every comment gets a picture of the visible viewport (without the widget), silently; the
 // project's owner can turn that off. The reviewer can add up to five images of their own.
@@ -155,6 +155,23 @@ test('the owner turns it off in the project settings and the next comment has no
   await page.reload();
 });
 
+test('with the sidebar open the screenshot shows the page without the room beside it', async () => {
+  await showPanel(page);
+  await page.waitForTimeout(600);
+  const target = page.locator('a[href="/work/case-2"]').first();
+  await target.scrollIntoViewIfNeeded();
+  const { x, y } = await center(target);
+  await page.mouse.click(x, y);
+  const attached = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments/`) && r.request().method() === 'PATCH');
+  const comment = await post('Beside the sidebar');
+  await attached;
+  const thread = await openThread(page, comment.number);
+  const shot = thread.getByRole('img', { name: 'Screenshot attached to the comment' });
+  await expect.poll(() => shot.evaluate((img: HTMLImageElement) => Math.round((100 * img.naturalWidth) / Math.max(1, img.naturalHeight)))).toBe(130);
+  await thread.getByRole('button', { name: 'Close comment' }).click();
+  await hidePanel(page);
+});
+
 test('up to five images go with one comment, and any of them can be taken out again', async () => {
   const png = (name: string) => ({
     name,
@@ -193,7 +210,8 @@ for (const [file, target] of [
 ] as const) {
   test(`an added ${file} is converted and attached`, async () => {
     await openComposerOn(target);
-    await expect(page.getByRole('button', { name: 'Add images' })).toBeVisible();
+    await page.getByRole('textbox', { name: 'Comment' }).fill('A photo');
+    await expect(page.getByRole('button', { name: 'Add images' })).toBeEnabled();
     await page.getByLabel('Image files').setInputFiles(fileURLToPath(new URL(`./assets/${file}`, import.meta.url)));
     await expect(page.getByRole('img', { name: 'Image 1 to attach' })).toBeVisible({ timeout: 15_000 });
     const uploaded = page.waitForRequest((r) => r.url().startsWith(`${API}/v1/uploads`) && r.method() === 'POST');

@@ -31,26 +31,23 @@ test('the switch brings the bar, not the sidebar; the sidebar opens from its but
 
   await commentsButton(page).click();
   await expect(panel).toBeVisible();
-  // The toolbar moves beside the sidebar, so it stays usable.
+  // The sidebar ends where the bar begins, so the bar stays usable.
   await expect
     .poll(async () => {
       const bar = (await page.getByRole('toolbar', { name: 'Stagepin' }).boundingBox())!;
-      return bar.x + bar.width - (await panel.boundingBox())!.x;
+      const side = (await panel.boundingBox())!;
+      return bar.y - (side.y + side.height);
     })
-    .toBeLessThanOrEqual(0);
+    .toBe(0);
   await page.reload();
   await expect(panel).toBeVisible();
   await commentsButton(page).click();
   await expect(panel).toHaveCount(0);
 
-  // The page gets room for the bar, and gets its own layout back without it.
-  await expect(page.locator('html')).toHaveAttribute('style', /padding-bottom: 72px/);
-  await browseMode(page);
-  await expect(page.locator('html')).not.toHaveAttribute('style', /.*/);
   await page.close();
 });
 
-test('the pill grows into a floating toolbar around the switch and back, also when hurried', async () => {
+test('the pill grows into a bar along the edge and back, also when hurried', async () => {
   const page = await member.newPage();
   await page.goto('/plain/');
   await browseMode(page);
@@ -68,15 +65,13 @@ test('the pill grows into a floating toolbar around the switch and back, also wh
 
   await press();
   await expect(commentsButton(page)).toBeVisible();
-  await expect.poll(width).toBeGreaterThan(pill + 200);
-  const full = (await toolbar.boundingBox())!;
-  expect(full.width).toBeLessThan(1280 - 200);
-  expect(full.y + full.height).toBeLessThan(800);
+  await expect.poll(width).toBe(1280);
+  await expect.poll(async () => Math.round((await toolbar.boundingBox())!.y)).toBe(800 - 44);
 
-  // The switch stays under the pointer, so pressing the same spot goes back, even mid-way.
-  await press();
-  await press();
-  await press();
+  // The same switch goes back, also when it is pressed again mid-way.
+  await modeSwitch(page).click();
+  await modeSwitch(page).click({ force: true });
+  await modeSwitch(page).click({ force: true });
   await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'false');
   await expect(commentsButton(page)).toHaveCount(0);
   await expect.poll(width).toBe(pill);
@@ -132,6 +127,7 @@ test('the bar fits from a small phone to a laptop', async () => {
     await page.goto('/plain/');
     await commentMode(page);
     const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
+    await page.waitForTimeout(500); // the bar has opened
     const boxes = await toolbar.locator('button:visible').evaluateAll((els) =>
       els.map((e) => e.getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right })),
     );

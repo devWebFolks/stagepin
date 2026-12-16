@@ -5,12 +5,14 @@ import {
   type CommentReplyDTO,
   type CommentStatus,
   type InReviewDTO,
+  type MentionDTO,
   type PageCount,
   type ProjectCommentRow,
   type ResolvedByDTO,
 } from '@stagepin/shared/schemas';
 import { browserLabel, deviceLabel, osLabel } from '@stagepin/shared/context';
 import type { Env, WidgetPrincipal } from './env';
+import type { Person } from './people';
 import { avatarPath } from './profile';
 
 export type CommentRow = {
@@ -30,6 +32,8 @@ export type CommentRow = {
   context: string | null;
   screenshot_path: string | null;
   image_count: number;
+  /** JSON list of { id, name }, or null. */
+  mentions: string | null;
   created_at: string;
   /** The member author's avatar version, looked up from users; null for guests. */
   author_avatar_v: string | null;
@@ -75,6 +79,7 @@ const RESOLVER = `(SELECT COALESCE(ru.display_name, split_part(ru.email, '@', 1)
 const COLUMNS = `id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
   author_name, body, status, resolved_at, anchor, context, screenshot_path, created_at,
   (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = comments.id) AS image_count,
+  (SELECT json_agg(json_build_object('id', cm.person_id, 'name', cm.name))::text FROM comment_mentions cm WHERE cm.comment_id = comments.id) AS mentions,
   (SELECT u.avatar_updated_at FROM users u WHERE u.id = comments.author_user_id) AS author_avatar_v,
   (SELECT ag.client_id FROM guests ag WHERE ag.id = comments.author_guest_id) AS author_client_id,
   resolved_by, resolved_by_guest, review_by, review_at, ${RESOLVER}`;
@@ -101,6 +106,12 @@ function parseContext(raw: string | null) {
   return parsed.success ? parsed.data : null;
 }
 
+function mentionsOf(row: CommentRow, viewer: Author): MentionDTO[] {
+  const me = 'userId' in viewer ? viewer.userId : viewer.clientId;
+  const list = JSON.parse(row.mentions ?? '[]') as { id: string; name: string }[];
+  return list.map(({ id, name }) => ({ name, isYou: id === me }));
+}
+
 function toReply(row: CommentRow, viewer: Author): CommentReplyDTO {
   return {
     id: row.id,
@@ -109,6 +120,8 @@ function toReply(row: CommentRow, viewer: Author): CommentReplyDTO {
     authorKind: row.author_user_id ? 'member' : 'guest',
     authorAvatar: avatarPath(row.author_user_id, row.author_avatar_v),
     body: row.body,
+    imageCount: row.image_count,
+    mentions: mentionsOf(row, viewer),
     createdAt: row.created_at,
     mine: isMine(row, viewer),
   };
@@ -132,6 +145,7 @@ function toRoot(row: CommentRow, replies: CommentReplyDTO[], viewer: Author): Co
     context: parseContext(row.context),
     hasScreenshot: row.screenshot_path !== null,
     imageCount: row.image_count,
+    mentions: mentionsOf(row, viewer),
     createdAt: row.created_at,
     mine: isMine(row, viewer),
     replies,
@@ -226,6 +240,28 @@ export function replyDto(row: CommentRow, viewer: Author): CommentReplyDTO {
   return toReply(row, viewer);
 }
 
+/** The images and mentions of the comment in `saved`, inserted in the same statement, so it never loses them halfway. */
+const EXTRAS = `images AS (INSERT INTO comment_images (comment_id, position, object_key)
+     SELECT saved.id, i.n - 1, i.object_key
+       FROM saved, jsonb_array_elements_text(?::jsonb) WITH ORDINALITY AS i(object_key, n)),
+     pings AS (INSERT INTO comment_mentions (comment_id, person_id, user_id, client_id, name)
+     SELECT saved.id, m.id, CASE WHEN m.member THEN m.id END, CASE WHEN NOT m.member THEN m.id END, m.name
+       FROM saved, jsonb_to_recordset(?::jsonb) AS m(id TEXT, member BOOLEAN, name TEXT))`;
+
+type Extras = { imagePaths: string[]; mentions: Person[] };
+
+const extraValues = ({ imagePaths, mentions }: Extras) => [
+  JSON.stringify(imagePaths),
+  JSON.stringify(mentions.map((m) => ({ id: m.id, member: m.isMember, name: m.name }))),
+];
+
+/** The statement cannot see the rows it has just inserted next to the comment. */
+const withExtras = (row: CommentRow, { imagePaths, mentions }: Extras): CommentRow => ({
+  ...row,
+  image_count: imagePaths.length,
+  mentions: JSON.stringify(mentions.map(({ id, name }) => ({ id, name }))),
+});
+
 export type NewRoot = {
   projectId: string;
   pageUrl: string;
@@ -236,27 +272,23 @@ export type NewRoot = {
   anchor: unknown;
   context: unknown;
   screenshotPath: string | null;
-  imagePaths: string[];
-};
+} & Extras;
 
 /**
  * Inserts a root comment. Its number comes from the project's counter, taken in the same
  * statement: numbers are unique per project across all review links, never reused, and
  * concurrent posts queue on the project row instead of colliding.
- * Its images go in with it, so a comment never loses them halfway.
  */
 export async function insertRoot(env: Env, input: NewRoot): Promise<CommentDTO> {
   const row = await env.DB.prepare(
     `WITH seq AS (UPDATE projects SET comment_seq = comment_seq + 1 WHERE id = ? RETURNING comment_seq),
-     root AS (INSERT INTO comments (id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
+     saved AS (INSERT INTO comments (id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
                            author_name, body, status, anchor, context, screenshot_path)
      SELECT ?, ?, NULL, seq.comment_seq, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?
        FROM seq
      RETURNING ${COLUMNS}),
-     images AS (INSERT INTO comment_images (comment_id, position, object_key)
-     SELECT root.id, i.n - 1, i.object_key
-       FROM root, jsonb_array_elements_text(?::jsonb) WITH ORDINALITY AS i(object_key, n))
-     SELECT * FROM root`,
+     ${EXTRAS}
+     SELECT * FROM saved`,
   )
     .bind(
       input.projectId,
@@ -271,12 +303,11 @@ export async function insertRoot(env: Env, input: NewRoot): Promise<CommentDTO> 
       JSON.stringify(input.anchor),
       input.context === undefined ? null : JSON.stringify(input.context),
       input.screenshotPath,
-      JSON.stringify(input.imagePaths),
+      ...extraValues(input),
     )
     .first<CommentRow>();
   if (!row) throw new Error('Insert returned no row');
-  // The statement cannot see the images it has just inserted.
-  return toRoot({ ...row, image_count: input.imagePaths.length }, [], input.author);
+  return toRoot(withExtras(row, input), [], input.author);
 }
 
 export type NewReply = {
@@ -286,14 +317,16 @@ export type NewReply = {
   body: string;
   context: unknown;
   screenshotPath: string | null;
-};
+} & Extras;
 
 export async function insertReply(env: Env, input: NewReply): Promise<CommentReplyDTO> {
   const row = await env.DB.prepare(
-    `INSERT INTO comments (id, project_id, parent_id, page_url, page_path, author_user_id, author_guest_id,
+    `WITH saved AS (INSERT INTO comments (id, project_id, parent_id, page_url, page_path, author_user_id, author_guest_id,
                            author_name, body, context, screenshot_path)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     RETURNING ${COLUMNS}`,
+     RETURNING ${COLUMNS}),
+     ${EXTRAS}
+     SELECT * FROM saved`,
   )
     .bind(
       crypto.randomUUID(),
@@ -307,10 +340,11 @@ export async function insertReply(env: Env, input: NewReply): Promise<CommentRep
       input.body,
       input.context === undefined ? null : JSON.stringify(input.context),
       input.screenshotPath,
+      ...extraValues(input),
     )
     .first<CommentRow>();
   if (!row) throw new Error('Insert returned no row');
-  return toReply(row, input.author);
+  return toReply(withExtras(row, input), input.author);
 }
 
 /** Comment writes by one author in the last minute, for the per-token rate limit. */

@@ -39,4 +39,4 @@ export function pinHash(n: number): string {
 }
 
 /** Height of the bar at the bottom in Comment mode. Keep in step with `--bar` in styles.ts. */
-export const BAR_HEIGHT = 72;
+export const BAR_HEIGHT = 44;

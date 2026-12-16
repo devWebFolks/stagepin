@@ -198,15 +198,13 @@ describe('screenshots', () => {
     const post = (extra: Record<string, unknown>) =>
       widget('POST', '/comments', guestA, { projectKey: project.publicKey, pageUrl: `${STAGING}/p/`, body: 'x', anchor, ...extra });
 
-    // Six, the same one twice, somebody else's, or on a reply: refused, and nothing is used up.
+    // Six, the same one twice or somebody else's: refused, and nothing is used up.
     const foreign = await send(guestB);
-    const parent = await root(guestA);
     for (const extra of [
       { imagePaths: [...paths, await send(guestA)] },
       { imagePaths: [paths[0], paths[0]] },
       { imagePaths: [paths[0]], screenshotPath: paths[0] },
       { imagePaths: [paths[0], foreign] },
-      { imagePaths: [paths[0]], parentId: parent.id, anchor: undefined },
     ]) {
       expect((await post(extra)).body.error.code).toBe('validation');
     }

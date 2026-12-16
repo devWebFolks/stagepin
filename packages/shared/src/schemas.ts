@@ -1,6 +1,7 @@
 import { z } from 'zod';
 // By package name: the test server runs this file as it is, and Node needs a full path otherwise.
 import { MAX_IMAGES } from '@stagepin/shared/attachments';
+import { MAX_MENTIONS } from '@stagepin/shared/mentions';
 import type { Anchor } from './anchor/types';
 import type { Context } from './context';
 
@@ -137,10 +138,11 @@ export const CreateCommentSchema = z
     anchor: AnchorSchema.optional(),
     context: ContextSchema.optional(),
     screenshotPath: z.string().regex(SCREENSHOT_PATH).optional(),
-    /** Images the reviewer added, root comments only. */
+    /** Images the author added. */
     imagePaths: z.array(z.string().regex(SCREENSHOT_PATH)).max(MAX_IMAGES, `A comment can have up to ${MAX_IMAGES} images`).optional(),
+    /** Ids from GET /people of those pinged with "@Name" in the body. */
+    mentions: z.array(z.uuid()).max(MAX_MENTIONS, `A comment can mention up to ${MAX_MENTIONS} people`).optional(),
   })
-  .refine((v) => !v.parentId || !v.imagePaths?.length, { message: 'Replies cannot have images', path: ['imagePaths'] })
   .refine((v) => {
     const paths = [...(v.imagePaths ?? []), ...(v.screenshotPath ? [v.screenshotPath] : [])];
     return new Set(paths).size === paths.length;
@@ -157,6 +159,9 @@ export type CommentStatus = 'open' | 'resolved';
 
 export type AuthorKind = 'member' | 'guest';
 
+/** Someone pinged in a text, under the name that stands in it after the @. */
+export type MentionDTO = { name: string; isYou: boolean };
+
 export type CommentReplyDTO = {
   id: string;
   parentId: string;
@@ -165,6 +170,9 @@ export type CommentReplyDTO = {
   /** Avatar path under the API base (`/v1/avatars/...`), or null for guests and members without one. */
   authorAvatar: string | null;
   body: string;
+  /** Images the author added and people they mentioned. Absent from an older API. */
+  imageCount?: number;
+  mentions?: MentionDTO[];
   createdAt: string;
   /** True when the caller wrote it. */
   mine: boolean;
@@ -200,6 +208,7 @@ export type CommentDTO = {
   hasScreenshot: boolean;
   /** Images the reviewer added, without the automatic screenshot. Absent from an older API. */
   imageCount?: number;
+  mentions?: MentionDTO[];
   createdAt: string;
   mine: boolean;
   replies: CommentReplyDTO[];
@@ -458,6 +467,18 @@ export type ViewerDTO = {
   seenAt: string;
 };
 export type ViewersResponse = { viewers: ViewerDTO[] };
+
+// ---- People to mention ----
+
+/** Someone who can be pinged with @: the project's team, and clients who gave an email. */
+export type PersonDTO = {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  isMember: boolean;
+  isYou: boolean;
+};
+export type PeopleResponse = { people: PersonDTO[] };
 
 // ---- Dashboard comments table ----
 

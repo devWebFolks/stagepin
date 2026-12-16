@@ -17,6 +17,7 @@ import {
   type GuestSessionResponse,
   type ListCommentsResponse,
   type ListPagesResponse,
+  type PeopleResponse,
   SHARE_LINK_LABEL,
   type ShareTokenResponse,
   type ViewersResponse,
@@ -46,6 +47,7 @@ import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, setCors, type Ctx } from '../http';
 import { markWidgetSeen, requireWidgetProject } from '../projects';
+import { listPeople, mentionedPeople, notifyMentioned, personDto } from '../people';
 import { notifySlack } from '../slack';
 import { listViewers, markViewing } from '../viewers';
 
@@ -160,6 +162,14 @@ widgetRoutes.post('/viewers', async (c) => {
   return c.json<ViewersResponse>({ viewers: await listViewers(c.env, principal) });
 });
 
+// Who can be pinged with @ in a comment.
+widgetRoutes.get('/people', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  const viewer = authorOf(principal);
+  return c.json<PeopleResponse>({ people: (await listPeople(c.env, project)).map((p) => personDto(p, viewer)) });
+});
+
 widgetRoutes.get('/comments', async (c) => {
   const query = parse(ListCommentsQuerySchema, {
     projectKey: c.req.query('projectKey'),
@@ -192,6 +202,9 @@ widgetRoutes.post('/comments', async (c) => {
     await requireOwnUpload(c.env, project.id, author, path);
   }
   const { name, email: authorEmail } = await authorIdentity(c.env, principal);
+  const mentions = await mentionedPeople(c.env, project, input.body, input.mentions ?? []);
+  const ping = (number: number, pageUrl: string) =>
+    notifyMentioned(c.env, { project, people: mentions, author, authorName: name, body: input.body, number, pageUrl });
 
   if (input.parentId !== undefined) {
     const root = await commentFor(c, project.id, input.parentId);
@@ -203,7 +216,10 @@ widgetRoutes.post('/comments', async (c) => {
       body: input.body,
       context: input.context,
       screenshotPath: input.screenshotPath ?? null,
+      imagePaths,
+      mentions,
     });
+    ping(root.number ?? 0, root.page_url);
     notifySlack(c.env, {
       projectId: project.id,
       projectName: project.name,
@@ -235,7 +251,9 @@ widgetRoutes.post('/comments', async (c) => {
     context: input.context,
     screenshotPath: input.screenshotPath ?? null,
     imagePaths,
+    mentions,
   });
+  ping(comment.number, pageUrl.toString());
   notifySlack(c.env, {
     projectId: project.id,
     projectName: project.name,

@@ -3,10 +3,14 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { browserLabel, deviceLabel, osLabel, viewportLabel } from '@stagepin/shared/context';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
+import { BodyText } from './body-text';
+import { useHeight } from './composer';
 import { useFocusTrap } from './focus';
 import { EyeIcon, InReviewLine, type CardActions, type PlacementStatus } from './panel';
 import { BAR_HEIGHT, errorMessage, exactTime, relativeTime } from './util';
+import { useImages } from './images';
 import { looksLikeEmail, type GuestProfile } from './session';
+import { WriteField, type LoadPeople } from './write-field';
 
 const WIDTH = 360;
 const PIN = 30;
@@ -38,8 +42,8 @@ function useImage(path: string, load: Load) {
   return { url, failed };
 }
 
-/** The images added to a comment and its automatic screenshot: one large, several as tiles. */
-function Attachments({ comment, load }: { comment: CommentDTO; load: Load }) {
+/** The images added to a comment or a reply, and a comment's automatic screenshot: one large, several as tiles. */
+function Attachments({ comment, load }: { comment: { imageCount?: number; hasScreenshot: boolean }; load: Load }) {
   const [open, setOpen] = useState<number | null>(null);
   const list = attachmentsOf(comment);
   if (list.length === 0) return null;
@@ -198,8 +202,9 @@ function Reply({ reply, isMember, actions }: { reply: CommentReplyDTO; isMember:
             }}
           />
         ) : (
-          <p class="body">{reply.body}</p>
+          <BodyText text={reply.body} mentions={reply.mentions} />
         )}
+        <Attachments comment={{ imageCount: reply.imageCount ?? 0, hasScreenshot: false }} load={(path) => actions.loadImage(reply.id, path)} />
         {!editing && (reply.mine || isMember) && (
           <div class="actions">
             {reply.mine && (
@@ -228,8 +233,8 @@ type ThreadProps = {
   /** Where the comment's pin tip is in the viewport, when it is on screen. */
   pin: { x: number; y: number } | null;
   status: PlacementStatus;
-  /** Right edge the popover must stay inside (the viewport, minus the open sidebar). */
-  rightEdge: number;
+  /** Left edge the popover must stay inside: where the open sidebar ends. */
+  leftEdge: number;
   isMember: boolean;
   /** A guest who has not given a name and an email yet: the reply asks for them. */
   needsProfile: boolean;
@@ -239,6 +244,7 @@ type ThreadProps = {
   /** Avatar path of the person writing, when they are a member with a picture. */
   myAvatar?: string | null;
   actions: CardActions;
+  loadPeople: LoadPeople;
   onClose: () => void;
 };
 
@@ -250,10 +256,11 @@ function clamp(value: number, min: number, max: number): number {
  * The comment popover next to its pin: the whole thread, the reply field, and the
  * actions on the comment. The sidebar only lists comments; reading and replying happen here.
  */
-export function Thread({ comment: c, pin, status, rightEdge, isMember, needsProfile, profile, myName, myAvatar, actions, onClose }: ThreadProps) {
+export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfile, profile, myName, myAvatar, actions, loadPeople, onClose }: ThreadProps) {
   const [editing, setEditing] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [replyBody, setReplyBody] = useState('');
+  const images = useImages();
+  const textRef = useRef<HTMLTextAreaElement>(null);
   const [name, setName] = useState(profile?.name ?? '');
   const [email, setEmail] = useState(profile?.email ?? '');
   const profileReady = !needsProfile || (name.trim().length > 0 && looksLikeEmail(email));
@@ -284,19 +291,11 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, needsProf
     }
   };
 
-  const sendReply = () => {
-    const body = replyBody.trim();
-    if (busy || !body || !profileReady) return;
-    void run(async () => {
-      await actions.reply(c, body, needsProfile ? { name: name.trim(), email: email.trim() } : undefined);
-      setReplyBody('');
-    }, 'Could not send the reply');
-  };
-
   // Beside the pin: to its right when there is room, otherwise to its left. Without a
   // pin on screen (hidden element, lost location) it sits at the top of the free area.
   const width = Math.min(WIDTH, window.innerWidth - 2 * EDGE);
-  const height = ref.current?.offsetHeight ?? 320;
+  const height = useHeight(ref, 320);
+  const rightEdge = window.innerWidth;
   let left: number;
   let top: number;
   if (pin) {
@@ -307,18 +306,19 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, needsProf
     left = rightEdge - width - 2 * EDGE;
     top = 72;
   }
-  left = clamp(left, EDGE, rightEdge - width - EDGE);
+  left = clamp(left, leftEdge + EDGE, rightEdge - width - EDGE);
   top = clamp(top, EDGE, window.innerHeight - BAR_HEIGHT - height - EDGE);
 
   const canDelete = c.mine || isMember;
   return (
     <section
       ref={ref}
-      class="thread"
+      class={`thread${images.dragging ? ' dragging' : ''}`}
       role="dialog"
       aria-label={`Comment ${c.number} thread`}
       tabIndex={-1}
       style={{ left: `${left}px`, top: `${top}px`, width: `${width}px` }}
+      {...images.drop}
     >
       <header>
         <span class="title">Comment #{c.number}</span>
@@ -433,7 +433,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, needsProf
                   }}
                 />
               ) : (
-                <p class="body">{c.body}</p>
+                <BodyText text={c.body} mentions={c.mentions} />
               )}
               {status === 'hidden' && (
                 <span class="badge" title="The element is on the page but not shown right now, for example in an inactive slide or at this screen size.">
@@ -458,13 +458,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, needsProf
         </ul>
       </div>
 
-      <form
-        class="reply-box"
-        onSubmit={(e) => {
-          e.preventDefault();
-          sendReply();
-        }}
-      >
+      <div class="reply-box" onPaste={images.onPaste}>
         <Avatar name={needsProfile ? name : myName} src={needsProfile ? null : myAvatar} />
         <div class="reply-fields">
           {needsProfile && (
@@ -490,30 +484,20 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, needsProf
               />
             </>
           )}
-          <div class="reply-pill">
-            <textarea
-              aria-label={`Reply to comment ${c.number}`}
-              placeholder="Reply"
-              rows={1}
-              maxLength={5000}
-              value={replyBody}
-              onInput={(e) => setReplyBody(e.currentTarget.value)}
-              onKeyDown={(e) => {
-                // Enter sends, Shift+Enter starts a new line.
-                if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-                  e.preventDefault();
-                  sendReply();
-                }
-              }}
-            />
-            <button type="submit" class="send" aria-label="Reply" disabled={busy || !replyBody.trim() || !profileReady}>
-              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M8 12.5v-9M4 7l4-4 4 4" />
-              </svg>
-            </button>
-          </div>
+          <WriteField
+            label={`Reply to comment ${c.number}`}
+            placeholder="Reply"
+            sendLabel="Reply"
+            enterSends
+            ready={profileReady}
+            textRef={textRef}
+            images={images}
+            loadPeople={loadPeople}
+            failed="Could not send the reply"
+            onSend={(written) => actions.reply(c, written, needsProfile ? { name: name.trim(), email: email.trim() } : undefined)}
+          />
         </div>
-      </form>
+      </div>
       {(error || copied) && (
         <div class={error ? 'error' : 'note'} role={error ? 'alert' : 'status'}>
           {error ?? 'Link copied'}

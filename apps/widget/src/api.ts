@@ -11,6 +11,7 @@ import type {
   GuestMeResponse,
   GuestSessionResponse,
   ListCommentsResponse,
+  PeopleResponse,
   ViewersResponse,
 } from '@stagepin/shared/schemas';
 
@@ -39,6 +40,11 @@ export class WidgetApi {
   }
 
   /** Reports this person as here, and returns who else is or was. */
+  /** Who can be mentioned with @. */
+  people(): Promise<PeopleResponse> {
+    return this.request('GET', this.withKey('/people'));
+  }
+
   viewers(): Promise<ViewersResponse> {
     return this.request('POST', this.withKey('/viewers'));
   }

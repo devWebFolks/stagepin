@@ -9,9 +9,12 @@ import { captureViewport } from './auto-capture';
 import { Avatar, avatarSrc } from './avatar';
 import { Composer } from './composer';
 import { captureContext } from './context';
+import { useDock } from './dock';
+import { closeOnEscape } from './escape';
 import { useFrameTick, useResolvedAnchors } from './hooks';
 import { prepareScreenshot } from './image';
 import { Panel, type CardActions, type PlacementStatus, type Scope, type Tab } from './panel';
+import { useLinger } from './motion';
 import { finishHint, hintDone } from './onboarding';
 import { loadGuestProfile, saveGuestProfile, type GuestProfile, type KnownMember, type Session } from './session';
 import { Thread } from './thread';
@@ -19,6 +22,7 @@ import { ProfileDialog, ShareDialog } from './dialogs';
 import { Toolbar, type Account, type DialogName } from './toolbar';
 import { BAR_HEIGHT, currentPageUrl, PIN_HASH, pinHash } from './util';
 import { useViewers } from './viewers';
+import type { Written } from './write-field';
 
 type Mode = 'browse' | 'comment';
 /** Comment mode survives reloads and page changes within the tab. */
@@ -56,7 +60,9 @@ function storedPanel(): boolean {
 
 const wideEnoughForSidebar = () => window.innerWidth >= SHEET_BREAKPOINT;
 /** Keep in step with `.panel { width }` in styles.ts. */
-const PANEL_WIDTH = 340;
+const PANEL_WIDTH = 300;
+/** From this width on the page moves over for the sidebar; below it the sidebar lies over the page. */
+const DOCK_BREAKPOINT = 1024;
 const PIN_SIZE = 30;
 type Draft = { anchor: Anchor; element: Element; x: number; y: number; key: number };
 type Placement = { status: 'visible'; x: number; y: number } | { status: 'hidden' | 'detached' };
@@ -205,6 +211,10 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     isMember,
   };
   const panelWidth = panelOpen && wideEnoughForSidebar() ? PANEL_WIDTH : 0;
+  const panelShown = useLinger(panelOpen);
+  // The bar and the sidebar stand beside the page, not over it.
+  const dock = { left: window.innerWidth >= DOCK_BREAKPOINT ? panelWidth : 0, bottom: commenting ? BAR_HEIGHT : 0 };
+  useDock(host, dock.left, dock.bottom);
 
   const source = scope === 'page' ? comments : (all ?? []);
   const listed = source.filter((c) => (tab === 'active' ? c.status === 'open' : c.status === 'resolved'));
@@ -263,19 +273,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     wasPanelOpen.current = panelOpen;
   }, [panelOpen]);
 
-  // The bar lies over the bottom of the page: a page that scrolls gets that much more room,
-  // so its last lines can still be seen and commented on.
-  useEffect(() => {
-    const root = document.documentElement;
-    if (!commenting || root.scrollHeight <= window.innerHeight) return;
-    const before = root.style.paddingBottom;
-    root.style.paddingBottom = `${BAR_HEIGHT}px`;
-    return () => {
-      root.style.paddingBottom = before;
-      if (!root.getAttribute('style')) root.removeAttribute('style');
-    };
-  }, [commenting]);
-
   // Arriving from another page through page_url#stagepin-<number>.
   useEffect(() => {
     const number = Number(PIN_HASH.exec(location.hash)?.[1]);
@@ -290,6 +287,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     if (mode !== 'comment') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (closeOnEscape()) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       if (draft) {
         e.preventDefault();
         setDraft(null);
@@ -406,7 +408,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const autoShot = useRef<{ key: number; shot: Promise<Blob> } | null>(null);
   const takeShot = (d: Draft): Promise<Blob> => {
     if (autoShot.current?.key !== d.key) {
-      const shot = captureViewport(host, d.element).then(prepareScreenshot);
+      const shot = captureViewport(host, d.element, dock).then(prepareScreenshot);
       autoShot.current = { key: d.key, shot };
       shot.catch(() => {
         if (autoShot.current?.shot === shot) autoShot.current = null; // Post tries once more
@@ -437,6 +439,14 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     return screenshotPath;
   };
 
+  /** What was written, as the API takes it: the images uploaded, nothing empty sent along. */
+  const ready = async ({ body, images, mentions }: Written) => {
+    const imagePaths = await Promise.all(images.map(uploadOnce));
+    return { body, ...(imagePaths.length > 0 ? { imagePaths } : {}), ...(mentions.length > 0 ? { mentions } : {}) };
+  };
+
+  const loadPeople = async () => (await api.people()).people;
+
   const actions: CardActions = {
     select: (c) => {
       setSelectedId(c.id);
@@ -464,9 +474,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       update((list) => removeAny(list, id));
       if (id === selectedId) setSelectedId(null);
     },
-    reply: async (c, body, profile) => {
+    reply: async (c, written, profile) => {
       await ensureProfile(profile);
-      const { reply } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, body, context: captureContext() });
+      const { reply } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, context: captureContext(), ...(await ready(written)) });
       update((list) => upsertReply(list, reply));
     },
     loadImage,
@@ -561,22 +571,22 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         <Composer
           draft={draft}
           host={host}
+          leftEdge={panelWidth}
           needsProfile={needsProfile}
           profile={guestProfile}
+          loadPeople={loadPeople}
           onCancel={() => setDraft(null)}
           onOpen={() => {
             if (autoScreenshot) void takeShot(draft);
           }}
-          onSubmit={async ({ body, profile, images }) => {
+          onSubmit={async ({ profile, ...written }) => {
             await ensureProfile(profile);
             const shot = autoScreenshot ? takeShot(draft) : null;
-            const imagePaths = await Promise.all(images.map(uploadOnce));
             const { comment } = await api.createComment({
               pageUrl: currentPageUrl(),
-              body,
               anchor: draft.anchor,
               context: captureContext(),
-              ...(imagePaths.length > 0 ? { imagePaths } : {}),
+              ...(await ready(written)),
             });
             if (shot) void attachShot(comment.id, shot);
             // A background refresh may have brought it in already.
@@ -587,8 +597,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         />
       )}
 
-      {panelOpen && (
+      {panelShown && (
         <Panel
+          leaving={!panelOpen}
           comments={listed}
           tab={tab}
           scope={scope}
@@ -609,13 +620,14 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           comment={openComment}
           pin={openPlacement?.status === 'visible' ? { x: openPlacement.x, y: openPlacement.y } : null}
           status={openPlacement?.status ?? 'detached'}
-          rightEdge={window.innerWidth - panelWidth}
+          leftEdge={panelWidth}
           isMember={isMember}
           needsProfile={needsProfile}
           profile={guestProfile}
           myName={myName}
           myAvatar={myAvatar}
           actions={actions}
+          loadPeople={loadPeople}
           onClose={() => setSelectedId(null)}
         />
       )}

@@ -25,7 +25,7 @@ const load = async () => (await dash('GET', `/projects/${project.id}`, owner)).b
 const bulk = (ids: string[], change: object, who = owner) => dash('PATCH', `/projects/${project.id}/comments`, who, { ids, ...change });
 const digest = async (secret = CRON_SECRET) =>
   fetch(`${BASE}/v1/internal/digest`, { method: 'POST', headers: { 'X-Cron-Secret': secret } });
-const digests = () => readFileSync(MAIL_LOG, 'utf8').split('\n').filter((l) => l.includes(`digest to=${OWNER}`));
+const digests = () => readFileSync(MAIL_LOG, 'utf8').split('\n').filter((l) => l.includes(`notice to=${OWNER}`));
 
 beforeAll(async () => {
   owner = await signIn(OWNER);

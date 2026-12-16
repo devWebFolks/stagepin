@@ -53,6 +53,9 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, options: { init
     container.addEventListener('keydown', onKey);
     return () => {
       container.removeEventListener('keydown', onKey);
+      // Unless focus has already gone on to something else.
+      const current = activeIn(root);
+      if (current && !container.contains(current)) return;
       if (previous && previous.isConnected) previous.focus({ preventScroll: true });
     };
   }, []);

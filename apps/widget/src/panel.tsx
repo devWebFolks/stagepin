@@ -1,3 +1,4 @@
+import type { Written } from './write-field';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CommentDTO, InReviewDTO } from '@stagepin/shared/schemas';
 import { attachmentsOf } from '@stagepin/shared/attachments';
@@ -20,7 +21,7 @@ export type CardActions = {
   editBody: (id: string, body: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
   /** `profile` is set when a guest gives their name and email with this reply. */
-  reply: (c: CommentDTO, body: string, profile?: GuestProfile) => Promise<void>;
+  reply: (c: CommentDTO, written: Written, profile?: GuestProfile) => Promise<void>;
   /** One of the comment's attachments, by its path. */
   loadImage: (id: string, path: string) => Promise<Blob>;
   /** Starts loading what a shareable link needs, so that copying can happen within the click. */
@@ -40,6 +41,8 @@ type PanelProps = {
   onTab: (tab: Tab) => void;
   onScope: (scope: Scope) => void;
   onClose: () => void;
+  /** On its way out: only a picture. */
+  leaving: boolean;
   loading: boolean;
 };
 
@@ -48,7 +51,7 @@ export function Panel(props: PanelProps) {
   const ref = useRef<HTMLElement>(null);
   useFocusTrap(ref, { onEscape: onClose });
   return (
-    <aside ref={ref} class="panel" aria-label="Comments" tabIndex={-1}>
+    <aside ref={ref} class={`panel${props.leaving ? ' leaving' : ''}`} aria-label="Comments" tabIndex={-1} inert={props.leaving}>
       <header>
         <div class="tabs" role="tablist" aria-label="Status">
           <button type="button" role="tab" aria-selected={tab === 'active'} onClick={() => onTab('active')}>
