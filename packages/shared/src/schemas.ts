@@ -1,4 +1,6 @@
 import { z } from 'zod';
+// By package name: the test server runs this file as it is, and Node needs a full path otherwise.
+import { MAX_IMAGES } from '@stagepin/shared/attachments';
 import type { Anchor } from './anchor/types';
 import type { Context } from './context';
 
@@ -94,7 +96,12 @@ export const BootRequestSchema = z.object({
   pageUrl: z.string().url().max(4000).optional(),
 });
 export type BootRequest = z.infer<typeof BootRequestSchema>;
-export type BootResponse = { enabled: boolean; projectName?: string };
+export type BootResponse = {
+  enabled: boolean;
+  projectName?: string;
+  /** False when the project owner turned the automatic screenshot off. Absent from an older API, where it is on. */
+  autoScreenshot?: boolean;
+};
 
 export const ListCommentsQuerySchema = z.object({
   projectKey: ProjectKeySchema,
@@ -130,7 +137,14 @@ export const CreateCommentSchema = z
     anchor: AnchorSchema.optional(),
     context: ContextSchema.optional(),
     screenshotPath: z.string().regex(SCREENSHOT_PATH).optional(),
+    /** Images the reviewer added, root comments only. */
+    imagePaths: z.array(z.string().regex(SCREENSHOT_PATH)).max(MAX_IMAGES, `A comment can have up to ${MAX_IMAGES} images`).optional(),
   })
+  .refine((v) => !v.parentId || !v.imagePaths?.length, { message: 'Replies cannot have images', path: ['imagePaths'] })
+  .refine((v) => {
+    const paths = [...(v.imagePaths ?? []), ...(v.screenshotPath ? [v.screenshotPath] : [])];
+    return new Set(paths).size === paths.length;
+  }, { message: 'Each image can be attached once', path: ['imagePaths'] })
   .refine((v) => (v.parentId ? v.anchor === undefined : v.anchor !== undefined), {
     message: 'Root comments need an anchor; replies must not have one',
     path: ['anchor'],
@@ -184,6 +198,8 @@ export type CommentDTO = {
   anchor: Anchor;
   context: Context | null;
   hasScreenshot: boolean;
+  /** Images the reviewer added, without the automatic screenshot. Absent from an older API. */
+  imageCount?: number;
   createdAt: string;
   mine: boolean;
   replies: CommentReplyDTO[];
@@ -368,6 +384,7 @@ export const UpdateProjectSchema = z
     name: z.string().trim().min(1).max(120).optional(),
     allowedHosts: AllowedHostsSchema.optional(),
     archived: z.boolean().optional(),
+    autoScreenshot: z.boolean().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
 
@@ -377,6 +394,8 @@ export type ProjectDTO = {
   publicKey: string;
   allowedHosts: string[];
   archivedAt: string | null;
+  /** Comments get a screenshot of the reviewer's screen. Absent from an older API, where it is on. */
+  autoScreenshot?: boolean;
   openComments: number;
   /** When the widget last started on a staging host; null until it is installed. */
   widgetSeenAt: string | null;
@@ -468,6 +487,8 @@ export type ProjectCommentRow = {
   archivedAt: string | null;
   replies: number;
   hasScreenshot: boolean;
+  /** Images the reviewer added, without the automatic screenshot. Absent from an older API. */
+  imageCount?: number;
   createdAt: string;
 };
 /** Dashboard: one thread with its replies, for the comment sheet. */

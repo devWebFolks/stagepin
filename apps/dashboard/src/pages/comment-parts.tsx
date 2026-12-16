@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleCheckIcon, EyeIcon, ImageIcon, LaptopIcon, SmartphoneIcon } from 'lucide-react';
+import { attachmentsOf } from '@stagepin/shared/attachments';
 import type { ProjectCommentRow } from '@stagepin/shared/schemas';
 import { apiBlob } from '../api';
 import { PersonAvatar } from '@/components/person-avatar';
@@ -76,21 +77,23 @@ export function EnvironmentLine({ row: r }: { row: ProjectCommentRow }) {
   );
 }
 
-/** A small preview of the comment's screenshot, loaded when the row scrolls into view. */
+/** A small preview of the comment's first image, loaded when the row scrolls into view, and how many more there are. */
 export function Thumbnail({ projectId, row }: { projectId: string; row: ProjectCommentRow }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [url, setUrl] = useState<string | null>(null);
+  const list = attachmentsOf(row);
+  const path = list[0]?.path;
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || !row.hasScreenshot) return;
+    if (!el || !path) return;
     let alive = true;
     let objectUrl: string | null = null;
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         observer.disconnect();
-        apiBlob(`/projects/${projectId}/comments/${row.id}/screenshot`)
+        apiBlob(`/projects/${projectId}/comments/${row.id}/${path}`)
           .then((blob) => {
             if (!alive) return;
             objectUrl = URL.createObjectURL(blob);
@@ -106,12 +109,15 @@ export function Thumbnail({ projectId, row }: { projectId: string; row: ProjectC
       observer.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [projectId, row.id, row.hasScreenshot]);
+  }, [projectId, row.id, path]);
 
-  if (!row.hasScreenshot) return null;
+  if (!path) return null;
   return (
-    <span ref={ref} className="flex h-10 w-15 flex-none items-center justify-center overflow-hidden rounded-md border bg-muted text-muted-foreground">
+    <span ref={ref} className="relative flex h-10 w-15 flex-none items-center justify-center overflow-hidden rounded-md border bg-muted text-muted-foreground">
       {url ? <img src={url} alt="" className="size-full object-cover object-top" /> : <ImageIcon className="size-4" aria-hidden="true" />}
+      {list.length > 1 && (
+        <span className="absolute right-0.5 bottom-0.5 rounded-sm bg-foreground/80 px-1 text-xs leading-4 text-background">+{list.length - 1}</span>
+      )}
     </span>
   );
 }

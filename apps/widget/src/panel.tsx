@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CommentDTO, InReviewDTO } from '@stagepin/shared/schemas';
+import { attachmentsOf } from '@stagepin/shared/attachments';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import { exactTime, relativeTime } from './util';
@@ -20,7 +21,8 @@ export type CardActions = {
   remove: (id: string) => Promise<void>;
   /** `profile` is set when a guest gives their name and email with this reply. */
   reply: (c: CommentDTO, body: string, profile?: GuestProfile) => Promise<void>;
-  screenshot: (id: string) => Promise<Blob>;
+  /** One of the comment's attachments, by its path. */
+  loadImage: (id: string, path: string) => Promise<Blob>;
   /** Starts loading what a shareable link needs, so that copying can happen within the click. */
   prepareLink: () => void;
   /** A link that gives the widget to whoever opens it and lands on the comment. */
@@ -115,17 +117,20 @@ function stepCards(e: KeyboardEvent) {
 }
 
 /** The comment's screenshot in small, loaded when the card scrolls into view. */
-function Thumb({ id, load }: { id: string; load: (id: string) => Promise<Blob> }) {
+function Thumb({ comment, load }: { comment: CommentDTO; load: CardActions['loadImage'] }) {
+  const { id } = comment;
+  const list = attachmentsOf(comment);
+  const path = list[0]?.path;
   const ref = useRef<HTMLSpanElement>(null);
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (!ref.current) return;
+    if (!ref.current || !path) return;
     let alive = true;
     let objectUrl: string | null = null;
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
       observer.disconnect();
-      load(id)
+      load(id, path)
         .then((blob) => {
           if (!alive) return;
           objectUrl = URL.createObjectURL(blob);
@@ -139,10 +144,12 @@ function Thumb({ id, load }: { id: string; load: (id: string) => Promise<Blob> }
       observer.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [id]);
+  }, [id, path]);
+  if (!path) return null;
   return (
-    <span ref={ref} class="thumb-shot" title="Has a screenshot">
+    <span ref={ref} class="thumb-shot" title={list.length === 1 ? '1 image' : `${list.length} images`}>
       {url && <img src={url} alt="" />}
+      {list.length > 1 && <span class="more">+{list.length - 1}</span>}
     </span>
   );
 }
@@ -213,7 +220,7 @@ function CommentCard({ comment: c, selected, status, showPage, actions }: CardPr
           </span>
         )}
         <span class="foot">
-          {c.hasScreenshot && <Thumb id={c.id} load={actions.screenshot} />}
+          <Thumb comment={c} load={actions.loadImage} />
           <span class="meta">
             <span>#{c.number}</span>
             {showPage && <span class="where">{c.pagePath}</span>}

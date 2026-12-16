@@ -70,6 +70,8 @@ type Props = {
   onSignOut: () => void;
   /** A guest who has just arrived by the review link: start in Comment mode. */
   firstRun: boolean;
+  /** The project takes a screenshot with every comment; its owner can turn that off in the dashboard. */
+  autoScreenshot: boolean;
 };
 
 function rectStyle(el: Element) {
@@ -129,7 +131,7 @@ function removeAny(list: CommentDTO[], id: string): CommentDTO[] {
   return list.filter((c) => c.id !== id).map((c) => (c.replies.some((r) => r.id === id) ? { ...c, replies: c.replies.filter((r) => r.id !== id) } : c));
 }
 
-export function App({ api, host, session: initialSession, initialComments, onSessionChange, onSignOut, firstRun }: Props) {
+export function App({ api, host, session: initialSession, initialComments, onSessionChange, onSignOut, firstRun, autoScreenshot }: Props) {
   const [session, setSession] = useState(initialSession);
   const [comments, setComments] = useState(initialComments);
   const [all, setAll] = useState<CommentDTO[] | null>(null);
@@ -235,14 +237,15 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     setSelectedId(c.id);
   };
 
-  // Screenshots are shown in the list and in the thread: each is fetched once.
+  // Images are shown in the list and in the thread: each is fetched once.
   const shots = useRef(new Map<string, Promise<Blob>>());
-  const screenshot = (id: string) => {
-    const known = shots.current.get(id);
+  const loadImage = (id: string, path: string) => {
+    const key = `${id}/${path}`;
+    const known = shots.current.get(key);
     if (known) return known;
-    const loading = api.screenshot(id);
-    shots.current.set(id, loading);
-    loading.catch(() => shots.current.delete(id));
+    const loading = api.image(id, path);
+    shots.current.set(key, loading);
+    loading.catch(() => shots.current.delete(key));
     return loading;
   };
 
@@ -412,6 +415,28 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     return autoShot.current!.shot;
   };
 
+  // Follows the comment in the background: nobody waits for it, and a failure must not lose the comment.
+  // Screenshots carry no pins, only the outline of the commented element.
+  const attachShot = async (id: string, shot: Promise<Blob>) => {
+    try {
+      const { screenshotPath } = await api.upload(await shot);
+      const res = await api.updateComment(id, { screenshotPath });
+      if ('comment' in res) update((list) => replaceRoot(list, res.comment));
+    } catch (err) {
+      console.warn('[stagepin] automatic screenshot failed', err);
+    }
+  };
+
+  // Posting again after an error does not send the images twice.
+  const uploaded = useRef(new WeakMap<Blob, string>());
+  const uploadOnce = async (image: Blob): Promise<string> => {
+    const known = uploaded.current.get(image);
+    if (known) return known;
+    const { screenshotPath } = await api.upload(await prepareScreenshot(image));
+    uploaded.current.set(image, screenshotPath);
+    return screenshotPath;
+  };
+
   const actions: CardActions = {
     select: (c) => {
       setSelectedId(c.id);
@@ -444,7 +469,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       const { reply } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, body, context: captureContext() });
       update((list) => upsertReply(list, reply));
     },
-    screenshot,
+    loadImage,
     prepareLink: () => {
       if (shareToken.current !== undefined) return;
       shareToken.current = null;
@@ -539,29 +564,22 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           needsProfile={needsProfile}
           profile={guestProfile}
           onCancel={() => setDraft(null)}
-          onAutoScreenshot={() => void takeShot(draft)}
-          onSubmit={async ({ body, profile, image, autoScreenshot }) => {
+          onOpen={() => {
+            if (autoScreenshot) void takeShot(draft);
+          }}
+          onSubmit={async ({ body, profile, images }) => {
             await ensureProfile(profile);
-            const screenshotPath = image ? (await api.upload(await prepareScreenshot(image))).screenshotPath : undefined;
-            let { comment } = await api.createComment({
+            const shot = autoScreenshot ? takeShot(draft) : null;
+            const imagePaths = await Promise.all(images.map(uploadOnce));
+            const { comment } = await api.createComment({
               pageUrl: currentPageUrl(),
               body,
               anchor: draft.anchor,
               context: captureContext(),
-              ...(screenshotPath ? { screenshotPath } : {}),
+              ...(imagePaths.length > 0 ? { imagePaths } : {}),
             });
-            if (autoScreenshot) {
-              // Screenshots carry no pins, only the outline of the commented element.
-              // A failed capture must not lose the comment.
-              try {
-                const shot = await takeShot(draft);
-                const res = await api.updateComment(comment.id, { screenshotPath: (await api.upload(shot)).screenshotPath });
-                if ('comment' in res) comment = res.comment;
-              } catch (err) {
-                console.warn('[stagepin] automatic screenshot failed', err);
-              }
-            }
-            // A background refresh may have brought it in while the screenshot was on its way.
+            if (shot) void attachShot(comment.id, shot);
+            // A background refresh may have brought it in already.
             update((list) => (list.some((c) => c.id === comment.id) ? replaceRoot(list, comment) : [...list, comment]));
             endHint();
             setDraft(null);

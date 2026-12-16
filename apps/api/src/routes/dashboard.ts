@@ -26,7 +26,7 @@ import { issueMemberToken, requireSession } from '../auth';
 import { loadProfile, memberName } from '../profile';
 import { listProjectCommentRows, loadDashboardThread, updateRootComment } from '../comments';
 import { sendSlackTest } from '../slack';
-import { screenshotStore } from '../storage';
+import { imagePosition, sendImage } from '../uploads';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
@@ -68,8 +68,8 @@ dashboardRoutes.patch('/projects/:id', async (c) => {
   const name = input.name ?? project.name;
   const hosts = input.allowedHosts ? [...new Set(input.allowedHosts)] : project.allowedHosts;
   const archivedAt = input.archived === undefined ? project.archivedAt : input.archived ? (project.archivedAt ?? nowIso()) : null;
-  await c.env.DB.prepare('UPDATE projects SET name = ?, allowed_hosts = ?, archived_at = ? WHERE id = ?')
-    .bind(name, JSON.stringify(hosts), archivedAt, project.id)
+  await c.env.DB.prepare('UPDATE projects SET name = ?, allowed_hosts = ?, archived_at = ?, auto_screenshot = ? WHERE id = ?')
+    .bind(name, JSON.stringify(hosts), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, project.id)
     .run();
   return c.json<ProjectResponse>({ project: await requireProjectAccess(c.env, user, project.id) });
 });
@@ -232,13 +232,19 @@ dashboardRoutes.get('/projects/:id/comments/:commentId/screenshot', async (c) =>
   )
     .bind(param(c, 'commentId'), project.id)
     .first<{ screenshot_path: string | null }>();
-  const object = row?.screenshot_path ? await screenshotStore(c.env).get(row.screenshot_path) : null;
-  if (!object) throw new ApiFailure('validation', 'No screenshot');
-  return c.body(object.body, 200, {
-    'Content-Type': object.contentType,
-    'Cache-Control': 'private, max-age=3600',
-    'X-Content-Type-Options': 'nosniff',
-  });
+  return sendImage(c, row?.screenshot_path);
+});
+
+dashboardRoutes.get('/projects/:id/comments/:commentId/images/:position', async (c) => {
+  const user = await session(c);
+  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
+  const row = await c.env.DB.prepare(
+    `SELECT i.object_key FROM comment_images i JOIN comments c ON c.id = i.comment_id
+      WHERE c.id = ? AND c.project_id = ? AND c.deleted_at IS NULL AND i.position = ?`,
+  )
+    .bind(param(c, 'commentId'), project.id, imagePosition(c))
+    .first<{ object_key: string }>();
+  return sendImage(c, row?.object_key);
 });
 
 // Notifications: where a project sends alerts about new comments (Slack for now).

@@ -18,7 +18,9 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
 import { errorText } from '@/lib/errors';
 
 export function Settings({ project, onChange }: { project: ProjectDTO; onChange: (p: ProjectDTO) => void }) {
@@ -42,9 +44,49 @@ export function Settings({ project, onChange }: { project: ProjectDTO; onChange:
           <InstallCheck project={project} onChange={onChange} />
         </CardContent>
       </Card>
+      <ScreenshotsCard project={project} onChange={onChange} />
       <NotificationsCard project={project} />
       <DangerZone project={project} onChange={onChange} />
     </div>
+  );
+}
+
+function ScreenshotsCard({ project, onChange }: { project: ProjectDTO; onChange: (p: ProjectDTO) => void }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async (autoScreenshot: boolean) => {
+    setSaving(true);
+    setError(null);
+    try {
+      onChange((await api<ProjectResponse>('PATCH', `/projects/${project.id}`, { autoScreenshot })).project);
+      toast.success(autoScreenshot ? 'Automatic screenshots are on' : 'Automatic screenshots are off');
+    } catch (err) {
+      setError(errorText(err, 'Could not save the setting'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Screenshots</h2>
+        </CardTitle>
+        <CardDescription>
+          Each new comment keeps a picture of the page as its author saw it. The comment form does not mention it, so tell your
+          client if they should know.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-4">
+          <Label htmlFor="auto-screenshot">Take a screenshot with every comment</Label>
+          <Switch id="auto-screenshot" checked={project.autoScreenshot !== false} disabled={saving} onCheckedChange={(on) => void save(on)} />
+        </div>
+        {error && <ErrorText>{error}</ErrorText>}
+      </CardContent>
+    </Card>
   );
 }
 

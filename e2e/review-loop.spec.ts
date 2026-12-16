@@ -47,9 +47,10 @@ test('a guest comments on a mobile viewport with a pasted screenshot', async () 
   await page.getByLabel('Email').fill('mia@client.example');
   await page.getByRole('textbox', { name: 'Comment' }).fill('Too close to the button above on mobile');
   await pasteScreenshot(page);
-  await expect(page.getByRole('img', { name: 'Image to attach' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Image 1 to attach' })).toBeVisible();
 
   const created = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments`) && r.request().method() === 'POST');
+  const attached = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments/`) && r.request().method() === 'PATCH');
   await page.getByRole('button', { name: 'Post' }).tap();
   const body = await (await created).json();
   expect(body.comment.context).toMatchObject({
@@ -63,7 +64,9 @@ test('a guest comments on a mobile viewport with a pasted screenshot', async () 
     deviceModel: 'iPhone',
   });
   expect(body.comment.context.browser.version).toMatch(/^\d+(\.\d+)*$/);
-  expect(body.comment.hasScreenshot).toBe(true);
+  // The pasted image goes in with the comment; the automatic screenshot follows by itself.
+  expect(body.comment).toMatchObject({ imageCount: 1, hasScreenshot: false });
+  expect((await (await attached).json()).comment).toMatchObject({ imageCount: 1, hasScreenshot: true });
   pinNumber = body.comment.number;
   await expect(page.locator(`[data-pin-number="${pinNumber}"]`)).toBeVisible();
   expect(await lastPinNumber(page)).toBe(pinNumber);
@@ -153,18 +156,23 @@ test('a member on desktop lands on the element, sees the context and screenshot,
   const thread = page.getByRole('dialog', { name: `Comment ${pinNumber} thread` });
   await expect(thread).toContainText('Mia');
   // The image is served through the authenticated API route as a blob.
-  const shot = thread.getByRole('img', { name: 'Screenshot attached to the comment' });
+  const shot = thread.getByRole('img', { name: 'Image 1 attached to the comment' });
   await expect(shot).toBeVisible();
   expect(await shot.getAttribute('src')).toMatch(/^blob:/);
   // The 3200 px paste was downscaled to 2000 px on the long edge before upload.
   expect(await shot.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(2000);
 
   // Clicking the thumbnail opens it in a full-screen lightbox; Esc closes it, the thread stays.
-  await thread.getByRole('button', { name: 'Open screenshot full size' }).click();
-  const lightbox = page.getByRole('dialog', { name: 'Screenshot' });
-  await expect(lightbox.getByRole('img', { name: 'Full-size screenshot' })).toBeVisible();
+  await thread.getByRole('button', { name: 'Open image 1 full size' }).click();
+  const lightbox = page.getByRole('dialog', { name: /^(Image 1|Screenshot)$/ });
+  await expect(lightbox.getByRole('img', { name: 'Full-size image 1' })).toBeVisible();
   const big = await lightbox.getByRole('img').boundingBox();
   expect(big!.width).toBeGreaterThan(900);
+  // The automatic screenshot is next to it, by button or arrow key.
+  await lightbox.getByRole('button', { name: 'Next image' }).click();
+  await expect(lightbox.getByRole('img', { name: 'Full-size screenshot' })).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
+  await expect(lightbox.getByRole('img', { name: 'Full-size image 1' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(lightbox).toHaveCount(0);
   await expect(thread).toBeVisible();

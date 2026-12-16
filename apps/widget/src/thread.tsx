@@ -1,3 +1,4 @@
+import { attachmentsOf, type Attachment } from '@stagepin/shared/attachments';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browserLabel, deviceLabel, osLabel, viewportLabel } from '@stagepin/shared/context';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
@@ -12,14 +13,17 @@ const PIN = 30;
 const GAP = 12;
 const EDGE = 8;
 
-function Screenshot({ id, load }: { id: string; load: (id: string) => Promise<Blob> }) {
+type Load = (path: string) => Promise<Blob>;
+
+function useImage(path: string, load: Load) {
   const [url, setUrl] = useState<string | null>(null);
-  const [large, setLarge] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let alive = true;
     let objectUrl: string | null = null;
-    load(id)
+    setUrl(null);
+    setFailed(false);
+    load(path)
       .then((blob) => {
         if (!alive) return;
         objectUrl = URL.createObjectURL(blob);
@@ -30,40 +34,83 @@ function Screenshot({ id, load }: { id: string; load: (id: string) => Promise<Bl
       alive = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [id]);
-  if (failed) return <p class="muted small">Screenshot unavailable</p>;
-  if (!url) return <div class="shot placeholder" aria-hidden="true" />;
+  }, [path]);
+  return { url, failed };
+}
+
+/** The images added to a comment and its automatic screenshot: one large, several as tiles. */
+function Attachments({ comment, load }: { comment: CommentDTO; load: Load }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const list = attachmentsOf(comment);
+  if (list.length === 0) return null;
   return (
     <>
-      <button type="button" class="shot" aria-label="Open screenshot full size" onClick={() => setLarge(true)}>
-        <img src={url} alt="Screenshot attached to the comment" />
-      </button>
-      {large && <Lightbox url={url} onClose={() => setLarge(false)} />}
+      <div class={list.length > 1 ? 'shots many' : 'shots'}>
+        {list.map((item, i) => (
+          <Shot key={item.path} item={item} load={load} onOpen={() => setOpen(i)} />
+        ))}
+      </div>
+      {open !== null && <Lightbox list={list} index={open} load={load} onIndex={setOpen} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
-/** Full-screen view of a screenshot. Closes on Esc, the close button or a click outside the image. */
-function Lightbox({ url, onClose }: { url: string; onClose: () => void }) {
+function Shot({ item, load, onOpen }: { item: Attachment; load: Load; onOpen: () => void }) {
+  const { url, failed } = useImage(item.path, load);
+  if (failed) return <p class="muted small">{item.label} unavailable</p>;
+  if (!url) return <div class="shot placeholder" aria-hidden="true" />;
+  return (
+    <button type="button" class="shot" aria-label={`Open ${item.label.toLowerCase()} full size`} onClick={onOpen}>
+      <img src={url} alt={`${item.label} attached to the comment`} />
+    </button>
+  );
+}
+
+type LightboxProps = { list: Attachment[]; index: number; load: Load; onIndex: (index: number) => void; onClose: () => void };
+
+/** Full-screen view. Closes on Esc, the close button or a click outside the image; arrows step through several. */
+function Lightbox({ list, index, load, onIndex, onClose }: LightboxProps) {
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(ref, { onEscape: onClose });
+  const item = list[index]!;
+  const { url, failed } = useImage(item.path, load);
+  const step = (by: number) => onIndex((index + by + list.length) % list.length);
   return (
     <div
       ref={ref}
       class="lightbox"
       role="dialog"
       aria-modal="true"
-      aria-label="Screenshot"
+      aria-label={item.label}
       tabIndex={-1}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
+      onKeyDown={(e) => {
+        if (list.length > 1 && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) step(e.key === 'ArrowLeft' ? -1 : 1);
+      }}
     >
-      <img src={url} alt="Full-size screenshot" />
+      {url && <img src={url} alt={`Full-size ${item.label.toLowerCase()}`} />}
+      {failed && <p class="lightbox-note">{item.label} unavailable</p>}
       <div class="lightbox-bar">
-        <a class="btn" href={url} target="_blank" rel="noopener">
-          Open in new tab
-        </a>
+        {list.length > 1 && (
+          <>
+            <button type="button" class="btn" aria-label="Previous image" onClick={() => step(-1)}>
+              ←
+            </button>
+            <span class="lightbox-count" aria-live="polite">
+              {index + 1} / {list.length}
+            </span>
+            <button type="button" class="btn" aria-label="Next image" onClick={() => step(1)}>
+              →
+            </button>
+          </>
+        )}
+        {url && (
+          <a class="btn" href={url} target="_blank" rel="noopener">
+            Open in new tab
+          </a>
+        )}
         <button type="button" class="btn" onClick={onClose}>
           Close
         </button>
@@ -401,7 +448,7 @@ export function Thread({ comment: c, pin, status, rightEdge, isMember, needsProf
                   {c.resolvedAt && ` · ${relativeTime(c.resolvedAt)}`}
                 </span>
               )}
-              {c.hasScreenshot && <Screenshot id={c.id} load={actions.screenshot} />}
+              <Attachments comment={c} load={(path) => actions.loadImage(c.id, path)} />
               {isMember && <Details comment={c} />}
             </div>
           </li>

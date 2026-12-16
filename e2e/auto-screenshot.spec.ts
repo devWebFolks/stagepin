@@ -1,10 +1,10 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { API, center, DEV_EMAIL, signInDashboard, widgetSignIn, openThread, pickMode, hidePanel } from './helpers';
+import { API, center, DASHBOARD, DEV_EMAIL, signInDashboard, widgetSignIn, openThread, pickMode, hidePanel } from './helpers';
 
-// The composer's "automatic screenshot" checkbox: on by default; when on, Post renders
-// the visible viewport (without the widget) and attaches it to the comment.
+// Every comment gets a picture of the visible viewport (without the widget), silently; the
+// project's owner can turn that off. The reviewer can add up to five images of their own.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -12,7 +12,6 @@ let member: BrowserContext;
 let page: Page;
 
 const PAGE = '/webflow-cms/';
-const autoBox = (p: Page) => p.getByRole('checkbox', { name: /screenshot of this screen automatically/ });
 
 test.beforeAll(async ({ browser }) => {
   member = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -26,7 +25,6 @@ test.afterAll(async () => {
 });
 
 async function openComposerOn(selector: string) {
-  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
   await pickMode(page);
   const target = page.locator(selector).first();
   await target.scrollIntoViewIfNeeded();
@@ -39,26 +37,18 @@ async function post(body: string) {
   const created = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments`) && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Post' }).click();
   const json = await (await created).json();
-  return json.comment as { number: number; hasScreenshot: boolean };
+  return json.comment as { number: number; hasScreenshot: boolean; imageCount: number };
 }
 
-test('the checkbox is on by default; turned off, nothing is attached', async () => {
-  await openComposerOn('a[href="/work/case-2"]');
-  await expect(autoBox(page)).toBeChecked();
-  await autoBox(page).uncheck();
-  const comment = await post('No screenshot here');
-  expect(comment.hasScreenshot).toBe(false);
-});
-
-test('with the checkbox on, Post attaches a viewport screenshot', async () => {
+test('a screenshot is attached without a word about it in the form', async () => {
   await page.mouse.wheel(0, 400);
   await openComposerOn('a[href="/work/case-4"]');
-  // The reviewer's "off" from the previous comment is remembered.
-  await expect(autoBox(page)).not.toBeChecked();
-  await autoBox(page).check();
+  const form = page.getByRole('form', { name: 'New comment' });
+  await expect(form).toBeVisible();
+  await expect(form).not.toContainText(/screenshot/i);
+  await expect(form.getByRole('checkbox')).toHaveCount(0);
   const uploaded = page.waitForRequest((r) => r.url().startsWith(`${API}/v1/uploads`) && r.method() === 'POST');
-  // The screenshot is attached right after the comment is created, so that the
-  // comment's own numbered pin can be drawn on it.
+  // The screenshot follows the comment in the background; nobody waits for it.
   const attached = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments/`) && r.request().method() === 'PATCH');
   const created = await post('Screenshot taken for me');
   expect(created.hasScreenshot).toBe(false);
@@ -112,7 +102,6 @@ test('the screenshot shows the page as it was when the composer opened', async (
     draw();
   });
   await openComposerOn('a[href="/work/case-5"]');
-  await expect(autoBox(page)).toBeChecked();
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   await page.waitForTimeout(500);
   await page.evaluate(() => (document.getElementById('changes-later')!.style.background = 'rgb(255,255,0)'));
@@ -134,13 +123,69 @@ test('the screenshot shows the page as it was when the composer opened', async (
   await hidePanel(page);
 });
 
-test('the choice is remembered for the next comment', async () => {
-  await openComposerOn('a[href="/work/case-5"]');
-  await expect(autoBox(page)).toBeChecked();
-  await page.getByRole('button', { name: 'Cancel' }).click();
+test('the owner turns it off in the project settings and the next comment has none', async () => {
+  const dash = await member.newPage();
+  await dash.goto(`${DASHBOARD}/projects`);
+  await dash.getByRole('link', { name: 'Plain fixture' }).click();
+  await dash.getByRole('tab', { name: 'Settings' }).click();
+  const toggle = dash.getByRole('switch', { name: 'Take a screenshot with every comment' });
+  await expect(toggle).toBeChecked();
+  try {
+    await toggle.click();
+    await expect(dash.getByText('Automatic screenshots are off')).toBeVisible();
+    await expect(toggle).not.toBeChecked();
+
+    await page.reload();
+    let uploads = 0;
+    const count = (r: { url: () => string }) => void (r.url().startsWith(`${API}/v1/uploads`) && uploads++);
+    page.on('request', count);
+    await openComposerOn('a[href="/work/case-2"]');
+    const { number, hasScreenshot } = await post('No screenshot here');
+    expect(hasScreenshot).toBe(false);
+    await expect(page.locator(`[data-pin-number="${number}"]`)).toBeVisible();
+    await page.waitForTimeout(1500);
+    page.off('request', count);
+    expect(uploads).toBe(0);
+  } finally {
+    if (!(await toggle.isChecked())) await toggle.click();
+    await expect(toggle).toBeChecked();
+    await expect(dash.getByText('Automatic screenshots are on')).toBeVisible();
+    await dash.close();
+  }
+  await page.reload();
 });
 
-// "Add image" takes AVIF and iPhone HEIC files too. Both are converted to WebP in the
+test('up to five images go with one comment, and any of them can be taken out again', async () => {
+  const png = (name: string) => ({
+    name,
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'),
+  });
+  await openComposerOn('a[href="/work/case-3"]');
+  const picked = page.getByRole('list', { name: 'Images to attach' }).getByRole('img');
+  await page.getByLabel('Image files').setInputFiles([png('a.png'), png('b.png'), png('c.png')]);
+  await expect(picked).toHaveCount(3);
+  // Three more: two fit, and the form says why the last one is missing.
+  await page.getByLabel('Image files').setInputFiles([png('d.png'), png('e.png'), png('f.png')]);
+  await expect(picked).toHaveCount(5);
+  await expect(page.getByRole('alert')).toContainText('up to 5 images');
+  await expect(page.getByRole('button', { name: 'Add images' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Remove image 5' }).click();
+  await expect(picked).toHaveCount(4);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  const attached = page.waitForResponse((r) => r.url().startsWith(`${API}/v1/comments/`) && r.request().method() === 'PATCH');
+  const comment = await post('Four images');
+  expect(comment.imageCount).toBe(4);
+  await attached;
+  const thread = await openThread(page, comment.number);
+  await expect(thread.getByRole('img', { name: /^Image \d attached to the comment$/ })).toHaveCount(4);
+  await expect(thread.getByRole('img', { name: 'Screenshot attached to the comment' })).toBeVisible();
+  await thread.getByRole('button', { name: 'Close comment' }).click();
+  await hidePanel(page);
+});
+
+// "Add images" takes AVIF and iPhone HEIC files too. Both are converted to WebP in the
 // browser; Chromium cannot decode HEIC itself, so that one goes through review-heic.js.
 for (const [file, target] of [
   ['photo.avif', 'a[href="/work/case-6"]'],
@@ -148,20 +193,19 @@ for (const [file, target] of [
 ] as const) {
   test(`an added ${file} is converted and attached`, async () => {
     await openComposerOn(target);
-    await expect(page.getByRole('button', { name: 'Add image' })).toBeVisible();
-    await page.getByLabel('Image file').setInputFiles(fileURLToPath(new URL(`./assets/${file}`, import.meta.url)));
-    await expect(page.getByRole('img', { name: 'Image to attach' })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole('button', { name: 'Replace image' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add images' })).toBeVisible();
+    await page.getByLabel('Image files').setInputFiles(fileURLToPath(new URL(`./assets/${file}`, import.meta.url)));
+    await expect(page.getByRole('img', { name: 'Image 1 to attach' })).toBeVisible({ timeout: 15_000 });
     const uploaded = page.waitForRequest((r) => r.url().startsWith(`${API}/v1/uploads`) && r.method() === 'POST');
     const comment = await post(`Photo ${file}`);
     expect((await uploaded).headers()['content-type']).toBe('image/webp');
-    expect(comment.hasScreenshot).toBe(true);
+    expect(comment.imageCount).toBe(1);
   });
 }
 
 test('a file that is not an image is refused with a message', async () => {
   await openComposerOn('a[href="/work/case-3"]');
-  await page.getByLabel('Image file').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
+  await page.getByLabel('Image files').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
   await expect(page.getByRole('alert')).toContainText('PNG, JPEG, WebP, AVIF or HEIC');
   await page.getByRole('button', { name: 'Cancel' }).click();
 });

@@ -8,11 +8,10 @@ import {
   ExternalLinkIcon,
   EyeIcon,
   EyeOffIcon,
-  ImageIcon,
   RotateCcwIcon,
 } from 'lucide-react';
 import type { CommentDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
-import { api, apiBlob } from '../api';
+import { api } from '../api';
 import { InReviewLine, ResolvedLine, StatusBadges, environmentLines } from './comment-parts';
 import { ErrorText } from '@/components/page';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -24,7 +23,7 @@ import { useLive } from '@/lib/live';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { PersonAvatar } from '@/components/person-avatar';
-import { ScreenshotLightbox } from '@/components/screenshot-lightbox';
+import { Attachments } from '@/components/attachments';
 
 type SheetProps = {
   projectId: string;
@@ -40,13 +39,12 @@ type SheetProps = {
 };
 
 /**
- * Reading a comment without leaving the dashboard: the whole text, the screenshot, the
+ * Reading a comment without leaving the dashboard: the whole text, the images, the
  * replies and the actions. Up and down arrows step through the list.
  */
 export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen, onUpdate, onClose }: SheetProps) {
   const [thread, setThread] = useState<CommentDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [shot, setShot] = useState<string | null>(null);
   const rowId = row?.id;
 
   useEffect(() => {
@@ -73,26 +71,6 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
       setThread(comment);
     };
   }, rowId !== undefined);
-
-  // An automatic screenshot is attached a moment after its comment.
-  const shotOf = thread?.hasScreenshot ? thread.id : null;
-  useEffect(() => {
-    setShot(null);
-    if (!shotOf) return;
-    let alive = true;
-    let objectUrl: string | null = null;
-    apiBlob(`/projects/${projectId}/comments/${shotOf}/screenshot`)
-      .then((blob) => {
-        if (!alive) return;
-        objectUrl = URL.createObjectURL(blob);
-        setShot(objectUrl);
-      })
-      .catch((err) => alive && setError(errorText(err, 'Could not load the screenshot')));
-    return () => {
-      alive = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [projectId, shotOf]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable="true"]');
@@ -134,14 +112,7 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
               />
 
               {error && <ErrorText>{error}</ErrorText>}
-              {thread?.hasScreenshot &&
-                (shot ? (
-                  <ScreenshotLightbox src={shot} alt={`Screenshot attached to comment ${row.number}`} />
-                ) : (
-                  <Skeleton className="flex aspect-video w-full items-center justify-center text-muted-foreground">
-                    <ImageIcon />
-                  </Skeleton>
-                ))}
+              {thread && <Attachments key={thread.id} base={`/projects/${projectId}/comments/${thread.id}`} comment={thread} />}
 
               <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
                 <dt className="text-muted-foreground">Page</dt>

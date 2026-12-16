@@ -1,3 +1,4 @@
+import { MAX_IMAGES } from '@stagepin/shared/attachments';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { canCaptureTab, captureTab } from './capture-tab';
 import { ACCEPTED_TYPES, isAcceptedImage, isStorableImage, prepareScreenshot } from './image';
@@ -16,58 +17,37 @@ type Props = {
   /** A guest's current (or remembered) name and email; null for members. */
   profile: GuestProfile | null;
   onCancel: () => void;
-  /** The automatic screenshot is on: take it now, while the page is as the reviewer saw it. */
-  onAutoScreenshot: () => void;
-  onSubmit: (input: { body: string; profile?: GuestProfile; image: Blob | null; autoScreenshot: boolean }) => Promise<void>;
+  /** Called once per opened composer, while the page is as the reviewer saw it. */
+  onOpen: () => void;
+  onSubmit: (input: { body: string; profile?: GuestProfile; images: Blob[] }) => Promise<void>;
 };
 
 const WIDTH = 320;
-const AUTO_KEY = 'stagepin:auto-screenshot';
-
-// On by default; remembers the reviewer's choice on this browser once they turn it off.
-function readAuto(): boolean {
-  try {
-    return window.localStorage.getItem(AUTO_KEY) !== '0';
-  } catch {
-    return true;
-  }
-}
-
-function writeAuto(on: boolean): void {
-  try {
-    if (on) window.localStorage.removeItem(AUTO_KEY);
-    else window.localStorage.setItem(AUTO_KEY, '0');
-  } catch {
-    // Storage can be blocked; the choice then lasts for this composer only.
-  }
-}
 const HEIGHT = 330;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
-function firstImage(list: DataTransferItemList | FileList | null | undefined): File | null {
-  if (!list) return null;
-  for (const entry of Array.from(list as ArrayLike<DataTransferItem | File>)) {
-    const file = entry instanceof File ? entry : entry.kind === 'file' ? entry.getAsFile() : null;
-    if (file && isAcceptedImage(file)) return file;
-  }
-  return null;
+type Picked = { blob: Blob; url: string };
+
+/** The image files of a paste; text and anything else in it is left to the browser. */
+function pastedImages(items: DataTransferItemList | undefined): File[] {
+  return Array.from(items ?? [])
+    .map((item) => (item.kind === 'file' ? item.getAsFile() : null))
+    .filter((file): file is File => file !== null && isAcceptedImage(file));
 }
 
-/** Popover next to the click point: a guest's name and email, text, screenshot (paste, drop or pick). */
-export function Composer({ draft, host, needsProfile, profile, onCancel, onAutoScreenshot, onSubmit }: Props) {
+/** Popover next to the click point: a guest's name and email, text, images (paste, drop or pick). */
+export function Composer({ draft, host, needsProfile, profile, onCancel, onOpen, onSubmit }: Props) {
   // A guest who has given their details sees "Commenting as …" and can change them.
   const [editing, setEditing] = useState(needsProfile);
   const [name, setName] = useState(profile?.name ?? '');
   const [email, setEmail] = useState(profile?.email ?? '');
   const [body, setBody] = useState('');
-  const [image, setImage] = useState<Blob | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [auto, setAuto] = useState(readAuto);
+  const [images, setImages] = useState<Picked[]>([]);
   const [dragging, setDragging] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'adding' | 'posting' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -82,32 +62,59 @@ export function Composer({ draft, host, needsProfile, profile, onCancel, onAutoS
     // Focus once per opened composer, not on every keystroke.
   }, [draft.key, editing]);
 
-  useEffect(() => {
-    if (auto) onAutoScreenshot();
-  }, [auto, draft.key]);
+  useEffect(onOpen, [draft.key]);
 
-  useEffect(() => {
-    if (!image) {
-      setPreview(null);
-      return;
-    }
-    const url = URL.createObjectURL(image);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [image]);
+  // Previews live as long as the composer.
+  const urls = useRef(new Set<string>());
+  const alive = useRef(true);
+  useEffect(
+    () => () => {
+      alive.current = false;
+      urls.current.forEach((url) => URL.revokeObjectURL(url));
+    },
+    [],
+  );
 
-  const attach = (file: File | null) => {
-    if (!file) return;
+  const pick = (blob: Blob) => {
+    const url = URL.createObjectURL(blob);
+    urls.current.add(url);
+    setImages((list) => [...list, { blob, url }]);
+  };
+
+  const attach = async (files: File[]) => {
+    if (files.length === 0 || busy) return;
+    const problems = new Set<string>();
+    const good = files.filter((file) => {
+      if (!isAcceptedImage(file)) problems.add('Use PNG, JPEG, WebP, AVIF or HEIC images');
+      else if (file.size > SCREENSHOT_MAX_BYTES) problems.add('An image is larger than 5 MB');
+      else return true;
+      return false;
+    });
+    const room = MAX_IMAGES - images.length;
+    if (good.length > room) problems.add(`You can add up to ${MAX_IMAGES} images`);
     setError(null);
-    if (!isAcceptedImage(file)) return setError('Use a PNG, JPEG, WebP, AVIF or HEIC image');
-    if (file.size > SCREENSHOT_MAX_BYTES) return setError('The image is larger than 5 MB');
-    if (isStorableImage(file)) return setImage(file);
-    // AVIF and HEIC are converted right away so that the preview works in every browser.
-    setBusy(true);
-    prepareScreenshot(file)
-      .then(setImage)
-      .catch((err) => setError(errorMessage(err, 'Could not read the image')))
-      .finally(() => setBusy(false));
+    setBusy('adding');
+    for (const file of good.slice(0, room)) {
+      try {
+        // AVIF and HEIC are converted right away so that the preview works in every browser.
+        const blob = isStorableImage(file) ? file : await prepareScreenshot(file);
+        if (!alive.current) return;
+        pick(blob);
+      } catch (err) {
+        problems.add(errorMessage(err, 'Could not read the image'));
+      }
+    }
+    if (!alive.current) return;
+    setBusy(null);
+    if (problems.size > 0) setError([...problems].join('. '));
+  };
+
+  const remove = (picked: Picked) => {
+    setImages((list) => list.filter((i) => i !== picked));
+    setError(null);
+    URL.revokeObjectURL(picked.url);
+    urls.current.delete(picked.url);
+    textRef.current?.focus({ preventScroll: true });
   };
 
   const left = clamp(draft.x + 12, 8, window.innerWidth - Math.min(WIDTH, window.innerWidth - 16) - 8);
@@ -119,14 +126,14 @@ export function Composer({ draft, host, needsProfile, profile, onCancel, onAutoS
   const submit = async (e: Event) => {
     e.preventDefault();
     if (!ready || busy) return;
-    setBusy(true);
+    setBusy('posting');
     setError(null);
     try {
       const details = editing ? { profile: { name: name.trim(), email: email.trim() } } : {};
-      await onSubmit({ body: body.trim(), ...details, image, autoScreenshot: auto && !image });
+      await onSubmit({ body: body.trim(), ...details, images: images.map((i) => i.blob) });
     } catch (err) {
       setError(errorMessage(err, 'Could not save the comment'));
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -138,10 +145,10 @@ export function Composer({ draft, host, needsProfile, profile, onCancel, onAutoS
       aria-label="New comment"
       onSubmit={submit}
       onPaste={(e) => {
-        const file = firstImage(e.clipboardData?.items);
-        if (file) {
+        const files = pastedImages(e.clipboardData?.items);
+        if (files.length > 0) {
           e.preventDefault();
-          attach(file);
+          void attach(files);
         }
       }}
       onDragOver={(e) => {
@@ -152,7 +159,7 @@ export function Composer({ draft, host, needsProfile, profile, onCancel, onAutoS
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
-        attach(firstImage(e.dataTransfer?.files));
+        void attach(Array.from(e.dataTransfer?.files ?? []));
       }}
     >
       {editing && (
@@ -196,54 +203,52 @@ export function Composer({ draft, host, needsProfile, profile, onCancel, onAutoS
       <textarea
         ref={textRef}
         aria-label="Comment"
-        placeholder="Leave a comment. Paste or drop an image."
+        placeholder="Leave a comment. Paste or drop images."
         maxLength={5000}
         value={body}
         onInput={(e) => setBody(e.currentTarget.value)}
       />
-      {preview && (
-        <div class="attach-preview">
-          <img src={preview} alt="Image to attach" />
-          <button type="button" class="btn" onClick={() => setImage(null)}>
-            Remove
-          </button>
-        </div>
+      {images.length > 0 && (
+        <ul class="picked" aria-label="Images to attach">
+          {images.map((picked, i) => (
+            <li key={picked.url}>
+              <img src={picked.url} alt={`Image ${i + 1} to attach`} />
+              <button type="button" aria-label={`Remove image ${i + 1}`} title="Remove" disabled={busy !== null} onClick={() => remove(picked)}>
+                <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <path d="M1.5 1.5l7 7M8.5 1.5l-7 7" />
+                </svg>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       <input
         ref={fileRef}
         type="file"
+        multiple
         accept={`${ACCEPTED_TYPES.join(',')},.heic,.heif,.avif`}
         class="visually-hidden"
         tabIndex={-1}
-        aria-label="Image file"
+        aria-label="Image files"
         onChange={(e) => {
-          attach(e.currentTarget.files?.[0] ?? null);
+          void attach(Array.from(e.currentTarget.files ?? []));
           e.currentTarget.value = '';
         }}
       />
-      {!image && (
-        <label class="check">
-          <input
-            type="checkbox"
-            checked={auto}
-            onChange={(e) => {
-              const on = e.currentTarget.checked;
-              setAuto(on);
-              writeAuto(on);
-            }}
-          />
-          <span>Add a screenshot of this screen automatically</span>
-        </label>
-      )}
       {error && (
         <div class="error" role="alert">
           {error}
         </div>
       )}
       <div class="row">
-        <button type="button" class="btn" onClick={() => fileRef.current?.click()}>
-          {image ? 'Replace image' : 'Add image'}
+        <button type="button" class="btn" disabled={busy !== null || images.length >= MAX_IMAGES} onClick={() => fileRef.current?.click()}>
+          {busy === 'adding' ? 'Adding…' : 'Add images'}
         </button>
+        {images.length > 0 && (
+          <span class="count" aria-label={`${images.length} of ${MAX_IMAGES} images`}>
+            {images.length}/{MAX_IMAGES}
+          </span>
+        )}
         {__SCREENSHOT_SPIKE__ && canCaptureTab() && (
           <button
             type="button"
@@ -252,7 +257,7 @@ export function Composer({ draft, host, needsProfile, profile, onCancel, onAutoS
               captureTab(host)
                 .then((blob) => {
                   setError(null);
-                  setImage(blob);
+                  pick(blob);
                 })
                 .catch(() => setError('Tab capture was cancelled'));
             }}
@@ -264,8 +269,8 @@ export function Composer({ draft, host, needsProfile, profile, onCancel, onAutoS
         <button type="button" class="btn" onClick={onCancel}>
           Cancel
         </button>
-        <button type="submit" class="btn primary" disabled={busy || !ready}>
-          {busy && auto && !image ? 'Posting…' : 'Post'}
+        <button type="submit" class="btn primary" disabled={busy !== null || !ready}>
+          {busy === 'posting' ? 'Posting…' : 'Post'}
         </button>
       </div>
     </form>

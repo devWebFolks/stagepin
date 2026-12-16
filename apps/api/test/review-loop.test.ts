@@ -10,6 +10,8 @@ let other: { id: string; publicKey: string };
 let memberToken: string;
 let guestA: string;
 let guestB: string;
+/** Signed in, without access to the project. */
+let stranger: string;
 
 async function guest(name: string) {
   const link = await dash('POST', `/projects/${project.id}/review-links`, owner, { label: name, targetUrl: `${STAGING}/p/` });
@@ -41,6 +43,7 @@ beforeAll(async () => {
   memberToken = (await dash('POST', '/widget/member-token', owner, { projectKey: project.publicKey, origin: STAGING })).body.token;
   guestA = await guest('Ann');
   guestB = await guest('Ben');
+  stranger = await signIn('loop-stranger@example.com');
 });
 
 describe('comments', () => {
@@ -144,7 +147,6 @@ describe('comments', () => {
       os: 'iOS 18.2',
       device: 'iPhone (mobile)',
     });
-    const stranger = await signIn('loop-stranger@example.com');
     expect((await dash('GET', `/projects/${project.id}/comments`, stranger)).status).toBe(403);
   });
 });
@@ -190,6 +192,60 @@ describe('screenshots', () => {
     expect(wrong.status).toBe(400);
   });
 
+  it('a comment takes up to five added images, kept apart from the automatic screenshot', async () => {
+    const send = async (token: string) => (await upload(project.publicKey, token, PNG)).body.screenshotPath as string;
+    const paths = [await send(guestA), await send(guestA), await send(guestA), await send(guestA), await send(guestA)];
+    const post = (extra: Record<string, unknown>) =>
+      widget('POST', '/comments', guestA, { projectKey: project.publicKey, pageUrl: `${STAGING}/p/`, body: 'x', anchor, ...extra });
+
+    // Six, the same one twice, somebody else's, or on a reply: refused, and nothing is used up.
+    const foreign = await send(guestB);
+    const parent = await root(guestA);
+    for (const extra of [
+      { imagePaths: [...paths, await send(guestA)] },
+      { imagePaths: [paths[0], paths[0]] },
+      { imagePaths: [paths[0]], screenshotPath: paths[0] },
+      { imagePaths: [paths[0], foreign] },
+      { imagePaths: [paths[0]], parentId: parent.id, anchor: undefined },
+    ]) {
+      expect((await post(extra)).body.error.code).toBe('validation');
+    }
+
+    const c = (await root(guestA, { imagePaths: paths })) as { id: string; number: number; imageCount?: number; hasScreenshot?: boolean };
+    expect(c).toMatchObject({ imageCount: 5, hasScreenshot: false });
+    const shot = await widget('PATCH', q(`/comments/${c.id}`), guestA, { screenshotPath: await send(guestA) });
+    expect(shot.body.comment).toMatchObject({ imageCount: 5, hasScreenshot: true });
+    expect((await post({ imagePaths: [paths[4]] })).body.error.code).toBe('validation');
+    expect((await post({ screenshotPath: paths[4] })).body.error.code).toBe('validation');
+    const rows = (await dash('GET', `/projects/${project.id}/comments`, owner)).body.comments;
+    expect(rows.find((r: { id: string }) => r.id === c.id)).toMatchObject({ imageCount: 5, hasScreenshot: true });
+
+    // Served by position to people with access only, in the widget and in the dashboard.
+    const image = (position: string, token?: string) =>
+      fetch(`${BASE}/v1/comments/${c.id}/images/${position}?projectKey=${project.publicKey}`, {
+        headers: { Origin: STAGING, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      });
+    expect((await image('4', memberToken)).headers.get('content-type')).toBe('image/png');
+    expect((await image('0')).status).toBe(401);
+    for (const position of ['5', '-1', 'x']) expect((await image(position, memberToken)).status).toBe(400);
+    const inDashboard = (token: string) =>
+      fetch(`${BASE}/v1/projects/${project.id}/comments/${c.id}/images/4`, { headers: { Authorization: `Bearer ${token}` } });
+    expect((await inDashboard(owner)).status).toBe(200);
+    expect((await inDashboard(stranger)).status).toBe(403);
+  });
+
+  it('the owner turns the automatic screenshot off for the project', async () => {
+    const boot = async () => (await widget('POST', '/widget/boot', undefined, { projectKey: project.publicKey })).body.autoScreenshot;
+    expect(await boot()).toBe(true);
+    const off = await dash('PATCH', `/projects/${project.id}`, owner, { autoScreenshot: false });
+    expect(off.body.project.autoScreenshot).toBe(false);
+    expect(await boot()).toBe(false);
+    // Another change leaves it alone.
+    expect((await dash('PATCH', `/projects/${project.id}`, owner, { name: 'Loop' })).body.project.autoScreenshot).toBe(false);
+    await dash('PATCH', `/projects/${project.id}`, owner, { autoScreenshot: true });
+    expect(await boot()).toBe(true);
+  });
+
   it('a comment can only attach its author’s unused upload', async () => {
     const { screenshotPath } = (await upload(project.publicKey, guestA, PNG)).body;
     const stolen = await widget('POST', '/comments', guestB, {
@@ -211,9 +267,9 @@ describe('screenshots', () => {
     expect(reused.body.error.code).toBe('validation');
   });
 
-  it('allow 10 uploads per minute per author', async () => {
+  it('allow 30 uploads per minute per author', async () => {
     let status = 0;
-    for (let i = 0; i < 11; i++) status = (await upload(project.publicKey, guestB, PNG)).status;
+    for (let i = 0; i < 31; i++) status = (await upload(project.publicKey, guestB, PNG)).status;
     expect(status).toBe(429);
   });
 });
@@ -255,7 +311,6 @@ describe('retention', () => {
     // Guards: empty change, unknown comment, another workspace.
     expect((await dash('PATCH', path, owner, {})).body.error.code).toBe('validation');
     expect((await dash('PATCH', `/projects/${project.id}/comments/nope`, owner, { archived: true })).body.error.code).toBe('validation');
-    const stranger = await signIn('loop-stranger@example.com');
     expect((await dash('PATCH', path, stranger, { archived: true })).status).toBeGreaterThanOrEqual(400);
     expect(await onSite()).toEqual([true, true]);
   });

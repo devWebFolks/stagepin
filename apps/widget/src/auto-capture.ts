@@ -1,5 +1,5 @@
 // Lazy loader for review-capture.js, which sits next to review.js. Keeps the page
-// renderer out of the main bundle until a reviewer turns the automatic screenshot on.
+// renderer out of the main bundle until a reviewer opens the composer.
 import type { CaptureViewport } from './capture-page';
 import { loadSibling } from './lazy';
 

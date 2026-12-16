@@ -58,6 +58,7 @@ export type Project = {
   name: string;
   publicKey: string;
   allowedHosts: string[];
+  autoScreenshot: boolean;
 };
 
 export type AppVariables = {

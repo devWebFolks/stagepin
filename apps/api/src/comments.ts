@@ -29,6 +29,7 @@ export type CommentRow = {
   anchor: string | null;
   context: string | null;
   screenshot_path: string | null;
+  image_count: number;
   created_at: string;
   /** The member author's avatar version, looked up from users; null for guests. */
   author_avatar_v: string | null;
@@ -73,6 +74,7 @@ const RESOLVER = `(SELECT COALESCE(ru.display_name, split_part(ru.email, '@', 1)
 
 const COLUMNS = `id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
   author_name, body, status, resolved_at, anchor, context, screenshot_path, created_at,
+  (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = comments.id) AS image_count,
   (SELECT u.avatar_updated_at FROM users u WHERE u.id = comments.author_user_id) AS author_avatar_v,
   (SELECT ag.client_id FROM guests ag WHERE ag.id = comments.author_guest_id) AS author_client_id,
   resolved_by, resolved_by_guest, review_by, review_at, ${RESOLVER}`;
@@ -129,6 +131,7 @@ function toRoot(row: CommentRow, replies: CommentReplyDTO[], viewer: Author): Co
     anchor: AnchorSchema.parse(JSON.parse(row.anchor ?? 'null')),
     context: parseContext(row.context),
     hasScreenshot: row.screenshot_path !== null,
+    imageCount: row.image_count,
     createdAt: row.created_at,
     mine: isMine(row, viewer),
     replies,
@@ -233,21 +236,27 @@ export type NewRoot = {
   anchor: unknown;
   context: unknown;
   screenshotPath: string | null;
+  imagePaths: string[];
 };
 
 /**
  * Inserts a root comment. Its number comes from the project's counter, taken in the same
  * statement: numbers are unique per project across all review links, never reused, and
  * concurrent posts queue on the project row instead of colliding.
+ * Its images go in with it, so a comment never loses them halfway.
  */
 export async function insertRoot(env: Env, input: NewRoot): Promise<CommentDTO> {
   const row = await env.DB.prepare(
-    `WITH seq AS (UPDATE projects SET comment_seq = comment_seq + 1 WHERE id = ? RETURNING comment_seq)
-     INSERT INTO comments (id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
+    `WITH seq AS (UPDATE projects SET comment_seq = comment_seq + 1 WHERE id = ? RETURNING comment_seq),
+     root AS (INSERT INTO comments (id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
                            author_name, body, status, anchor, context, screenshot_path)
      SELECT ?, ?, NULL, seq.comment_seq, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?
        FROM seq
-     RETURNING ${COLUMNS}`,
+     RETURNING ${COLUMNS}),
+     images AS (INSERT INTO comment_images (comment_id, position, object_key)
+     SELECT root.id, i.n - 1, i.object_key
+       FROM root, jsonb_array_elements_text(?::jsonb) WITH ORDINALITY AS i(object_key, n))
+     SELECT * FROM root`,
   )
     .bind(
       input.projectId,
@@ -262,10 +271,12 @@ export async function insertRoot(env: Env, input: NewRoot): Promise<CommentDTO> 
       JSON.stringify(input.anchor),
       input.context === undefined ? null : JSON.stringify(input.context),
       input.screenshotPath,
+      JSON.stringify(input.imagePaths),
     )
     .first<CommentRow>();
   if (!row) throw new Error('Insert returned no row');
-  return toRoot(row, [], input.author);
+  // The statement cannot see the images it has just inserted.
+  return toRoot({ ...row, image_count: input.imagePaths.length }, [], input.author);
 }
 
 export type NewReply = {
@@ -318,7 +329,8 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.body, c.status, c.context, c.archived_at, c.created_at,
             c.resolved_at, c.resolved_by, c.resolved_by_guest, c.review_by, c.review_at, ${RESOLVER.replaceAll('comments.', 'c.')},
-            c.screenshot_path IS NOT NULL AS has_screenshot, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
+            c.screenshot_path IS NOT NULL AS has_screenshot,
+            (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = c.id) AS image_count, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
             cl.email AS author_email,
             (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL) AS replies
        FROM comments c
@@ -341,6 +353,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       archived_at: string | null;
       created_at: string;
       has_screenshot: boolean;
+      image_count: number;
       author_user_id: string | null;
       author_avatar_v: string | null;
       author_email: string | null;
@@ -369,6 +382,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       archivedAt: r.archived_at,
       replies: r.replies,
       hasScreenshot: r.has_screenshot,
+      imageCount: r.image_count,
       createdAt: r.created_at,
     };
   });

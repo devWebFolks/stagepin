@@ -13,6 +13,7 @@ type ProjectRow = {
   allowed_hosts: string;
   archived_at: string | null;
   widget_seen_at: string | null;
+  auto_screenshot: boolean;
   created_at: string;
 };
 
@@ -23,6 +24,7 @@ function toProject(row: ProjectRow): Project {
     name: row.name,
     publicKey: row.public_key,
     allowedHosts: HostsSchema.parse(JSON.parse(row.allowed_hosts)),
+    autoScreenshot: row.auto_screenshot,
   };
 }
 
@@ -113,6 +115,7 @@ function toDto(row: DashboardRow): ProjectDTO {
     publicKey: row.public_key,
     allowedHosts: HostsSchema.parse(JSON.parse(row.allowed_hosts)),
     archivedAt: row.archived_at,
+    autoScreenshot: row.auto_screenshot,
     openComments: row.open_comments,
     widgetSeenAt: row.widget_seen_at,
     lastCommentAt: row.last_comment_at,

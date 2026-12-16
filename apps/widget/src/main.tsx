@@ -60,6 +60,8 @@ class Widget {
   private views = 0;
   /** Set when a review link has just started a guest session. */
   firstRun = false;
+  /** From the project's settings in the dashboard. */
+  autoScreenshot = true;
   /** Who the sign-in button greets: "Continue as <name>". */
   knownMember: KnownMember | null = null;
 
@@ -117,6 +119,7 @@ class Widget {
         onSignOut={() => this.signOut()}
         initialComments={comments}
         firstRun={this.firstRun}
+        autoScreenshot={this.autoScreenshot}
         onSessionChange={(next) => {
           this.session = next;
           saveSession(this.api.projectKey, next);
@@ -170,6 +173,7 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
 
   warmUpContext();
   const widget = new Widget(api);
+  widget.autoScreenshot = status.autoScreenshot !== false;
   window.__stagepin = {
     version: VERSION,
     signIn: () => {

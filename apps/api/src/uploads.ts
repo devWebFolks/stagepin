@@ -3,8 +3,14 @@ import { SCREENSHOT_MAX_BYTES, SCREENSHOT_TYPES } from '@stagepin/shared/schemas
 import type { Author } from './comments';
 import type { Env } from './env';
 import { ApiFailure } from './errors';
+import type { Ctx } from './http';
 
-export const UPLOADS_PER_MINUTE = 10;
+/** An upload no comment uses, neither as its screenshot nor among its images. */
+export const UNATTACHED = `NOT EXISTS (SELECT 1 FROM comments WHERE screenshot_path = uploads.object_key)
+  AND NOT EXISTS (SELECT 1 FROM comment_images WHERE comment_images.object_key = uploads.object_key)`;
+
+// A comment may take six: five images and the automatic screenshot.
+export const UPLOADS_PER_MINUTE = 30;
 
 type ImageType = keyof typeof SCREENSHOT_TYPES;
 
@@ -58,9 +64,26 @@ export async function requireOwnUpload(env: Env, projectId: string, author: Auth
   const row = await env.DB.prepare(
     `SELECT 1 AS ok FROM uploads
       WHERE object_key = ? AND project_id = ? AND (uploader_user_id = ? OR uploader_guest_id = ?)
-        AND NOT EXISTS (SELECT 1 FROM comments WHERE screenshot_path = uploads.object_key)`,
+        AND ${UNATTACHED}`,
   )
     .bind(key, projectId, userId, guestId)
     .first<{ ok: number }>();
   if (!row) throw new ApiFailure('validation', 'Unknown screenshot');
+}
+
+/** Streams a stored image after the caller's access check. The bucket itself is private. */
+export async function sendImage(c: Ctx, key: string | null | undefined): Promise<Response> {
+  const object = key ? await screenshotStore(c.env).get(key) : null;
+  if (!object) throw new ApiFailure('validation', 'No such image');
+  return c.body(object.body, 200, {
+    'Content-Type': object.contentType,
+    'Cache-Control': 'private, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+  });
+}
+
+/** The `:position` of an image route; anything but a position an image can have finds none. */
+export function imagePosition(c: Ctx): number {
+  const raw = c.req.param('position') ?? '';
+  return /^\d$/.test(raw) ? Number(raw) : -1;
 }

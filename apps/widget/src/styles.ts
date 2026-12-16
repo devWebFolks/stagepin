@@ -251,10 +251,17 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .error { color: #b91c1c; font-size: 12px; margin-top: 6px; }
 
 .composer.dragging { outline: 2px dashed var(--accent); outline-offset: -4px; }
-.check { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--muted); cursor: pointer; }
-.check input { margin: 0; accent-color: var(--accent); }
-.attach-preview { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.attach-preview img { max-width: 120px; max-height: 80px; border: 1px solid var(--line); border-radius: 4px; }
+.picked { display: flex; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.picked li { position: relative; flex: none; width: 50px; height: 50px; }
+.picked img { display: block; width: 100%; height: 100%; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; background: #f3f4f6; }
+.picked button {
+  position: absolute; top: -6px; right: -6px; display: flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; padding: 0; border: 2px solid var(--surface); border-radius: 50%;
+  background: var(--ink); color: var(--surface); cursor: pointer;
+}
+/* A larger target than the badge itself, for fingers. */
+.picked button::after { content: ''; position: absolute; inset: -6px; }
+.count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .spacer { flex: 1; }
 .row { align-items: center; }
 .visually-hidden {
@@ -393,8 +400,9 @@ img.avatar { object-fit: cover; background: var(--line); }
 .meta { display: flex; gap: 10px; min-width: 0; }
 .meta > span { flex: none; }
 .meta .where { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thumb-shot { flex: none; width: 64px; height: 40px; border: 1px solid var(--line); border-radius: 6px; background: #f3f4f6; overflow: hidden; }
+.thumb-shot { position: relative; flex: none; width: 64px; height: 40px; border: 1px solid var(--line); border-radius: 6px; background: #f3f4f6; overflow: hidden; }
 .thumb-shot img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.thumb-shot .more { position: absolute; right: 2px; bottom: 2px; padding: 0 4px; border-radius: 4px; background: rgba(15, 23, 42, 0.8); color: #fff; font-size: 11px; line-height: 16px; }
 .replies-link { color: var(--accent); font-weight: 500; }
 /* "Resolved by Dana · 2h ago": a quiet line with a check, under the comment text. */
 .resolved-by { display: flex; align-items: center; gap: 4px; margin-top: 6px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -457,6 +465,9 @@ img.avatar { object-fit: cover; background: var(--line); }
 .body { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; }
 .shot { display: block; margin-top: 8px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: #f9fafb; overflow: hidden; cursor: zoom-in; }
 .shot img { display: block; max-width: 100%; max-height: 140px; }
+.shots.many { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+.shots.many .shot { width: auto; height: 60px; margin: 0; }
+.shots.many .shot img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .shot.placeholder { width: 120px; height: 72px; }
 .lightbox {
   position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
@@ -466,6 +477,7 @@ img.avatar { object-fit: cover; background: var(--line); }
 /* Lift the thread above the sidebar and toolbar while the lightbox is open. */
 .thread:has(.lightbox) { z-index: 3; }
 .lightbox-bar { position: absolute; top: 12px; right: 16px; display: flex; gap: 8px; cursor: default; }
+.lightbox-count, .lightbox-note { color: #fff; font-size: 13px; align-self: center; font-variant-numeric: tabular-nums; }
 .lightbox-bar .btn { text-decoration: none; color: inherit; }
 @media (max-width: 479px) { .lightbox { padding: 56px 8px 8px; } }
 .actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }

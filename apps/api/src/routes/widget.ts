@@ -1,4 +1,3 @@
-import { screenshotStore } from '../storage';
 import { Hono } from 'hono';
 import {
   BootRequestSchema,
@@ -42,7 +41,7 @@ import {
   reviewStatement,
 } from '../comments';
 import { decryptText, encryptText, nowIso, randomToken, sha256Hex } from '../crypto';
-import { recentUploads, requireOwnUpload, storeUpload, UPLOADS_PER_MINUTE } from '../uploads';
+import { imagePosition, recentUploads, requireOwnUpload, sendImage, storeUpload, UPLOADS_PER_MINUTE } from '../uploads';
 import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, setCors, type Ctx } from '../http';
@@ -79,7 +78,7 @@ widgetRoutes.post('/widget/boot', async (c) => {
   }
   // The dashboard shows this as "Installed"; the widget must start even if the write fails.
   await markWidgetSeen(c.env, project.id).catch((err) => console.error('[boot] last seen', err));
-  return c.json<BootResponse>({ enabled: true, projectName: project.name });
+  return c.json<BootResponse>({ enabled: true, projectName: project.name, autoScreenshot: project.autoScreenshot });
 });
 
 widgetRoutes.post('/guest/session', async (c) => {
@@ -188,7 +187,10 @@ widgetRoutes.post('/comments', async (c) => {
   if ((await recentWrites(c.env, author)) >= COMMENT_WRITES_PER_MINUTE) {
     throw new ApiFailure('rate_limited', 'Too many comments, try again in a minute');
   }
-  if (input.screenshotPath) await requireOwnUpload(c.env, project.id, author, input.screenshotPath);
+  const imagePaths = input.imagePaths ?? [];
+  for (const path of input.screenshotPath ? [...imagePaths, input.screenshotPath] : imagePaths) {
+    await requireOwnUpload(c.env, project.id, author, path);
+  }
   const { name, email: authorEmail } = await authorIdentity(c.env, principal);
 
   if (input.parentId !== undefined) {
@@ -232,6 +234,7 @@ widgetRoutes.post('/comments', async (c) => {
     anchor: input.anchor,
     context: input.context,
     screenshotPath: input.screenshotPath ?? null,
+    imagePaths,
   });
   notifySlack(c.env, {
     projectId: project.id,
@@ -341,12 +344,15 @@ widgetRoutes.get('/comments/:id/screenshot', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   await authenticateWidget(c.env, c.req.header('Authorization'), project);
   const row = await commentFor(c, project.id, c.req.param('id'));
-  if (!row.screenshot_path) throw new ApiFailure('validation', 'No screenshot');
-  const object = await screenshotStore(c.env).get(row.screenshot_path);
-  if (!object) throw new ApiFailure('validation', 'No screenshot');
-  return c.body(object.body, 200, {
-    'Content-Type': object.contentType,
-    'Cache-Control': 'private, max-age=3600',
-    'X-Content-Type-Options': 'nosniff',
-  });
+  return sendImage(c, row.screenshot_path);
+});
+
+widgetRoutes.get('/comments/:id/images/:position', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  const row = await commentFor(c, project.id, c.req.param('id'));
+  const image = await c.env.DB.prepare('SELECT object_key FROM comment_images WHERE comment_id = ? AND position = ?')
+    .bind(row.id, imagePosition(c))
+    .first<{ object_key: string }>();
+  return sendImage(c, image?.object_key);
 });
