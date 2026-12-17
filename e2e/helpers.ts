@@ -117,7 +117,7 @@ export async function widgetSignIn(page: Page, path = '/plain/'): Promise<void> 
 }
 
 export const modeSwitch = (page: Page) => page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('switch', { name: 'Comment mode' });
-export const commentsButton = (page: Page) => page.getByRole('button', { name: /^Comments, \d+ open$/ });
+export const commentsButton = (page: Page) => page.getByRole('button', { name: 'Comments', exact: true });
 const sidebar = (page: Page) => page.getByRole('complementary', { name: 'Comments' });
 
 /** Turns Comment mode on if it is off: the bar appears along the bottom. */

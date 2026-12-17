@@ -21,7 +21,6 @@ type Props = {
   barRef: RefObject<HTMLDivElement | null>;
   commentsRef: RefObject<HTMLButtonElement | null>;
   commenting: boolean;
-  openCount: number;
   panelOpen: boolean;
   /** The page is shown in a narrower frame. */
   responsive: boolean;
@@ -40,9 +39,8 @@ type Props = {
  * people, sharing and the account. The switch is the same element in both.
  */
 export function Toolbar(props: Props) {
-  const { commenting, openCount, panelOpen, viewers } = props;
+  const { commenting, panelOpen, viewers } = props;
   const others = viewers.filter((v) => !v.isYou).sort((a, b) => Number(b.online) - Number(a.online));
-  const count = openCount > 99 ? '99+' : String(openCount);
   const tools = useMorph(props.barRef, commenting);
   // On the way out the tools are only a picture.
   const side = commenting ? {} : { inert: true, 'aria-hidden': true };
@@ -54,14 +52,13 @@ export function Toolbar(props: Props) {
             type="button"
             ref={props.commentsRef}
             class="bar-btn comments"
-            aria-label={`Comments, ${openCount} open`}
+            aria-label="Comments"
             aria-expanded={panelOpen}
             title={panelOpen ? 'Hide comments' : 'Show comments'}
             onClick={props.onPanel}
           >
             <CommentIcon />
             <span class="label">Comments</span>
-            {openCount > 0 && <span class="count">{count}</span>}
           </button>
           <button
             type="button"
@@ -91,11 +88,6 @@ export function Toolbar(props: Props) {
         </span>
         <span class="mode-label">Comment</span>
       </button>
-      {!commenting && openCount > 0 && (
-        <span key="count" class="mode-count" title={`${openCount} open on this page`}>
-          {count}
-        </span>
-      )}
       {tools && (
         <div key="end" class={`side end${commenting ? '' : ' leaving'}`} {...side}>
           {others.length > 0 && (

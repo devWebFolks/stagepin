@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { commentOn, createReviewLink, DEV_EMAIL, hidePanel, pickFilter, showPanel, signInDashboard, widgetSignIn } from './helpers';
+import { browseMode, commentOn, createReviewLink, DEV_EMAIL, hidePanel, pickFilter, showPanel, signInDashboard, widgetSignIn } from './helpers';
 
 // The row above the sidebar's list: search, sorting with filters, and the way out.
 
@@ -35,6 +35,21 @@ test('the title and the way out stand above search, in a sidebar 240 px wide', a
   expect((await sidebar.boundingBox())!.width).toBe(240);
   expect(title!.y + title!.height).toBeLessThan(field!.y);
   expect(close!.y + close!.height).toBeLessThan(field!.y);
+});
+
+test('the number of comments stands by the title and nowhere on the bar or the pill', async () => {
+  const count = page.getByRole('complementary', { name: 'Comments' }).getByTitle('in this list');
+  const bar = page.getByRole('toolbar', { name: 'Stagepin' });
+  await expect(count).toHaveText(String((await numbers()).length));
+  await search().fill('zebra stripes');
+  await expect(count).toHaveText('1');
+  await search().fill('no such thing');
+  await expect(count).toHaveCount(0);
+  await search().fill('');
+  await expect(bar).not.toContainText(/\d/);
+  await browseMode(page);
+  await expect(bar).not.toContainText(/\d/);
+  await showPanel(page);
 });
 
 test('the newest comment is first, and the order can be turned round', async () => {

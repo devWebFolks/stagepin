@@ -56,6 +56,12 @@ export function Panel(props: PanelProps) {
       <header>
         <div class="head-row title">
           <h2>Comments</h2>
+          {/* As many as there are below, so it follows search and filters. */}
+          {!props.loading && comments.length > 0 && (
+            <span class="count" title={`${comments.length} in this list`}>
+              {comments.length}
+            </span>
+          )}
           <button type="button" class="tool" aria-label="Close comments panel" title="Hide comments" onClick={onClose}>
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
               <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />

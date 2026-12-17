@@ -114,10 +114,6 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 }
 .bar-btn:hover, .viewers:hover { background-color: #f3f4f6; }
 .bar-btn[aria-expanded="true"], .bar-btn[aria-pressed="true"] { background: #e8edff; color: var(--accent); }
-.bar-btn .count {
-  min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
-  background: #dc2626; color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center;
-}
 .viewers { display: inline-flex; align-items: center; flex: none; min-height: var(--control); padding: 0 4px; border: 0; border-radius: 6px; background: transparent; }
 .viewers > span + span { margin-left: -6px; }
 .viewer { position: relative; display: inline-flex; flex: none; }
@@ -190,15 +186,6 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 }
 .mode-switch[aria-checked="false"] .mode-label:first-child,
 .mode-switch[aria-checked="true"] .mode-label:last-child { color: var(--accent); }
-/* Open comments on this page, on the pill's corner. */
-.mode-count {
-  position: absolute; top: -7px; right: 0;
-  min-width: 18px; height: 18px; padding: 0 4px; border: 1.5px solid var(--surface); border-radius: 999px;
-  background: #dc2626; color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center;
-  /* After the bar has closed. */
-  animation: count-in 0.16s ease-out 0.24s backwards;
-}
-@keyframes count-in { from { transform: scale(0.5); opacity: 0; } }
 .track {
   position: relative; flex: none; width: 32px; height: 18px; border-radius: 999px;
   background: #9ca3af; transition: background-color 0.18s ease-out;
@@ -230,7 +217,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 @keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes sheet-out { to { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) {
-  .panel, .panel.leaving, .mode-count, .modal, .pin.draft { animation: none; }
+  .panel, .panel.leaving, .modal, .pin.draft { animation: none; }
   .track, .thumb, .stage { transition: none; }
 }
 
@@ -366,7 +353,9 @@ img.avatar { object-fit: cover; background: var(--line); }
 .panel:focus { outline: none; }
 /* Two rows as in Figma: the title with the way out, then search with the filters. */
 .panel header .head-row { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-.panel header .title { justify-content: space-between; padding-left: 16px; }
+.panel header .title { gap: 6px; padding-left: 16px; }
+.panel header .title .count { font-size: 11px; line-height: 16px; }
+.panel header .title .tool { margin-left: auto; }
 .panel h2 { margin: 0; color: #1a1a1a; font-size: 11px; font-weight: 600; line-height: 16px; }
 .search { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; margin-right: 4px; color: var(--muted); }
 .search > svg { position: absolute; left: 8px; pointer-events: none; }

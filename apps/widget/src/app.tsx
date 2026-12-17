@@ -206,7 +206,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           email: session.email ?? remembered?.email ?? '',
         };
 
-  const openOnPage = comments.filter((c) => c.status === 'open');
   const showResolvedPins = inFrame ? resolvedPins : panelOpen && filters.resolved;
   // Outside Comment mode the page is shown clean: no pins, no sidebar, only the switch.
   const commenting = mode === 'comment';
@@ -764,7 +763,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           barRef={toolbar}
           commentsRef={commentsButton}
           commenting={commenting}
-          openCount={openOnPage.length}
           panelOpen={panelOpen}
           responsive={responsive !== null}
           viewers={viewers}
