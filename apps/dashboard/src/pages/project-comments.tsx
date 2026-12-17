@@ -3,6 +3,8 @@ import {
   CircleCheckIcon,
   EyeIcon,
   EyeOffIcon,
+  KanbanIcon,
+  ListIcon,
   MessageSquareIcon,
   RotateCcwIcon,
   SearchXIcon,
@@ -21,6 +23,7 @@ import type {
 } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { EnvironmentLine, InReviewLine, ResolvedLine, Thumbnail } from './comment-parts';
+import { CommentBoard } from './comment-board';
 import { CommentSheet } from './comment-sheet';
 import { DeleteComments } from './delete-comments';
 import { EmptyState, ErrorText, TableSkeleton } from '@/components/page';
@@ -31,19 +34,35 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { changeTo, STATUS_LABELS, statusOf, STATUSES, type Status } from '@/lib/comment-status';
 import { errorText } from '@/lib/errors';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { useLive } from '@/lib/live';
 import { markSeen } from '@/lib/seen';
 import { PersonAvatar } from '@/components/person-avatar';
 
-const STATUSES = ['open', 'review', 'resolved'] as const;
-type Status = (typeof STATUSES)[number];
-const STATUS_LABELS: Record<Status, string> = { open: 'Open', review: 'In review', resolved: 'Resolved' };
+type View = 'list' | 'board';
+/** Empty page and author mean all of them. The board shows every status, so `status` is for the list. */
+type Filters = { view: View; status: Status; page: string; author: string };
+const DEFAULTS: Filters = { view: 'list', status: 'open', page: '', author: '' };
 
-/** Empty page and author mean all of them. */
-type Filters = { status: Status; page: string; author: string };
-const DEFAULTS: Filters = { status: 'open', page: '', author: '' };
+/** The view this person used last, for projects opened without one in the address. */
+const VIEW_KEY = `${BRAND.slug}:comments-view`;
+function lastView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'board' ? 'board' : 'list';
+  } catch {
+    return 'list';
+  }
+}
+function rememberView(view: View) {
+  try {
+    localStorage.setItem(VIEW_KEY, view);
+  } catch {
+    // Storage can be blocked; the address still keeps the view.
+  }
+}
+
 /** The most comments the API changes in one request. */
 const BULK_LIMIT = 200;
 
@@ -51,7 +70,9 @@ const BULK_LIMIT = 200;
 function readFilters(): Filters {
   const params = new URLSearchParams(location.search);
   const status = params.get('status') as Status;
+  const view = params.get('view');
   return {
+    view: view === 'board' || view === 'list' ? view : lastView(),
     status: STATUSES.includes(status) ? status : DEFAULTS.status,
     page: params.get('page') ?? '',
     author: params.get('author') ?? '',
@@ -61,13 +82,13 @@ function readFilters(): Filters {
 function writeFilters(filters: Filters) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
-    if (value !== DEFAULTS[key as keyof Filters]) params.set(key, value);
+    // The view is always said, so that a shared address looks the same to everyone.
+    if (key === 'view' || value !== DEFAULTS[key as keyof Filters]) params.set(key, value);
   }
   const query = params.toString();
   history.replaceState(history.state, '', `${location.pathname}${query ? `?${query}` : ''}`);
 }
 
-const statusOf = (r: ProjectCommentRow): Status => (r.inReview ? 'review' : r.status);
 const plural = (n: number) => `${n} ${n === 1 ? 'comment' : 'comments'}`;
 
 /** The staging page at the comment's pin. */
@@ -144,7 +165,9 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
       change.status === 'resolved'
         ? 'resolved'
         : change.status === 'open'
-          ? 'reopened'
+          ? change.inReview
+            ? 'in review'
+            : 'reopened'
           : change.inReview
             ? 'in review'
             : 'back to open';
@@ -194,13 +217,16 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
   );
   const visible = matches.filter((r) => statusOf(r) === filters.status);
   const chosen = visible.filter((r) => selected.has(r.id));
+  const board = filters.view === 'board';
   const narrowed = filters.page !== '' || filters.author !== '';
 
   const openRow = rows.find((r) => r.id === openId) ?? null;
-  const openIndex = openRow ? visible.findIndex((r) => r.id === openRow.id) : -1;
+  // Stepping through the open comment's neighbours: the list, or its column of the board.
+  const around = board && openRow ? matches.filter((r) => statusOf(r) === statusOf(openRow)) : visible;
+  const openIndex = openRow ? around.findIndex((r) => r.id === openRow.id) : -1;
   if (openIndex >= 0) lastIndex.current = openIndex;
-  const previous = visible[(openIndex >= 0 ? openIndex : lastIndex.current) - 1]?.id ?? null;
-  const next = visible[openIndex >= 0 ? openIndex + 1 : lastIndex.current]?.id ?? null;
+  const previous = around[(openIndex >= 0 ? openIndex : lastIndex.current) - 1]?.id ?? null;
+  const next = around[openIndex >= 0 ? openIndex + 1 : lastIndex.current]?.id ?? null;
 
   const toggle = (id: string, on: boolean) => {
     const ids = new Set(selected);
@@ -213,26 +239,59 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
     <div className="flex flex-col gap-4">
       {error && <ErrorText>{error}</ErrorText>}
       <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup
-          aria-label="Status"
-          variant="outline"
-          spacing={0}
-          value={[filters.status]}
-          // Pressing the active one again would clear it; one status is always on.
-          onValueChange={([value]) => value && filter({ status: value as Status })}
-        >
-          {STATUSES.map((status) => (
-            <ToggleGroupItem key={status} value={status}>
-              {STATUS_LABELS[status]}
-              <span className="font-normal text-muted-foreground tabular-nums">{matches.filter((r) => statusOf(r) === status).length}</span>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        {!board && (
+          <ToggleGroup
+            aria-label="Status"
+            variant="outline"
+            spacing={0}
+            value={[filters.status]}
+            // Pressing the active one again would clear it; one status is always on.
+            onValueChange={([value]) => value && filter({ status: value as Status })}
+          >
+            {STATUSES.map((status) => (
+              <ToggleGroupItem key={status} value={status}>
+                {STATUS_LABELS[status]}
+                <span className="font-normal text-muted-foreground tabular-nums">{matches.filter((r) => statusOf(r) === status).length}</span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        )}
         <FilterSelect label="Page" all="All pages" values={rows.map((r) => r.pagePath)} value={filters.page} labelOf={pageLabel} onChange={(page) => filter({ page })} />
         <FilterSelect label="Author" all="All authors" values={rows.map((r) => r.authorName)} value={filters.author} onChange={(author) => filter({ author })} />
+        <ToggleGroup
+          aria-label="View"
+          variant="outline"
+          spacing={0}
+          className="ml-auto"
+          value={[filters.view]}
+          onValueChange={([value]) => {
+            if (!value) return;
+            rememberView(value as View);
+            filter({ view: value as View });
+          }}
+        >
+          <ToggleGroupItem value="list">
+            <ListIcon data-icon="inline-start" />
+            List
+          </ToggleGroupItem>
+          <ToggleGroupItem value="board">
+            <KanbanIcon data-icon="inline-start" />
+            Board
+          </ToggleGroupItem>
+        </ToggleGroup>
       </div>
 
-      {visible.length === 0 ? (
+      {board && matches.length > 0 ? (
+        <CommentBoard
+          projectId={project.id}
+          rows={matches}
+          openId={openId}
+          busy={busy}
+          onOpen={setOpenId}
+          onMove={(row, to) => act([row], changeTo(row, to))}
+          onDelete={(row) => setToDelete([row])}
+        />
+      ) : visible.length === 0 ? (
         <EmptyState
           icon={narrowed ? <SearchXIcon /> : filters.status === 'open' ? <CircleCheckIcon /> : filters.status === 'review' ? <EyeIcon /> : <MessageSquareIcon />}
           title={narrowed ? 'No comments match these filters' : filters.status === 'review' ? 'No comments in review here' : `No ${filters.status} comments here`}

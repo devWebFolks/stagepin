@@ -110,7 +110,7 @@ export function Thumbnail({ projectId, row }: { projectId: string; row: ProjectC
   if (!path) return null;
   return (
     <span ref={ref} className="relative flex h-10 w-15 flex-none items-center justify-center overflow-hidden rounded-md border bg-muted text-muted-foreground">
-      {url ? <img src={url} alt="" className="size-full object-cover object-top" /> : <ImageIcon className="size-4" aria-hidden="true" />}
+      {url ? <img src={url} alt="" draggable={false} className="size-full object-cover object-top" /> : <ImageIcon className="size-4" aria-hidden="true" />}
       {list.length > 1 && (
         <span className="absolute right-0.5 bottom-0.5 rounded-sm bg-foreground/80 px-1 text-xs leading-4 text-background">+{list.length - 1}</span>
       )}
