@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { API, center, commentMode, createReviewLink, DASHBOARD, DEV_EMAIL, openThread, pickMode, signInDashboard, widgetSignIn } from './helpers';
+import { API, center, commentMode, createReviewLink, DASHBOARD, DEV_EMAIL, openThread, pickMode, signInDashboard, widgetSignIn, joinAsGuest } from './helpers';
 
 // The tools of the comment and reply field: emoji, @ for people of the project, images.
 
@@ -21,14 +21,7 @@ test.beforeAll(async ({ browser }) => {
   client = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true });
   const page = await client.newPage();
   await page.goto(url);
-  await commentMode(page);
-  await page.getByRole('button', { name: 'Account: no name yet' }).click();
-  await page.getByRole('menuitem', { name: 'Add name and email' }).click();
-  const details = page.getByRole('dialog', { name: 'Your details' });
-  await details.getByLabel('Your name').fill('Mia Client');
-  await details.getByLabel('Email').fill('mia@client.example');
-  await details.getByRole('button', { name: 'Save' }).click();
-  await expect(details).toHaveCount(0);
+  await joinAsGuest(page, 'Mia Client', 'mia@client.example');
   await page.close();
 });
 

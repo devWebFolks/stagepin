@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { browseMode, commentMode, commentsButton, createReviewLink, DEV_EMAIL, modeSwitch, signInDashboard, widgetSignIn } from './helpers';
+import { browseMode, commentMode, commentsButton, createReviewLink, DEV_EMAIL, modeSwitch, signInDashboard, widgetSignIn, joinAsGuest } from './helpers';
 
 // The bar along the bottom in Comment mode: comments, people, sharing, the account.
 
@@ -83,15 +83,7 @@ test('people on the site see each other in the bar; Share copies a link that wor
   const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const theirs = await guest.newPage();
   await theirs.goto(reviewUrl);
-  await commentMode(theirs);
-  // A client can give their name without commenting first.
-  await theirs.getByRole('button', { name: 'Account: no name yet' }).click();
-  await theirs.getByRole('menuitem', { name: 'Add name and email' }).click();
-  const details = theirs.getByRole('dialog', { name: 'Your details' });
-  await details.getByLabel('Your name').fill('Boss');
-  await details.getByLabel('Email').fill('boss@client.example');
-  await details.getByRole('button', { name: 'Save' }).click();
-  await expect(details).toHaveCount(0);
+  await joinAsGuest(theirs, 'Boss', 'boss@client.example');
   await expect(theirs.getByRole('button', { name: 'Account: Boss' })).toBeVisible();
 
   const page = await member.newPage();

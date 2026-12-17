@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { commentMode, commentOn, commentsButton, createReviewLink, DASHBOARD, DEV_EMAIL, openThread, pickFilter, signInDashboard, STAGING, widgetSignIn } from './helpers';
+import { commentMode, commentOn, commentsButton, createReviewLink, DASHBOARD, DEV_EMAIL, openThread, pickFilter, signInDashboard, STAGING, widgetSignIn, joinAsGuest } from './helpers';
 
 // The dashboard's table of comments: the side sheet, changes to several at once, filters.
 // The team and its clients see one list, resolved comments included.
@@ -103,7 +103,7 @@ test('a guest sees the open pins, and resolved comments when the list shows them
   const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await guest.newPage();
   await page.goto(reviewUrl);
-  await commentMode(page);
+  await joinAsGuest(page, 'Table Guest', 'table@client.example');
   await expect(page.locator(`[data-pin-number="${kept}"]`)).toBeVisible();
   await expect(page.locator(`[data-pin-number="${done}"]`)).toHaveCount(0);
   await commentsButton(page).click();

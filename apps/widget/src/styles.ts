@@ -629,6 +629,9 @@ img.avatar { object-fit: cover; background: var(--line); }
 .modal .field input { min-height: 44px; padding: 8px 12px; border-radius: 8px; font-weight: 400; }
 .modal .btn { min-height: 44px; padding: 8px 16px; border-radius: 8px; font-weight: 500; white-space: nowrap; }
 .modal-actions { display: flex; gap: 8px; margin-top: 20px; }
+.modal:has(.join) { width: min(400px, 100%); }
+.join .btn { flex: 1; }
+.modal .join .muted { margin-top: 16px; }
 .copy-row { display: flex; gap: 8px; margin-top: 4px; }
 .copy-row input { flex: 1; min-width: 0; margin-top: 0 !important; text-overflow: ellipsis; }
 .modal p.muted { margin: 0; font-size: 13px; }

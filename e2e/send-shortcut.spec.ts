@@ -3,6 +3,9 @@ import { center, createReviewLink, DEV_EMAIL, openThread, pickMode, signInDashbo
 
 // Cmd+Enter on a Mac and Ctrl+Enter on Windows send whatever is being written.
 
+/** A comment of the first test, for a link straight to it. */
+let number = 0;
+
 const field = (page: Page) => page.getByRole('textbox', { name: 'Comment', exact: true });
 
 async function compose(page: Page, body: string) {
@@ -23,7 +26,6 @@ test('a new comment, an edit and a reply go out with Cmd or Ctrl and Enter', asy
   const page = await member.newPage();
   await widgetSignIn(page, '/plain/');
 
-  let number = 0;
   for (const keys of ['Meta+Enter', 'Control+Enter']) {
     await compose(page, 'First line');
     await expect(page.getByRole('button', { name: 'Post' })).toHaveAttribute('title', /Post \((⌘ |Ctrl\+)Enter\)/);
@@ -66,8 +68,13 @@ test('a guest can send from the email field, once everything is filled in', asyn
   await member.close();
   const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await guest.newPage();
-  await page.goto(link);
-  await compose(page, 'From a guest');
+  // A link to one comment opens it without asking who this is, so the form asks.
+  await page.goto(`${link}#stagepin-${number}`);
+  await expect(page.getByRole('dialog', { name: `Comment ${number} thread` })).toBeVisible();
+  await page.keyboard.press('Escape');
+  const { x, y } = await center(page.locator('h1'));
+  await page.mouse.click(x, y);
+  await field(page).fill('From a guest');
   await page.keyboard.press('ControlOrMeta+Enter');
   await expect(field(page)).toHaveValue('From a guest'); // no name yet: nothing is sent or lost
   await page.getByRole('textbox', { name: 'Your name' }).fill('Shortcut Guest');

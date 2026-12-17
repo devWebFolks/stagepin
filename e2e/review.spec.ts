@@ -96,7 +96,7 @@ test('a new project shows the steps until the widget starts on its staging host'
   await page.close();
 });
 
-test('a guest comments after entering only a name; the pin survives reload and 390 px', async ({ page }) => {
+test('a guest gives a name and an email, then comments; the pin survives reload and 390 px', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(reviewUrl);
 
@@ -109,7 +109,23 @@ test('a guest comments after entering only a name; the pin survives reload and 3
   const hint = page.getByText('Click anything to leave a comment');
   await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'false');
   await expect(hint).toHaveCount(0);
+
+  // The switch first asks who this is; closing the question leaves the site as it was.
   await modeSwitch(page).click();
+  const join = page.getByRole('dialog', { name: 'Continue as guest' });
+  await expect(join.getByLabel('Your name')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(join).toHaveCount(0);
+  await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'false');
+
+  // Name and email both come first: the email makes Dana one client on any device.
+  await page.keyboard.press('c');
+  await join.getByLabel('Your name').fill('Dana');
+  await expect(join.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  await join.getByLabel('Email').fill('dana@client.example');
+  await page.keyboard.press('Enter');
+  await expect(join).toHaveCount(0);
+  await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'true');
   await expect(hint).toBeVisible();
   // The mode stays on a reload, but opening the link again starts from the site.
   await page.reload();
@@ -123,11 +139,8 @@ test('a guest comments after entering only a name; the pin survives reload and 3
   await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.5);
   await expect(page.locator('#clicks')).toHaveText('0'); // the site's own click is prevented
 
-  await page.getByLabel('Your name').fill('Dana');
+  await expect(page.getByLabel('Your name')).toHaveCount(0); // asked once
   await page.getByRole('textbox', { name: 'Comment' }).fill('Make this button bigger');
-  // Name and email both come first: the email makes Dana one client on any device.
-  await expect(page.getByRole('button', { name: 'Post' })).toBeDisabled();
-  await page.getByLabel('Email').fill('dana@client.example');
   await page.getByRole('button', { name: 'Post' }).click();
   await expect(page.locator('.composer')).toHaveCount(0);
 

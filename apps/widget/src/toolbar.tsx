@@ -12,7 +12,8 @@ import { relativeTime } from './util';
 /** Avatars in the bar before the rest become "+N". */
 const MAX_AVATARS = 4;
 
-export type DialogName = 'share' | 'profile';
+/** `join` asks a client who they are before Comment mode, `profile` lets them change it. */
+export type DialogName = 'share' | 'profile' | 'join';
 
 /** Who is signed in, for the account button. `name` is null until a guest gives one. */
 export type Account = { name: string | null; email: string | null; avatarUrl: string | null; isMember: boolean };

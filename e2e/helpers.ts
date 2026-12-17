@@ -128,6 +128,17 @@ export async function commentMode(page: Page): Promise<void> {
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
 }
 
+/** A client's first time in Comment mode: the switch asks for a name and an email. */
+export async function joinAsGuest(page: Page, name: string, email: string): Promise<void> {
+  await modeSwitch(page).click();
+  const join = page.getByRole('dialog', { name: 'Continue as guest' });
+  await join.getByLabel('Your name').fill(name);
+  await join.getByLabel('Email').fill(email);
+  await join.getByRole('button', { name: 'Continue' }).click();
+  await expect(join).toHaveCount(0);
+  await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'true');
+}
+
 /** Turns Comment mode off: the page is clean and its own links work again. */
 export async function browseMode(page: Page): Promise<void> {
   const toggle = modeSwitch(page);

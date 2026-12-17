@@ -153,16 +153,25 @@ export function DeleteDialog({ target, onDelete, onClose }: { target: CommentDTO
   );
 }
 
-/** A guest's name and email, from the account menu. */
-export function ProfileDialog({ profile, onSave, onClose }: { profile: GuestProfile | null; onSave: (p: GuestProfile) => Promise<void>; onClose: () => void }) {
+type ProfileProps = {
+  /** Asked before the first time in Comment mode, rather than opened from the account menu. */
+  joining: boolean;
+  profile: GuestProfile | null;
+  onSave: (p: GuestProfile) => Promise<void>;
+  onClose: () => void;
+};
+
+/** A guest's name and email. */
+export function ProfileDialog({ joining, profile, onSave, onClose }: ProfileProps) {
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(profile?.name ?? '');
   const [email, setEmail] = useState(profile?.email ?? '');
   const { busy, error, submit } = useSubmit(() => onSave({ name: name.trim(), email: email.trim() }), 'Could not save your details');
   useEffect(() => input.current?.focus({ preventScroll: true }), []);
   return (
-    <Modal title="Your details" onClose={onClose}>
-      <form onSubmit={submit}>
+    <Modal title={joining ? 'Continue as guest' : 'Your details'} onClose={onClose}>
+      <form class={joining ? 'join' : undefined} onSubmit={submit}>
+        {joining && <p>Enter your name and email to leave comments.</p>}
         <label class="field">
           Your name
           <input ref={input} type="text" autocomplete="name" maxLength={60} value={name} onInput={(e) => setName(e.currentTarget.value)} />
@@ -174,12 +183,15 @@ export function ProfileDialog({ profile, onSave, onClose }: { profile: GuestProf
         <ErrorLine error={error} />
         <div class="modal-actions">
           <button type="submit" class="btn primary" disabled={busy || !name.trim() || !looksLikeEmail(email)}>
-            Save
+            {joining ? 'Continue' : 'Save'}
           </button>
-          <button type="button" class="btn" onClick={onClose}>
-            Cancel
-          </button>
+          {!joining && (
+            <button type="button" class="btn" onClick={onClose}>
+              Cancel
+            </button>
+          )}
         </div>
+        {joining && <p class="muted">Your name is shown next to your comments. Only the project's team sees your email.</p>}
       </form>
     </Modal>
   );

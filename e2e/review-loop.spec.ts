@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { API, center, createReviewLink, DASHBOARD, DEV_EMAIL, lastPinNumber, pasteScreenshot, PROJECT_KEY, signInDashboard, STAGING, widgetSignIn, openThread, pickFilter, pickMode, showPanel, commentMode, commentOn } from './helpers';
+import { API, center, createReviewLink, DASHBOARD, DEV_EMAIL, lastPinNumber, pasteScreenshot, PROJECT_KEY, signInDashboard, STAGING, widgetSignIn, openThread, pickFilter, pickMode, showPanel, commentMode, commentOn, joinAsGuest } from './helpers';
 
 // M2 acceptance: a guest comments on a mobile viewport with a pasted screenshot; a member
 // opens the same URL on desktop, clicks the card, lands on the element, sees `390 × 844`
@@ -36,6 +36,7 @@ test('a guest comments on a mobile viewport with a pasted screenshot', async () 
   const page = await guest.newPage();
   await page.goto(reviewUrl);
   const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
+  await joinAsGuest(page, 'Mia', 'mia@client.example');
   await pickMode(page);
 
   const target = page.getByRole('button', { name: 'Book a demo' });
@@ -43,8 +44,6 @@ test('a guest comments on a mobile viewport with a pasted screenshot', async () 
   const { x, y } = await center(target);
   await page.touchscreen.tap(x, y);
 
-  await page.getByLabel('Your name').fill('Mia');
-  await page.getByLabel('Email').fill('mia@client.example');
   await page.getByRole('textbox', { name: 'Comment' }).fill('Too close to the button above on mobile');
   await pasteScreenshot(page);
   await expect(page.getByRole('img', { name: 'Image 1 to attach' })).toBeVisible();

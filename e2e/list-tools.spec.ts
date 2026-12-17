@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { browseMode, commentOn, createReviewLink, DEV_EMAIL, hidePanel, openThread, pickFilter, showPanel, signInDashboard, widgetSignIn } from './helpers';
+import { browseMode, commentOn, createReviewLink, DEV_EMAIL, hidePanel, openThread, pickFilter, showPanel, signInDashboard, widgetSignIn, joinAsGuest } from './helpers';
 
 // The row above the sidebar's list: search, sorting with filters, and the way out.
 
@@ -120,6 +120,7 @@ test('the menu adds resolved comments, keeps your threads and opens up the whole
   const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const site = await guest.newPage();
   await site.goto(await createReviewLink(member, '/plain/'));
+  await joinAsGuest(site, 'Quiet Guest', 'quiet@client.example');
   await showPanel(site);
   await expect(site.getByRole('article', { name: `Comment ${second}`, exact: true })).toBeVisible();
   await pickFilter(site, 'Only your threads');

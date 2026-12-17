@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { commentMode, commentOn, createReviewLink, DASHBOARD, DEV_EMAIL, openThread, showPanel, signInDashboard } from './helpers';
+import { commentMode, commentOn, createReviewLink, DASHBOARD, DEV_EMAIL, openThread, showPanel, signInDashboard, joinAsGuest } from './helpers';
 
 // The dashboard and the widget keep each other up to date without a reload: at once on
 // coming back to the tab, and every 15 seconds while the page stays on screen.
@@ -28,20 +28,13 @@ test('a comment appears in the open dashboard, and what the team does there appe
   const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const site = await guest.newPage();
   await site.goto(reviewUrl);
-  await commentMode(site);
+  await joinAsGuest(site, 'Live Client', 'live@client.example');
 
   const dash = await member.newPage();
   await dash.goto(`${DASHBOARD}/projects`);
   await dash.getByRole('link', { name: 'Plain fixture' }).click();
   await expect(dash.getByRole('group', { name: 'Status' }).or(dash.getByText('No comments yet'))).toBeVisible();
 
-  await site.getByRole('button', { name: 'Account: no name yet' }).click();
-  await site.getByRole('menuitem', { name: 'Add name and email' }).click();
-  const details = site.getByRole('dialog', { name: 'Your details' });
-  await details.getByLabel('Your name').fill('Live Client');
-  await details.getByLabel('Email').fill('live@client.example');
-  await details.getByRole('button', { name: 'Save' }).click();
-  await expect(details).toHaveCount(0);
   const number = await commentOn(site, site.getByRole('button', { name: 'Get started' }), 'Live: shows up by itself');
   await expect(site.getByRole('textbox', { name: 'Comment' })).toHaveCount(0);
 

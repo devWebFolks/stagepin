@@ -333,7 +333,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     // The widget's shadow root is closed, so its own fields never show up in the event's path.
     const shadow = layer.current?.getRootNode();
     if (shadow instanceof ShadowRoot && shadow.activeElement?.matches('input, textarea, select')) return;
-    switchMode(commenting ? 'browse' : 'comment');
+    toggleMode();
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => onShortcut.current(e);
@@ -494,6 +494,12 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       setSelectedId(null);
       setPanelOpen(false);
     }
+  };
+
+  /** The switch and the C key. A client says who they are before their first time in Comment mode. */
+  const toggleMode = () => {
+    if (!commenting && needsProfile) setDialog('join');
+    else switchMode(commenting ? 'browse' : 'comment');
   };
 
   /** The page on screen with the review token, for the Share dialog. */
@@ -759,7 +765,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           responsive={responsive !== null}
           viewers={viewers}
           account={account}
-          onMode={() => switchMode(commenting ? 'browse' : 'comment')}
+          onMode={toggleMode}
           onPanel={() => setPanelOpen(!panelOpen)}
           onResponsive={toggleResponsive}
           onDialog={setDialog}
@@ -780,12 +786,14 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         />
       )}
       {dialog === 'share' && <ShareDialog loadLink={loadShareLink} viewers={viewers} onClose={() => setDialog(null)} />}
-      {dialog === 'profile' && (
+      {(dialog === 'profile' || dialog === 'join') && (
         <ProfileDialog
+          joining={dialog === 'join'}
           profile={guestProfile}
           onSave={async (profile) => {
             await ensureProfile(profile);
             setDialog(null);
+            if (dialog === 'join') switchMode('comment');
           }}
           onClose={() => setDialog(null)}
         />
