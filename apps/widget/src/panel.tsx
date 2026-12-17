@@ -54,12 +54,17 @@ export function Panel(props: PanelProps) {
   return (
     <aside ref={ref} class={`panel${props.leaving ? ' leaving' : ''}`} aria-label="Comments" tabIndex={-1} inert={props.leaving}>
       <header>
-        <ListTools query={query} filters={filters} onQuery={props.onQuery} onFilters={props.onFilters} />
-        <button type="button" class="tool" aria-label="Close comments panel" title="Hide comments" onClick={onClose}>
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
-            <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
-          </svg>
-        </button>
+        <div class="head-row title">
+          <h2>Comments</h2>
+          <button type="button" class="tool" aria-label="Close comments panel" title="Hide comments" onClick={onClose}>
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+              <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
+            </svg>
+          </button>
+        </div>
+        <div class="head-row">
+          <ListTools query={query} filters={filters} onQuery={props.onQuery} onFilters={props.onFilters} />
+        </div>
       </header>
       {props.loading ? (
         <p class="empty">Loading…</p>

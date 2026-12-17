@@ -322,7 +322,7 @@ img.avatar { object-fit: cover; background: var(--line); }
   top: 0;
   left: 0;
   bottom: var(--bar);
-  width: 300px;
+  width: 240px; /* PANEL_WIDTH in app.tsx */
   display: flex;
   flex-direction: column;
   background: var(--surface);
@@ -335,18 +335,15 @@ img.avatar { object-fit: cover; background: var(--line); }
   .panel { width: 100%; top: 25vh; border-right: 0; border-top: 1px solid var(--line); border-radius: 12px 12px 0 0; }
 }
 .panel:focus { outline: none; }
-.panel header {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 8px;
-  border-bottom: 1px solid var(--line);
-}
+/* Two rows as in Figma: the title with the way out, then search with the filters. */
+.panel header .head-row { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.panel header .title { justify-content: space-between; padding-left: 16px; }
+.panel h2 { margin: 0; color: #1a1a1a; font-size: 11px; font-weight: 600; line-height: 16px; }
 .search { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; margin-right: 4px; color: var(--muted); }
 .search > svg { position: absolute; left: 8px; pointer-events: none; }
 .search input {
-  width: 100%; height: 32px; margin: 0; padding: 0 28px 0 30px; border: 1px solid transparent; border-radius: 6px;
-  background: #f3f4f6; color: var(--ink); font-family: inherit; font-size: 13px; appearance: none; -webkit-appearance: none;
+  width: 100%; height: 28px; margin: 0; padding: 0 28px 0 28px; border: 1px solid transparent; border-radius: 6px;
+  background: #f3f4f6; color: var(--ink); font-family: inherit; font-size: 11px; appearance: none; -webkit-appearance: none;
 }
 .search input::placeholder { color: var(--muted); opacity: 1; }
 .search input::-webkit-search-cancel-button, .search input::-webkit-search-decoration { display: none; }
@@ -362,6 +359,7 @@ img.avatar { object-fit: cover; background: var(--line); }
 @media (pointer: coarse) {
   .search input { height: 44px; font-size: 16px; }
   .panel header .tool { width: 44px; height: 44px; }
+  .panel h2 { font-size: 13px; }
   .search .clear { width: 40px; height: 44px; right: 0; }
   .menu.filters { width: 240px; }
   .menu.filters button { min-height: 44px; }

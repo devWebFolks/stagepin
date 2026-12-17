@@ -27,6 +27,16 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(() => member.close());
 
+test('the title and the way out stand above search, in a sidebar 240 px wide', async () => {
+  const sidebar = page.getByRole('complementary', { name: 'Comments' });
+  const title = await sidebar.getByRole('heading', { name: 'Comments' }).boundingBox();
+  const close = await sidebar.getByRole('button', { name: 'Close comments panel' }).boundingBox();
+  const field = await search().boundingBox();
+  expect((await sidebar.boundingBox())!.width).toBe(240);
+  expect(title!.y + title!.height).toBeLessThan(field!.y);
+  expect(close!.y + close!.height).toBeLessThan(field!.y);
+});
+
 test('the newest comment is first, and the order can be turned round', async () => {
   const newest = await numbers();
   expect(newest[0]).toBe(second);

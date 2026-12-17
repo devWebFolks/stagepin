@@ -61,7 +61,7 @@ function storedPanel(): boolean {
 
 const wideEnoughForSidebar = () => window.innerWidth >= SHEET_BREAKPOINT;
 /** Keep in step with `.panel { width }` in styles.ts. */
-const PANEL_WIDTH = 300;
+const PANEL_WIDTH = 240;
 /** From this width on the page moves over for the sidebar; below it the sidebar lies over the page. */
 const DOCK_BREAKPOINT = 1024;
 const PIN_SIZE = 30;

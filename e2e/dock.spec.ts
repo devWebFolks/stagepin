@@ -6,7 +6,7 @@ import { browseMode, commentMode, commentsButton, DEV_EMAIL, showPanel, signInDa
 
 const PARTS = ['html', '.nav', '.promo', '.badge', '.hero', '.wide', '.chat', '.cookies', '.drawer'];
 const BAR = 44;
-const SIDEBAR = 300;
+const SIDEBAR = 240;
 
 let member: BrowserContext;
 let page: Page;

@@ -170,7 +170,8 @@ test('with the sidebar open the screenshot shows the page without the room besid
   const thread = await openThread(page, comment.number);
   await thread.getByText('Details').click();
   const shot = thread.getByRole('img', { name: 'Screenshot attached to the comment' });
-  await expect.poll(() => shot.evaluate((img: HTMLImageElement) => Math.round((100 * img.naturalWidth) / Math.max(1, img.naturalHeight)))).toBe(130);
+  // 1280 without the sidebar's 240, by 800 without the bar's 48.
+  await expect.poll(() => shot.evaluate((img: HTMLImageElement) => Math.round((100 * img.naturalWidth) / Math.max(1, img.naturalHeight)))).toBe(138);
   await thread.getByRole('button', { name: 'Close comment' }).click();
   await hidePanel(page);
 });

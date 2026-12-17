@@ -124,6 +124,8 @@ test('keyboard: the panel traps focus and Esc returns focus to its button', asyn
   const panel = page.getByRole('complementary', { name: 'Comments' });
   await expect(panel).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(panel.getByRole('button', { name: 'Close comments panel' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(panel.getByRole('searchbox', { name: 'Search comments' })).toBeFocused();
   for (let i = 0; i < 40; i++) {
     await page.keyboard.press('Tab');
