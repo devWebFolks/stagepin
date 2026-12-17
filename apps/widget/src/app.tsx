@@ -728,6 +728,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         <Panel
           leaving={!panelOpen}
           comments={listed}
+          total={(filters.page ? comments : (all ?? [])).length}
           query={query}
           filters={filters}
           selectedId={selectedId}

@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { browseMode, commentOn, createReviewLink, DEV_EMAIL, hidePanel, pickFilter, showPanel, signInDashboard, widgetSignIn } from './helpers';
+import { browseMode, commentOn, createReviewLink, DEV_EMAIL, hidePanel, openThread, pickFilter, showPanel, signInDashboard, widgetSignIn } from './helpers';
 
 // The row above the sidebar's list: search, sorting with filters, and the way out.
 
@@ -37,15 +37,27 @@ test('the title and the way out stand above search, in a sidebar 240 px wide', a
   expect(close!.y + close!.height).toBeLessThan(field!.y);
 });
 
-test('the number of comments stands by the title and nowhere on the bar or the pill', async () => {
-  const count = page.getByRole('complementary', { name: 'Comments' }).getByTitle('in this list');
+test('the number of all comments stands by the title and nowhere on the bar or the pill', async () => {
+  const count = page.getByRole('complementary', { name: 'Comments' }).getByTitle('in total on this page');
   const bar = page.getByRole('toolbar', { name: 'Stagepin' });
-  await expect(count).toHaveText(String((await numbers()).length));
+  const total = (await numbers()).length;
+  await expect(count).toHaveText(String(total));
+  // Neither search nor a status takes anything off it.
   await search().fill('zebra stripes');
-  await expect(count).toHaveText('1');
-  await search().fill('no such thing');
-  await expect(count).toHaveCount(0);
+  await expect.poll(numbers).toEqual([first]);
+  await expect(count).toHaveText(String(total));
   await search().fill('');
+  await card(first).hover();
+  await card(first).getByRole('button', { name: `Resolve comment ${first}` }).click();
+  await expect(card(first)).toHaveCount(0);
+  await expect(count).toHaveText(String(total));
+  await pickFilter(page, 'Show resolved comments');
+  const thread = await openThread(page, first);
+  await thread.getByRole('button', { name: 'Reopen' }).click();
+  await page.keyboard.press('Escape');
+  await pickFilter(page, 'Show resolved comments');
+  await expect.poll(numbers).toHaveLength(total);
+
   await expect(bar).not.toContainText(/\d/);
   await browseMode(page);
   await expect(bar).not.toContainText(/\d/);

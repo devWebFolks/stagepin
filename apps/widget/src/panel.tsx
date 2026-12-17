@@ -33,6 +33,8 @@ export type CardActions = {
 
 type PanelProps = {
   comments: CommentDTO[];
+  /** Every comment on the page, or on the site when the list covers it, whatever its status. */
+  total: number;
   query: string;
   filters: CommentFilters;
   selectedId: string | null;
@@ -56,10 +58,9 @@ export function Panel(props: PanelProps) {
       <header>
         <div class="head-row title">
           <h2>Comments</h2>
-          {/* As many as there are below, so it follows search and filters. */}
-          {!props.loading && comments.length > 0 && (
-            <span class="count" title={`${comments.length} in this list`}>
-              {comments.length}
+          {!props.loading && props.total > 0 && (
+            <span class="count" title={`${props.total} in total${filters.page ? ' on this page' : ''}`}>
+              {props.total}
             </span>
           )}
           <button type="button" class="tool" aria-label="Close comments panel" title="Hide comments" onClick={onClose}>
