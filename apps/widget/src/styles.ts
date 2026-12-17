@@ -366,8 +366,9 @@ img.avatar { object-fit: cover; background: var(--line); }
   .menu.filters { width: 240px; }
   .menu.filters button { min-height: 44px; }
 }
-.panel ol { list-style: none; margin: 0; padding: 4px; overflow-y: auto; flex: 1; }
-.card { position: relative; border-radius: 8px; }
+.panel ol { list-style: none; margin: 0; padding: 0 4px; overflow-y: auto; flex: 1; }
+/* A card in the list is Figma's: sizes, spacing and colours are measured from its comments sidebar. */
+.card { --ink: #1a1a1a; --muted: #7f7f7f; --accent: #007be5; position: relative; border-radius: 8px; }
 .card:hover { background: #f9fafb; }
 .card.selected { background: #e8edff; }
 .card .select {
@@ -379,22 +380,25 @@ img.avatar { object-fit: cover; background: var(--line); }
   border: 0;
   border-radius: 8px;
   background: transparent;
-  padding: 8px;
-  /* As in Figma: one small size, and the lines of text close together. */
-  font-size: 12px;
+  padding: 12px 12px 16px;
+  color: var(--ink);
+  font-size: 11px;
   line-height: 16px;
 }
 .card .select > span { max-width: 100%; }
-.who { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 4px; padding-right: 28px; }
+.card .select:has(.extras) { padding-bottom: 12px; }
+.card .avatar { margin-bottom: 4px; }
+.who { display: flex; gap: 4px; }
 .who .author { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who .time { flex: none; }
 .excerpt {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
   word-break: break-word;
+  white-space: pre-line;
   color: var(--ink);
 }
 .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
@@ -407,8 +411,8 @@ img.avatar { object-fit: cover; background: var(--line); }
 .in-review svg { flex: none; }
 .in-review span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The status sits in the card's top right corner. Pointing at an unresolved card puts Resolve there instead. */
-.card .state { position: absolute; top: 12px; right: 12px; display: flex; color: var(--accent); }
-.card .resolve { position: absolute; top: 6px; right: 6px; opacity: 0; }
+.card .state { position: absolute; top: 16px; right: 10px; display: flex; color: var(--accent); }
+.card .resolve { position: absolute; top: 10px; right: 4px; opacity: 0; }
 .card:hover .resolve, .card.selected .resolve, .card .resolve:focus-visible { opacity: 1; }
 .card:hover .state.review, .card.selected .state.review { opacity: 0; }
 .card:has(.resolve:focus-visible) .state.review { opacity: 0; }
@@ -417,7 +421,6 @@ img.avatar { object-fit: cover; background: var(--line); }
   .card .select { font-size: 13px; line-height: 18px; }
   .card .resolve { opacity: 1; }
   .card .state.review { right: 40px; opacity: 1 !important; }
-  .card:has(.state.review) .who { padding-right: 60px; }
 }
 
 .badge {

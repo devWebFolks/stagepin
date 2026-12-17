@@ -157,8 +157,9 @@ function StatusMark({ comment: c }: { comment: CommentDTO }) {
 }
 
 /**
- * A compact list entry, one thing per line: who and when, the number and the page, up to two
- * lines of the comment, its replies and images, and the status in the corner. Clicking it goes to the comment and opens its thread.
+ * A list entry laid out as in Figma, everything along the left edge: the avatar, the number and the page,
+ * who and when, up to three lines of the comment, its replies and images. The status is in the corner.
+ * Clicking it goes to the comment and opens its thread.
  */
 function CommentCard({ comment: c, selected, status, actions }: CardProps) {
   const ref = useRef<HTMLElement>(null);
@@ -178,15 +179,15 @@ function CommentCard({ comment: c, selected, status, actions }: CardProps) {
         onBlur={() => actions.highlight(null)}
         aria-label={`Show comment ${c.number} on the page${c.status === 'resolved' ? ', resolved' : c.inReview ? ', in review' : ''}`}
       >
+        <Avatar name={c.authorName} src={c.authorAvatar} />
+        <span class="meta">
+          #{c.number} · {pageLabel(c.pagePath)}
+        </span>
         <span class="who">
-          <Avatar name={c.authorName} src={c.authorAvatar} />
           <span class="author">{c.authorName}</span>
           <span class="time" title={exactTime(c.createdAt)}>
             {relativeTime(c.createdAt)}
           </span>
-        </span>
-        <span class="meta">
-          #{c.number} · {pageLabel(c.pagePath)}
         </span>
         <span class="excerpt">{c.body}</span>
         <Extras comment={c} />
