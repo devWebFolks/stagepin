@@ -128,7 +128,7 @@ function stepCards(e: KeyboardEvent) {
 }
 
 /** "2 replies  3 images": what there is to open in the thread. The automatic screenshot is not counted. */
-function Extras({ comment }: { comment: CommentDTO }) {
+export function Extras({ comment }: { comment: CommentDTO }) {
   const replies = comment.replies.length;
   const images = [comment, ...comment.replies].reduce((sum, c) => sum + (c.imageCount ?? 0), 0);
   if (replies + images === 0) return null;

@@ -54,7 +54,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .outline.flash { animation: flash 1.2s ease-out forwards; }
 @keyframes flash { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
 
-.pins { position: fixed; inset: 0; pointer-events: none; }
+.pins { position: fixed; inset: 0; pointer-events: none; isolation: isolate; }
 .pin {
   position: fixed;
   top: 0;
@@ -217,7 +217,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 @keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes sheet-out { to { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) {
-  .panel, .panel.leaving, .modal, .pin.draft { animation: none; }
+  .panel, .panel.leaving, .modal, .pin.draft, .peek { animation: none; }
   .track, .thumb, .stage { transition: none; }
 }
 
@@ -290,6 +290,23 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   color: #fff; font-size: 12px; font-weight: 600; line-height: 1;
 }
 img.avatar { object-fit: cover; background: var(--line); }
+/* The comment under the pointer. It grows out of its pin's corner and covers the pin. */
+.pin:has(.peek) { z-index: 1; background: transparent !important; border-color: transparent; box-shadow: none; }
+.peek {
+  position: absolute; bottom: -2px; left: -2px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 12px; border-radius: 14px; background: var(--surface); color: var(--ink);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12), 0 8px 24px rgba(0, 0, 0, 0.18);
+  font-size: 13px; font-weight: 400; line-height: 18px; text-align: left;
+  transform-origin: 0 100%; animation: peek-in 0.14s ease-out;
+}
+.peek.down { bottom: auto; top: -2px; transform-origin: 0 0; }
+.peek > span { max-width: 100%; }
+.peek .faces { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; }
+.peek .more, .peek .time { color: var(--muted); }
+.peek .excerpt { -webkit-line-clamp: 6; line-clamp: 6; }
+.peek .extras { margin-top: 0; color: var(--muted); }
+@keyframes peek-in { from { scale: 0.6; opacity: 0; } }
 .pin-avatar { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 /* Team sign-in on ?stagepin=signin: one button, no toolbar frame around it. */
 .signin-cta {

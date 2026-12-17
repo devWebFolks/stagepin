@@ -1,4 +1,3 @@
-import { avatarColor, initial } from './initial';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
@@ -7,7 +6,7 @@ import { watchLive } from '@stagepin/shared/live';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import type { WidgetApi } from './api';
 import { captureViewport } from './auto-capture';
-import { Avatar, avatarSrc } from './avatar';
+import { Avatar } from './avatar';
 import { Composer } from './composer';
 import { captureContext } from './context';
 import { useDock } from './dock';
@@ -18,6 +17,7 @@ import { prepareScreenshot } from './image';
 import { Panel, type CardActions, type PlacementStatus } from './panel';
 import { useLinger } from './motion';
 import { finishHint, hintDone } from './onboarding';
+import { Pin } from './pin';
 import { loadGuestProfile, loadSession, saveGuestProfile, type GuestProfile, type KnownMember, type Session } from './session';
 import { Stage } from './stage';
 import { Thread } from './thread';
@@ -664,18 +664,14 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           const p = placements.get(c.id);
           if (!p || p.status !== 'visible') return null;
           return (
-            <button
+            <Pin
               key={c.id}
-              type="button"
-              class={`pin${c.status === 'resolved' ? ' resolved' : ''}${c.id === selectedId ? ' selected' : ''}`}
-              data-pin-number={c.number}
-              aria-label={`Comment ${c.number} by ${c.authorName}`}
-              style={{ transform: `translate(${p.x}px, ${p.y}px)`, background: avatarColor(c.authorName) }}
-              aria-expanded={c.id === selectedId}
-              onClick={() => setSelectedId(c.id === selectedId ? null : c.id)}
-            >
-              {avatarSrc(c.authorAvatar) ? <PinAvatar comment={c} /> : initial(c.authorName)}
-            </button>
+              comment={c}
+              x={p.x}
+              y={p.y}
+              selected={c.id === selectedId}
+              onToggle={() => setSelectedId(c.id === selectedId ? null : c.id)}
+            />
           );
         })}
         {draft && draftPin?.status === 'visible' && (
@@ -796,13 +792,6 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       )}
     </>
   );
-}
-
-/** A member's picture inside a pin; falls back to the letter if it fails to load. */
-function PinAvatar({ comment: c }: { comment: CommentDTO }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <>{initial(c.authorName)}</>;
-  return <img class="pin-avatar" src={avatarSrc(c.authorAvatar) ?? ''} alt="" onError={() => setFailed(true)} />;
 }
 
 /**
