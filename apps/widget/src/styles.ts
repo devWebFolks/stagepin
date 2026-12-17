@@ -374,19 +374,20 @@ img.avatar { object-fit: cover; background: var(--line); }
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
   width: 100%;
   text-align: left;
   border: 0;
   border-radius: 8px;
   background: transparent;
-  padding: 10px 8px;
-  line-height: 1.45;
+  padding: 8px;
+  /* As in Figma: one small size, and the lines of text close together. */
+  font-size: 12px;
+  line-height: 16px;
 }
 .card .select > span { max-width: 100%; }
-.who { display: flex; align-items: center; gap: 8px; width: 100%; padding-right: 28px; }
-.who .author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.who .time { flex: none; font-size: 12px; }
+.who { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 4px; padding-right: 28px; }
+.who .author { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who .time { flex: none; }
 .excerpt {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -395,10 +396,9 @@ img.avatar { object-fit: cover; background: var(--line); }
   overflow: hidden;
   word-break: break-word;
   color: var(--ink);
-  font-size: 13px;
 }
-.meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
-.extras { display: flex; gap: 10px; color: var(--accent); font-size: 12px; font-weight: 500; }
+.meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.extras { display: flex; gap: 10px; margin-top: 4px; color: var(--accent); }
 /* "Resolved by Dana · 2h ago": a quiet line with a check, under the comment text. */
 .resolved-by { display: flex; align-items: center; gap: 4px; margin-top: 6px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .resolved-by::before { content: '✓'; color: var(--accent); font-weight: 600; }
@@ -407,13 +407,14 @@ img.avatar { object-fit: cover; background: var(--line); }
 .in-review svg { flex: none; }
 .in-review span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The status sits in the card's top right corner. Pointing at an unresolved card puts Resolve there instead. */
-.card .state { position: absolute; top: 14px; right: 12px; display: flex; color: var(--accent); }
-.card .resolve { position: absolute; top: 8px; right: 6px; opacity: 0; }
+.card .state { position: absolute; top: 12px; right: 12px; display: flex; color: var(--accent); }
+.card .resolve { position: absolute; top: 6px; right: 6px; opacity: 0; }
 .card:hover .resolve, .card.selected .resolve, .card .resolve:focus-visible { opacity: 1; }
 .card:hover .state.review, .card.selected .state.review { opacity: 0; }
 .card:has(.resolve:focus-visible) .state.review { opacity: 0; }
 /* Fingers do not hover: both show, side by side. */
 @media (pointer: coarse) {
+  .card .select { font-size: 13px; line-height: 18px; }
   .card .resolve { opacity: 1; }
   .card .state.review { right: 40px; opacity: 1 !important; }
   .card:has(.state.review) .who { padding-right: 60px; }
