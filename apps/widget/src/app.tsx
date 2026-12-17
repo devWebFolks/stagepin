@@ -588,7 +588,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     remove: setRemoving,
     reply: async (c, written, profile) => {
       await ensureProfile(profile);
-      const { reply } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, context: captureContext(), ...(await ready(written)) });
+      const { reply } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, context: captureContext(dock.left), ...(await ready(written)) });
       update((list) => upsertReply(list, reply));
     },
     loadImage,
@@ -713,7 +713,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
             const { comment } = await api.createComment({
               pageUrl: currentPageUrl(),
               anchor: draft.anchor,
-              context: captureContext(),
+              context: captureContext(dock.left),
               ...(await ready(written)),
             });
             if (shot) void attachShot(comment.id, shot);

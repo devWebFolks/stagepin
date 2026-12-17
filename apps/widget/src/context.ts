@@ -24,8 +24,12 @@ export function warmUpContext(): void {
     });
 }
 
-/** Device context at the moment a comment is written (spec section 6.6). */
-export function captureContext(): Context {
+/**
+ * Device context at the moment a comment is written (spec section 6.6).
+ * beside: the width of the sidebar, when the page is laid out for a window without it.
+ */
+export function captureContext(beside = 0): Context {
+  const width = window.innerWidth - beside;
   const ua = navigator.userAgent;
   const data = uaData();
   const hints: ClientHints | null = detailed ?? (data ? { platform: data.platform, mobile: data.mobile, brands: data.brands } : null);
@@ -39,7 +43,7 @@ export function captureContext(): Context {
   }
 
   const context: Context = {
-    viewport: { w: window.innerWidth, h: window.innerHeight },
+    viewport: { w: width, h: window.innerHeight },
     screen: { w: window.screen.width, h: window.screen.height },
     dpr: window.devicePixelRatio || 1,
     scroll: { x: Math.round(window.scrollX), y: Math.round(window.scrollY) },
@@ -47,7 +51,7 @@ export function captureContext(): Context {
     deviceType: parsed.deviceType,
     touch: navigator.maxTouchPoints > 0,
     language: navigator.language || 'und',
-    breakpoint: breakpointFor(window.innerWidth),
+    breakpoint: breakpointFor(width),
   };
   if (parsed.browser) context.browser = parsed.browser;
   if (parsed.os) context.os = parsed.os;

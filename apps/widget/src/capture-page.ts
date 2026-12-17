@@ -21,7 +21,7 @@ const captureViewport: CaptureViewport = async (exclude, mark, room = { left: 0,
   const box = mark?.isConnected ? mark.getBoundingClientRect() : null;
   let canvas: HTMLCanvasElement;
   try {
-    canvas = await freezePage(exclude)(scale);
+    canvas = await freezePage(exclude, room.left)(scale);
   } catch (err) {
     console.warn('[stagepin] exact screenshot failed, using the simpler one', err);
     canvas = await renderComputed(exclude, scale);

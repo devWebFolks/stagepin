@@ -4,6 +4,7 @@
 //
 // Everything that changes with time (the DOM, animations, canvas and video frames) is read
 // in one go when freezePage is called. Images, fonts and the drawing come after that.
+import { narrowCss } from './narrow';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const ASSET_TIMEOUT_MS = 8000;
@@ -98,36 +99,37 @@ function rulesText(sheet: CSSStyleSheet): string {
  * The source text is preferred to the parsed rules: browsers lose declarations that mix
  * shorthands and variables when they write rules back as text.
  */
-function readSheet(sheet: CSSStyleSheet): Sheet | null {
+function readSheet(sheet: CSSStyleSheet, narrow: (css: string) => string): Sheet | null {
   if (sheet.disabled) return null;
   const owner = sheet.ownerNode;
   if (sheet.href) {
     const href = sheet.href;
     const css = fetchBlob(href)
       .then((b) => b.text())
+      .then(narrow)
       // Throws for a sheet on another host without CORS.
       .catch(() => rulesText(sheet));
     return { css, base: href };
   }
   const source = owner?.textContent ?? '';
   // Scripts that insert rules one by one leave the element empty.
-  return { css: source.trim() ? source : rulesText(sheet), base: document.baseURI };
+  return { css: source.trim() ? narrow(source) : rulesText(sheet), base: document.baseURI };
 }
 
 const IMPORT = /@import\s+(?:url\(\s*)?["']?([^"')\s;]+)["']?\s*\)?([^;]*);/g;
 
 /** Replaces @import with the imported text, which an SVG image could not load. */
-async function withImports(css: string, base: string, depth = 0): Promise<string> {
+async function withImports(css: string, base: string, narrow: (css: string) => string, depth = 0): Promise<string> {
   const found = Array.from(css.matchAll(IMPORT));
   if (!found.length || depth > 4) return mapUrls(css, (u) => absolute(u, base));
   const parts = await Promise.all(
     found.map(async ([, url = '', rest = '']) => {
       const href = absolute(url, base);
-      const text = await withImports(await (await fetchBlob(href)).text(), href, depth + 1);
+      const text = await withImports(narrow(await (await fetchBlob(href)).text()), href, narrow, depth + 1);
       const layer = /^\s*layer(?:\(([^)]*)\))?/.exec(rest);
       const media = rest.slice(layer?.[0].length ?? 0).trim();
       const inner = layer ? `@layer ${layer[1] ?? ''} {${text}}` : text;
-      return media ? `@media ${media} {${inner}}` : inner;
+      return media ? `${narrow(`@media ${media} `)}{${inner}}` : inner;
     }),
   );
   let i = 0;
@@ -283,8 +285,9 @@ const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g;
 /**
  * Copies the page as it is right now and returns a function that draws the copy.
  * exclude: the widget's own element, left out.
+ * beside: the width of the sidebar, when the page is laid out for a window without it.
  */
-export function freezePage(exclude: Element): (scale: number) => Promise<HTMLCanvasElement> {
+export function freezePage(exclude: Element, beside = 0): (scale: number) => Promise<HTMLCanvasElement> {
   const root = document.documentElement;
   const visible = { w: root.clientWidth || window.innerWidth, h: window.innerHeight };
   const view = cssViewport();
@@ -295,8 +298,10 @@ export function freezePage(exclude: Element): (scale: number) => Promise<HTMLCan
   /** Absolute addresses of CSS images that are on screen; the rest are not worth loading. */
   const cssImages = new Set<string>();
 
+  // The rules in the page are adjusted by the dock already; only their source is not.
+  const narrow = (css: string) => (beside ? narrowCss(css, beside) : css);
   const sheets = [...Array.from(document.styleSheets), ...(document.adoptedStyleSheets ?? [])].map((sheet) => ({
-    sheet: readSheet(sheet),
+    sheet: readSheet(sheet, narrow),
     media: sheet.media?.mediaText ?? '',
   }));
   const loadedFonts = new Set<string>();
@@ -503,7 +508,7 @@ export function freezePage(exclude: Element): (scale: number) => Promise<HTMLCan
           unsure = true;
           return '';
         }
-        const css = await withImports(source, sheet.base);
+        const css = await withImports(source, sheet.base, narrow);
         return media && media !== 'all' ? `@media ${media}{${css}}` : css;
       }),
     );

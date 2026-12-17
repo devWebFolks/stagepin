@@ -1,0 +1,9 @@
+/* A stylesheet in a file, with an import, as most sites have. */
+@import url('/narrow/tablet.css') screen and (max-width: 991px);
+:root { --gap: 2vw; }
+.title { font-size: clamp(20px, 5vw, 90px); margin: 0; line-height: 1.1; }
+.row { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); padding: 0 calc(var(--gap) * 1); }
+.row div { height: 80px; background: #c7d2fe; }
+.burger { display: none; width: 40px; height: 40px; background: #f59e0b; }
+@media (width <= 62em) { .row { grid-template-columns: 1fr; } }
+@supports (display: grid) { @media (min-width: 992px) and (max-width: 1100px) { .row div { height: 120px; } } }
