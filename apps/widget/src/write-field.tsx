@@ -8,7 +8,7 @@ import { EMOJI } from './emoji';
 import { onEscapeFirst } from './escape';
 import { ACCEPTED_TYPES } from './image';
 import type { Images } from './images';
-import { errorMessage } from './util';
+import { errorMessage, SEND_SHORTCUT } from './util';
 
 /** What someone has written: the text, its images and the ids of people it mentions. */
 export type Written = { body: string; images: Blob[]; mentions: string[] };
@@ -18,7 +18,7 @@ type Props = {
   label: string;
   placeholder: string;
   sendLabel: string;
-  /** Enter sends and Shift+Enter starts a new line; otherwise only Ctrl or Cmd with Enter sends. */
+  /** Enter sends and Shift+Enter starts a new line. Ctrl or Cmd with Enter always sends: see sendOnShortcut. */
   enterSends: boolean;
   /** What else the form needs, such as the name and email, is there. */
   ready: boolean;
@@ -169,7 +169,7 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.isComposing) return;
+    if (e.isComposing || e.metaKey || e.ctrlKey) return;
     if (listed && found.length > 0) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -183,7 +183,7 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
         return;
       }
     }
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || (enterSends && !e.shiftKey))) {
+    if (e.key === 'Enter' && enterSends && !e.shiftKey) {
       e.preventDefault();
       void send();
     }
@@ -296,7 +296,7 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
             {tools}
           </div>
         )}
-        <button type="button" class="send" aria-label={sendLabel} title={sendLabel} aria-busy={sending} disabled={!canSend} onClick={() => void send()}>
+        <button type="button" class="send" aria-label={sendLabel} title={`${sendLabel} (${enterSends ? 'Enter' : SEND_SHORTCUT})`} aria-keyshortcuts="Meta+Enter Control+Enter" aria-busy={sending} disabled={!canSend} onClick={() => void send()}>
           {sending ? (
             <span class="spinner" />
           ) : (

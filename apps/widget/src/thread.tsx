@@ -7,7 +7,7 @@ import { BodyText } from './body-text';
 import { useHeight } from './composer';
 import { useFocusTrap } from './focus';
 import { EyeIcon, type CardActions, type PlacementStatus } from './panel';
-import { BAR_HEIGHT, errorMessage, exactTime, relativeTime } from './util';
+import { BAR_HEIGHT, errorMessage, exactTime, isSendShortcut, relativeTime, SEND_SHORTCUT, sendOnShortcut } from './util';
 import { useImages } from './images';
 import { looksLikeEmail, type GuestProfile } from './session';
 import { WriteField, type LoadPeople } from './write-field';
@@ -180,13 +180,23 @@ function EditableBody({ body, onSave, onCancel }: { body: string; onSave: (b: st
         }
       }}
     >
-      <textarea aria-label="Edit comment" maxLength={5000} value={value} onInput={(e) => setValue(e.currentTarget.value)} />
+      <textarea
+        aria-label="Edit comment"
+        maxLength={5000}
+        value={value}
+        onInput={(e) => setValue(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (!isSendShortcut(e)) return;
+          e.preventDefault();
+          if (value.trim()) e.currentTarget.form?.requestSubmit();
+        }}
+      />
       {error && <div class="error">{error}</div>}
       <div class="row">
         <button type="button" class="btn" onClick={onCancel}>
           Cancel
         </button>
-        <button type="submit" class="btn primary" disabled={!value.trim()}>
+        <button type="submit" class="btn primary" title={`Save (${SEND_SHORTCUT})`} disabled={!value.trim()}>
           Save
         </button>
       </div>
@@ -463,7 +473,7 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
 
       <div class="reply-box" onPaste={images.onPaste}>
         <Avatar name={needsProfile ? name : myName} src={needsProfile ? null : myAvatar} />
-        <div class="reply-fields">
+        <div class="reply-fields" onKeyDown={sendOnShortcut}>
           {needsProfile && (
             <>
               <input

@@ -40,3 +40,14 @@ export function pinHash(n: number): string {
 
 /** Height of the bar at the bottom in Comment mode. Keep in step with `--bar` in styles.ts. */
 export const BAR_HEIGHT = 44;
+
+/** Cmd+Enter on a Mac, Ctrl+Enter elsewhere; either works everywhere. */
+export const isSendShortcut = (e: KeyboardEvent) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing && !e.repeat;
+export const SEND_SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ Enter' : 'Ctrl+Enter';
+
+/** For a form around a WriteField: the shortcut sends from any of its fields. */
+export function sendOnShortcut(e: KeyboardEvent & { currentTarget: HTMLElement }): void {
+  if (!isSendShortcut(e)) return;
+  e.preventDefault();
+  e.currentTarget.querySelector<HTMLButtonElement>('.send')?.click();
+}

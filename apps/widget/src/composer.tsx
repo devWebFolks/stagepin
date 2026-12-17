@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { canCaptureTab, captureTab } from './capture-tab';
 import { useFocusTrap } from './focus';
 import { useImages } from './images';
-import { BAR_HEIGHT } from './util';
+import { BAR_HEIGHT, sendOnShortcut } from './util';
 import { looksLikeEmail, type GuestProfile } from './session';
 import { WriteField, type LoadPeople, type Written } from './write-field';
 
@@ -99,6 +99,7 @@ export function Composer({ draft, host, leftEdge, needsProfile, profile, loadPeo
       style={{ left: `${left}px`, top: `${top}px` }}
       aria-label="New comment"
       onPaste={images.onPaste}
+      onKeyDown={sendOnShortcut}
       {...images.drop}
     >
       <div class="as-line">
