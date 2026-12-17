@@ -39,7 +39,7 @@ test('the title and the way out stand above search, in a sidebar 240 px wide', a
 
 test('the number of all comments stands by the title and nowhere on the bar or the pill', async () => {
   const count = page.getByRole('complementary', { name: 'Comments' }).getByTitle('in total on this page');
-  const bar = page.getByRole('toolbar', { name: 'Stagepin' });
+  const bar = page.getByRole('toolbar', { name: 'Review' });
   const total = (await numbers()).length;
   await expect(count).toHaveText(String(total));
   // Neither search nor a status takes anything off it.

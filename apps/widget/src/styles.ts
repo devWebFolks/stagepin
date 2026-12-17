@@ -630,6 +630,8 @@ img.avatar { object-fit: cover; background: var(--line); }
 .modal .btn { min-height: 44px; padding: 8px 16px; border-radius: 8px; font-weight: 500; white-space: nowrap; }
 .modal-actions { display: flex; gap: 8px; margin-top: 20px; }
 .modal:has(.join) { width: min(400px, 100%); }
+.modal .brand { display: block; height: 28px; font-weight: 600; }
+.modal-body h2 { margin-bottom: 4px; font-size: 18px; }
 .join .btn { flex: 1; }
 .modal .join .muted { margin-top: 16px; }
 .copy-row { display: flex; gap: 8px; margin-top: 4px; }

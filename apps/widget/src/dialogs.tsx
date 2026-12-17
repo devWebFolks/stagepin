@@ -1,27 +1,43 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { CLIENT_BRAND } from '@stagepin/shared/brand';
 import type { CommentDTO, CommentReplyDTO, ViewerDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import { looksLikeEmail, type GuestProfile } from './session';
 import { errorMessage, exactTime, relativeTime } from './util';
 
+type ModalProps = {
+  title: string;
+  /** The agency's logo along the top, with the title under it. */
+  branded?: boolean;
+  onClose: () => void;
+  children: ComponentChildren;
+};
+
 /** A dialog in the middle of the screen; Esc, × and a click outside close it. */
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
+function Modal({ title, branded = false, onClose, children }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(ref, { onEscape: onClose });
   return (
     <div class="scrim" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} class="modal" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <header>
-          <h2>{title}</h2>
+          {branded ? (
+            <img class="brand" src={__DASHBOARD_URL__.replace(/\/$/, '') + CLIENT_BRAND.logo} alt={CLIENT_BRAND.name} />
+          ) : (
+            <h2>{title}</h2>
+          )}
           <button type="button" class="tool" aria-label="Close" onClick={onClose}>
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
               <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
             </svg>
           </button>
         </header>
-        <div class="modal-body">{children}</div>
+        <div class="modal-body">
+          {branded && <h2>{title}</h2>}
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -169,7 +185,7 @@ export function ProfileDialog({ joining, profile, onSave, onClose }: ProfileProp
   const { busy, error, submit } = useSubmit(() => onSave({ name: name.trim(), email: email.trim() }), 'Could not save your details');
   useEffect(() => input.current?.focus({ preventScroll: true }), []);
   return (
-    <Modal title={joining ? 'Continue as guest' : 'Your details'} onClose={onClose}>
+    <Modal title={joining ? 'Continue as guest' : 'Your details'} branded={joining} onClose={onClose}>
       <form class={joining ? 'join' : undefined} onSubmit={submit}>
         {joining && <p>Enter your name and email to leave comments.</p>}
         <label class="field">

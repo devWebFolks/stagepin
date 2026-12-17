@@ -35,7 +35,7 @@ test.afterAll(async () => {
 test('a guest comments on a mobile viewport with a pasted screenshot', async () => {
   const page = await guest.newPage();
   await page.goto(reviewUrl);
-  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
+  const toolbar = page.getByRole('toolbar', { name: 'Review' });
   await joinAsGuest(page, 'Mia', 'mia@client.example');
   await pickMode(page);
 

@@ -1,6 +1,5 @@
 import { useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
-import { BRAND } from '@stagepin/shared/brand';
 import type { ViewerDTO } from '@stagepin/shared/schemas';
 import { Avatar } from './avatar';
 import { viewerName, ViewerAvatar } from './dialogs';
@@ -46,7 +45,7 @@ export function Toolbar(props: Props) {
   // On the way out the tools are only a picture.
   const side = commenting ? {} : { inert: true, 'aria-hidden': true };
   return (
-    <div ref={props.barRef} class={`toolbar${commenting ? ' bar' : ''}`} role="toolbar" aria-label={BRAND.name}>
+    <div ref={props.barRef} class={`toolbar${commenting ? ' bar' : ''}`} role="toolbar" aria-label="Review">
       {tools && (
         <div key="start" class={`side start${commenting ? '' : ' leaving'}`} {...side}>
           <button

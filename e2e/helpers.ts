@@ -116,7 +116,7 @@ export async function widgetSignIn(page: Page, path = '/plain/'): Promise<void> 
   await expect(modeSwitch(page)).toBeVisible();
 }
 
-export const modeSwitch = (page: Page) => page.getByRole('toolbar', { name: 'Stagepin' }).getByRole('switch', { name: 'Comment mode' });
+export const modeSwitch = (page: Page) => page.getByRole('toolbar', { name: 'Review' }).getByRole('switch', { name: 'Comment mode' });
 export const commentsButton = (page: Page) => page.getByRole('button', { name: 'Comments', exact: true });
 const sidebar = (page: Page) => page.getByRole('complementary', { name: 'Comments' });
 

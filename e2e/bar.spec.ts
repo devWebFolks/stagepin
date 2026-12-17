@@ -34,7 +34,7 @@ test('the switch brings the bar, not the sidebar; the sidebar opens from its but
   // The sidebar ends where the bar begins, so the bar stays usable.
   await expect
     .poll(async () => {
-      const bar = (await page.getByRole('toolbar', { name: 'Stagepin' }).boundingBox())!;
+      const bar = (await page.getByRole('toolbar', { name: 'Review' }).boundingBox())!;
       const side = (await panel.boundingBox())!;
       return bar.y - (side.y + side.height);
     })
@@ -51,7 +51,7 @@ test('the pill grows into a bar along the edge and back, also when hurried', asy
   const page = await member.newPage();
   await page.goto('/plain/');
   await browseMode(page);
-  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
+  const toolbar = page.getByRole('toolbar', { name: 'Review' });
   const width = async () => Math.round((await toolbar.boundingBox())!.width);
   // Let an earlier shrink finish before measuring.
   await expect(async () => {
@@ -118,7 +118,7 @@ test('the bar fits from a small phone to a laptop', async () => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/plain/');
     await commentMode(page);
-    const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
+    const toolbar = page.getByRole('toolbar', { name: 'Review' });
     await page.waitForTimeout(500); // the bar has opened
     const boxes = await toolbar.locator('button:visible').evaluateAll((els) =>
       els.map((e) => e.getBoundingClientRect()).map((r) => ({ left: r.left, right: r.right })),
@@ -139,6 +139,6 @@ test('signing out leaves the button to sign back in', async () => {
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await expect(page.getByRole('button', { name: /^Continue as/ })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('toolbar', { name: 'Stagepin' })).toHaveCount(0);
+  await expect(page.getByRole('toolbar', { name: 'Review' })).toHaveCount(0);
   await page.close();
 });

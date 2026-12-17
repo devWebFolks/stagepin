@@ -35,7 +35,7 @@ test('the page opens in a frame at the width of a phone, and one bar and one sid
   await expect(inside().getByRole('heading', { level: 1 })).toBeVisible();
   await expect.poll(innerWidth).toBe(375);
   await expect(inside().locator(`[data-pin-number="${desktop}"]`)).toBeVisible();
-  await expect(inside().getByRole('toolbar', { name: 'Stagepin' })).toHaveCount(0);
+  await expect(inside().getByRole('toolbar', { name: 'Review' })).toHaveCount(0);
   await expect(inside().getByRole('complementary', { name: 'Comments' })).toHaveCount(0);
   await expect(page.locator(`[data-pin-number="${desktop}"]`)).toHaveCount(0);
   await expect(card(desktop)).toBeVisible();

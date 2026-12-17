@@ -100,7 +100,7 @@ test('a guest gives a name and an email, then comments; the pin survives reload 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(reviewUrl);
 
-  const toolbar = page.getByRole('toolbar', { name: 'Stagepin' });
+  const toolbar = page.getByRole('toolbar', { name: 'Review' });
   await expect(toolbar).toBeVisible();
   // The review token is removed from the address bar.
   expect(new URL(page.url()).searchParams.has('review')).toBe(false);
@@ -114,6 +114,10 @@ test('a guest gives a name and an email, then comments; the pin survives reload 
   await modeSwitch(page).click();
   const join = page.getByRole('dialog', { name: 'Continue as guest' });
   await expect(join.getByLabel('Your name')).toBeFocused();
+  // The client sees the agency's brand, not the product's.
+  const logo = join.getByRole('img', { name: 'WebFolks' });
+  await expect.poll(() => logo.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+  await expect(join).not.toContainText('Stagepin');
   await page.keyboard.press('Escape');
   await expect(join).toHaveCount(0);
   await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'false');
@@ -237,7 +241,7 @@ test('a member sets a profile; the site greets them by name and shows their avat
   await site.goto('/plain/?stagepin=signin');
   const signIn = site.getByRole('button', { name: 'Sign in to Stagepin' });
   await expect(signIn).toBeVisible();
-  await expect(site.getByRole('toolbar', { name: 'Stagepin' })).toHaveCount(0);
+  await expect(site.getByRole('toolbar', { name: 'Review' })).toHaveCount(0);
   let popupPromise = site.waitForEvent('popup');
   await signIn.click();
   await (await popupPromise).waitForEvent('close');
@@ -263,7 +267,7 @@ test('a reset link returns link_revoked and the guest loses the widget', async (
   const guest = await browser.newContext();
   const guestPage = await guest.newPage();
   await guestPage.goto(reviewUrl);
-  await expect(guestPage.getByRole('toolbar', { name: 'Stagepin' })).toBeVisible();
+  await expect(guestPage.getByRole('toolbar', { name: 'Review' })).toBeVisible();
 
   const page = await member.newPage();
   await page.goto(`${DASHBOARD}/projects`);
