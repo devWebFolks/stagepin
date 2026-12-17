@@ -7,6 +7,7 @@ import { BAR_HEIGHT } from './util';
 import { looksLikeEmail, type GuestProfile } from './session';
 import { WriteField, type LoadPeople, type Written } from './write-field';
 
+/** `x` and `y` are the commented spot in the viewport, where the new pin's tip is. */
 export type ComposerDraft = { x: number; y: number; key: number };
 
 type Props = {
@@ -26,9 +27,30 @@ type Props = {
 };
 
 const WIDTH = 320;
+/** The pin's size, the space beside it and the space to the edges of the window. */
+const PIN = 30;
+const GAP = 8;
+const EDGE = 8;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
+}
+
+/**
+ * Beside the new pin, so that it stays in sight: to its right, else to its left. On a narrow
+ * screen neither has room, and the form goes under the pin or, near the bottom, over it.
+ */
+function besidePin({ x, y }: ComposerDraft, height: number, leftEdge: number) {
+  const width = Math.min(WIDTH, window.innerWidth - 2 * EDGE);
+  const minLeft = leftEdge + EDGE;
+  const maxLeft = window.innerWidth - width - EDGE;
+  const maxTop = window.innerHeight - BAR_HEIGHT - height - EDGE;
+  const right = x + PIN + GAP;
+  const left = x - GAP - width;
+  if (right <= maxLeft) return { left: Math.max(right, minLeft), top: clamp(y - PIN, EDGE, maxTop) };
+  if (left >= minLeft) return { left, top: clamp(y - PIN, EDGE, maxTop) };
+  const under = y + GAP;
+  return { left: clamp(x, minLeft, maxLeft), top: clamp(under <= maxTop ? under : y - PIN - GAP - height, EDGE, maxTop) };
 }
 
 /** The popover's height as it grows with its text and images, so that it can stay on screen. */
@@ -67,8 +89,7 @@ export function Composer({ draft, host, leftEdge, needsProfile, profile, loadPeo
   useEffect(onOpen, [draft.key]);
 
   const height = useHeight(formRef, 100);
-  const left = clamp(draft.x + 12, leftEdge + 8, window.innerWidth - Math.min(WIDTH, window.innerWidth - 16) - 8);
-  const top = clamp(draft.y + 12, 8, window.innerHeight - BAR_HEIGHT - height - 8);
+  const { left, top } = besidePin(draft, height, leftEdge);
 
   return (
     <div

@@ -76,6 +76,11 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
+/* Where the comment being written will go: the same bubble, still empty. Placed with translate,
+   not transform: scale would shrink the distance of a transform too, and the bubble would fly in. */
+.pin.draft { pointer-events: none; transform-origin: 0 100%; animation: pin-drop 0.16s ease-out; }
+@keyframes pin-drop { from { scale: 0.4; opacity: 0; } }
+
 .toolbar {
   position: fixed;
   /* Centred without a transform, which would trap the account menu's click catcher. */
@@ -196,7 +201,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 @keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes sheet-out { to { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) {
-  .panel, .panel.leaving, .mode-count, .modal { animation: none; }
+  .panel, .panel.leaving, .mode-count, .modal, .pin.draft { animation: none; }
   .track, .thumb { transition: none; }
 }
 

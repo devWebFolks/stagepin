@@ -65,6 +65,7 @@ const PANEL_WIDTH = 300;
 /** From this width on the page moves over for the sidebar; below it the sidebar lies over the page. */
 const DOCK_BREAKPOINT = 1024;
 const PIN_SIZE = 30;
+/** `x` and `y` are where the click was on the page, so they hold while it scrolls. */
 type Draft = { anchor: Anchor; element: Element; x: number; y: number; key: number };
 type Placement = { status: 'visible'; x: number; y: number } | { status: 'hidden' | 'detached' };
 
@@ -97,15 +98,15 @@ function pickElement(host: HTMLElement, x: number, y: number): Element | null {
 }
 
 /**
- * Where the comment's pin tip goes in the viewport: the spot that was clicked, kept as a
+ * Where a comment's pin tip goes in the viewport: the spot that was clicked, kept as a
  * share of the element's box so it follows the element when the layout changes.
  */
-function place(comment: CommentDTO, element: Element | undefined): Placement {
+function place(anchor: Anchor, element: Element | undefined): Placement {
   if (!element) return { status: 'detached' };
   if (!isRenderedElement(element)) return { status: 'hidden' };
   const r = element.getBoundingClientRect();
-  const x = r.left + comment.anchor.offset.x * r.width;
-  const y = r.top + comment.anchor.offset.y * r.height;
+  const x = r.left + anchor.offset.x * r.width;
+  const y = r.top + anchor.offset.y * r.height;
   // The bubble grows up and right from its tip: by the top and right edges of the document
   // it moves just enough to stay whole, as no scrolling would bring the rest into view.
   return {
@@ -194,7 +195,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   // Outside Comment mode the page is shown clean: no pins, no sidebar, only the switch.
   const commenting = mode === 'comment';
   const pinned = commenting ? comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId) : [];
-  const placements = new Map(comments.map((c) => [c.id, place(c, resolved.get(c.id)?.element)] as const));
+  const placements = new Map(comments.map((c) => [c.id, place(c.anchor, resolved.get(c.id)?.element)] as const));
+  // The spot being commented, marked from the click until the comment has its own pin there.
+  const draftPin = draft ? place(draft.anchor, draft.element) : null;
   // The thread popover belongs to a comment of this page; the composer takes its place.
   const openComment = draft ? undefined : comments.find((c) => c.id === selectedId);
   const openPlacement = openComment ? placements.get(openComment.id) : undefined;
@@ -521,8 +524,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
             setDraft({
               anchor: captureAnchor(el, { clientX: e.clientX, clientY: e.clientY }),
               element: el,
-              x: e.clientX,
-              y: e.clientY,
+              x: e.clientX + window.scrollX,
+              y: e.clientY + window.scrollY,
               key: Date.now(),
             });
           }}
@@ -552,6 +555,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
             </button>
           );
         })}
+        {draft && draftPin?.status === 'visible' && (
+          <span key={draft.key} class="pin draft" aria-hidden="true" style={{ translate: `${draftPin.x}px ${draftPin.y}px` }} />
+        )}
       </div>
 
       {hint && commenting && !draft && !openComment && (
@@ -562,7 +568,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
 
       {draft && (
         <Composer
-          draft={draft}
+          draft={{ key: draft.key, x: draft.x - window.scrollX, y: draft.y - window.scrollY }}
           host={host}
           leftEdge={panelWidth}
           needsProfile={needsProfile}
