@@ -41,7 +41,7 @@ function storedMode(): Mode {
   }
 }
 
-function storeMode(mode: Mode) {
+export function storeMode(mode: Mode) {
   try {
     if (mode === 'comment') window.sessionStorage.setItem(MODE_KEY, '1');
     else window.sessionStorage.removeItem(MODE_KEY);
@@ -78,8 +78,6 @@ type Props = {
   initialComments: CommentDTO[];
   onSessionChange: (session: Session) => void;
   onSignOut: () => void;
-  /** A guest who has just arrived by the review link: start in Comment mode. */
-  firstRun: boolean;
   /** The project takes a screenshot with every comment; its owner can turn that off in the dashboard. */
   autoScreenshot: boolean;
 };
@@ -141,14 +139,11 @@ function removeAny(list: CommentDTO[], id: string): CommentDTO[] {
   return list.filter((c) => c.id !== id).map((c) => (c.replies.some((r) => r.id === id) ? { ...c, replies: c.replies.filter((r) => r.id !== id) } : c));
 }
 
-export function App({ api, host, session: initialSession, initialComments, onSessionChange, onSignOut, firstRun, autoScreenshot }: Props) {
+export function App({ api, host, session: initialSession, initialComments, onSessionChange, onSignOut, autoScreenshot }: Props) {
   const [session, setSession] = useState(initialSession);
   const [comments, setComments] = useState(initialComments);
   const [all, setAll] = useState<CommentDTO[] | null>(null);
-  const [mode, setMode] = useState<Mode>(() => {
-    if (firstRun) storeMode('comment');
-    return storedMode();
-  });
+  const [mode, setMode] = useState<Mode>(storedMode);
   const [hint, setHint] = useState(() => initialSession.kind === 'guest' && !hintDone());
   const hintRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<Draft | null>(null);

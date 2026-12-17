@@ -105,10 +105,17 @@ test('a guest comments after entering only a name; the pin survives reload and 3
   // The review token is removed from the address bar.
   expect(new URL(page.url()).searchParams.has('review')).toBe(false);
 
-  // A guest who has just arrived can comment at once, with one hint on how.
+  // The link shows the site as it is. Turning Comment mode on brings one hint on how to comment.
   const hint = page.getByText('Click anything to leave a comment');
-  await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'true');
+  await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'false');
+  await expect(hint).toHaveCount(0);
+  await modeSwitch(page).click();
   await expect(hint).toBeVisible();
+  // The mode stays on a reload, but opening the link again starts from the site.
+  await page.reload();
+  await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'true');
+  await page.goto(reviewUrl);
+  await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'false');
 
   await pickMode(page);
   const target = page.locator('#get-started');

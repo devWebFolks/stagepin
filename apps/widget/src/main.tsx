@@ -2,9 +2,8 @@ import { render } from 'preact';
 import { BRAND } from '@stagepin/shared/brand';
 import type { CommentDTO } from '@stagepin/shared/schemas';
 import { WidgetApi, WidgetApiError } from './api';
-import { App, SignInPrompt } from './app';
+import { App, SignInPrompt, storeMode } from './app';
 import { warmUpContext } from './context';
-import { hintDone } from './onboarding';
 import { clearSession, loadKnownMember, loadSession, saveKnownMember, saveSession, tokenKind, type KnownMember, type Session } from './session';
 import { openMemberSignIn } from './signin';
 import { STYLES } from './styles';
@@ -58,8 +57,6 @@ class Widget {
   private session: Session | null = null;
   private navigation = 0;
   private views = 0;
-  /** Set when a review link has just started a guest session. */
-  firstRun = false;
   /** From the project's settings in the dashboard. */
   autoScreenshot = true;
   /** Who the sign-in button greets: "Continue as <name>". */
@@ -118,7 +115,6 @@ class Widget {
         session={session}
         onSignOut={() => this.signOut()}
         initialComments={comments}
-        firstRun={this.firstRun}
         autoScreenshot={this.autoScreenshot}
         onSessionChange={(next) => {
           this.session = next;
@@ -127,7 +123,6 @@ class Widget {
       />,
       mount,
     );
-    this.firstRun = false;
   }
 
   /** Single-page navigation: fetch the new path's comments. A later navigation wins. */
@@ -185,6 +180,8 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
   // (a member, or a guest who has given their name) keeps it when they open a review or
   // comment link; only without one is the token exchanged for a new guest session.
   const reviewToken = stripParam('review');
+  // The link shows the site first; a link to one comment opens that comment by its #hash.
+  if (reviewToken) storeMode('browse');
   const wantsSignIn = stripParam(BRAND.slug) === 'signin';
   // "Continue as <name>" only for a member who has signed in on this site in this browser
   // before; anyone else (a fresh or private window) sees "Sign in to Stagepin".
@@ -200,7 +197,6 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
     try {
       const { token } = await api.guestSession(reviewToken);
       session = { token, kind: 'guest' };
-      widget.firstRun = !hintDone();
       saveSession(projectKey, session);
       comments = await widget.loadComments(session);
     } catch {
