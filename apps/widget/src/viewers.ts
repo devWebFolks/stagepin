@@ -14,11 +14,12 @@ export function forgetViewers(): void {
 }
 
 /** Reports this person as here while the tab is visible, and returns everyone who has been. */
-export function useViewers(api: WidgetApi): ViewerDTO[] {
+export function useViewers(api: WidgetApi, report = true): ViewerDTO[] {
   const [viewers, setViewers] = useState(last);
   useEffect(() => {
+    if (!report) return;
     let alive = true;
-    const report = () => {
+    const send = () => {
       if (document.visibilityState !== 'visible') return;
       api
         .viewers()
@@ -29,13 +30,13 @@ export function useViewers(api: WidgetApi): ViewerDTO[] {
         })
         .catch(() => undefined); // the avatars are a nicety: keep the last known ones
     };
-    report();
-    const timer = setInterval(report, EVERY_MS);
-    document.addEventListener('visibilitychange', report);
+    send();
+    const timer = setInterval(send, EVERY_MS);
+    document.addEventListener('visibilitychange', send);
     return () => {
       alive = false;
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', report);
+      document.removeEventListener('visibilitychange', send);
     };
   }, []);
   return viewers;

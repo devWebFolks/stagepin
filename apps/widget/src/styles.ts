@@ -113,7 +113,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   border: 0; border-radius: 6px; background: transparent; font-weight: 500; white-space: nowrap;
 }
 .bar-btn:hover, .viewers:hover { background-color: #f3f4f6; }
-.bar-btn[aria-expanded="true"] { background: #e8edff; color: var(--accent); }
+.bar-btn[aria-expanded="true"], .bar-btn[aria-pressed="true"] { background: #e8edff; color: var(--accent); }
 .bar-btn .count {
   min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px;
   background: #dc2626; color: #fff; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center;
@@ -145,6 +145,35 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   .wide-only { display: none !important; }
   .bar-btn .label, .bar .mode-label { display: none; }
 }
+
+/* Responsive view: the page in a frame, over the page itself. The sidebar and the bar lie over it. */
+.stage { position: fixed; top: 0; right: 0; display: flex; flex-direction: column; background: #e5e7eb; transition: left 0.3s cubic-bezier(0.32, 0.72, 0, 1); }
+.stage-bar {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; flex: none;
+  height: 41px; padding: 0 44px; background: var(--surface); border-bottom: 1px solid var(--line); font-size: 12px;
+}
+.stage-bar .tool[aria-pressed="true"] { background: #e8edff; color: var(--accent); }
+.stage-line { width: 1px; height: 16px; margin: 0 6px; background: var(--line); }
+.stage-width { display: flex; align-items: center; gap: 4px; margin-right: 6px; color: var(--muted); }
+.stage-width input, .stage-bar select {
+  height: 28px; margin: 0; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); color: var(--ink); font-family: inherit; font-size: 12px;
+}
+.stage-width input { width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+.stage-close { position: absolute; right: 8px; }
+.stage-note { margin: 0; padding: 8px 12px; background: #fef3c7; color: #92400e; font-size: 12px; text-align: center; }
+.stage-view { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; }
+.stage-frame { position: relative; flex: none; height: 100%; margin: 0 auto; box-shadow: 0 0 0 1px rgba(17, 24, 39, 0.12); background: var(--surface); }
+.stage-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+.stage-frame.dragging iframe { pointer-events: none; }
+.stage-cover {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  margin: 0; padding: 24px; background: var(--surface); color: var(--muted); font-size: 13px; text-align: center;
+}
+.stage-cover p { margin: 0; }
+.stage-handle { position: absolute; top: 0; bottom: 0; left: 100%; width: 16px; cursor: ew-resize; touch-action: none; }
+.stage-handle::after { content: ''; position: absolute; top: calc(50% - 20px); left: 5px; width: 5px; height: 40px; border-radius: 3px; background: #9ca3af; }
+.stage-handle:hover::after, .stage-frame.dragging .stage-handle::after { background: var(--accent); }
 
 /* One control: a switch that turns Comment mode on and off. */
 .mode-switch {
@@ -202,7 +231,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 @keyframes sheet-out { to { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) {
   .panel, .panel.leaving, .mode-count, .modal, .pin.draft { animation: none; }
-  .track, .thumb { transition: none; }
+  .track, .thumb, .stage { transition: none; }
 }
 
 .composer {

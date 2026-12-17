@@ -6,6 +6,7 @@ import { Avatar } from './avatar';
 import { viewerName, ViewerAvatar } from './dialogs';
 import { Menu } from './menu';
 import { useMorph } from './morph';
+import { PhoneIcon } from './stage';
 import { relativeTime } from './util';
 
 /** Avatars in the bar before the rest become "+N". */
@@ -22,10 +23,13 @@ type Props = {
   commenting: boolean;
   openCount: number;
   panelOpen: boolean;
+  /** The page is shown in a narrower frame. */
+  responsive: boolean;
   viewers: ViewerDTO[];
   account: Account;
   onMode: () => void;
   onPanel: () => void;
+  onResponsive: () => void;
   onDialog: (name: DialogName) => void;
   onSignOut: () => void;
 };
@@ -58,6 +62,16 @@ export function Toolbar(props: Props) {
             <CommentIcon />
             <span class="label">Comments</span>
             {openCount > 0 && <span class="count">{count}</span>}
+          </button>
+          <button
+            type="button"
+            class="bar-btn wide-only"
+            aria-pressed={props.responsive}
+            title={props.responsive ? 'Back to full width' : 'See the page as on a phone or a tablet'}
+            onClick={props.onResponsive}
+          >
+            <PhoneIcon />
+            Responsive
           </button>
         </div>
       )}

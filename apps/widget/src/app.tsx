@@ -12,12 +12,14 @@ import { Composer } from './composer';
 import { captureContext } from './context';
 import { useDock } from './dock';
 import { closeOnEscape } from './escape';
+import { inFrame, saveResponsive, takeResponsive, tell, useMessages, type FramedPage, type FrameMessage, type Responsive } from './frame';
 import { useFrameTick, useResolvedAnchors } from './hooks';
 import { prepareScreenshot } from './image';
 import { Panel, type CardActions, type PlacementStatus } from './panel';
 import { useLinger } from './motion';
 import { finishHint, hintDone } from './onboarding';
-import { loadGuestProfile, saveGuestProfile, type GuestProfile, type KnownMember, type Session } from './session';
+import { loadGuestProfile, loadSession, saveGuestProfile, type GuestProfile, type KnownMember, type Session } from './session';
+import { Stage } from './stage';
 import { Thread } from './thread';
 import { DeleteDialog, ProfileDialog, ShareDialog } from './dialogs';
 import { Toolbar, type Account, type DialogName } from './toolbar';
@@ -154,7 +156,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [flash, setFlash] = useState<{ el: Element; key: number } | null>(null);
   // Comment mode starts with the bar alone; the sidebar opens from its Comments button.
-  const [panelOpen, setPanelState] = useState(() => storedMode() === 'comment' && wideEnoughForSidebar() && storedPanel());
+  const [panelOpen, setPanelState] = useState(() => !inFrame && storedMode() === 'comment' && wideEnoughForSidebar() && storedPanel());
   const setPanelOpen = (open: boolean) => {
     setPanelState(open);
     try {
@@ -166,10 +168,24 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   };
   const [dialog, setDialog] = useState<DialogName | null>(null);
   const [removing, setRemoving] = useState<CommentDTO | CommentReplyDTO | null>(null);
-  const viewers = useViewers(api);
+  const viewers = useViewers(api, !inFrame);
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<CommentFilters>(DEFAULT_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  // Responsive view, see frame.ts. Outside: the open view and what the widget in it reports.
+  const [responsive, setResponsive] = useState<Responsive | null>(takeResponsive);
+  const [framed, setFramed] = useState<FramedPage | null>(null);
+  const [statuses, setStatuses] = useState<Record<string, PlacementStatus>>({});
+  const lastWidth = useRef(responsive?.width ?? 375);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const other = () => (inFrame ? window.parent : frame.current?.contentWindow);
+  // Inside: the sidebar is outside, and says whether it lists resolved comments.
+  const [resolvedPins, setResolvedPins] = useState(false);
+  /** The page being commented on: the one in the frame when there is one. */
+  const path = framed?.path ?? location.pathname;
+  const pathRef = useRef(path);
+  pathRef.current = path;
 
   // Review token for shareable comment links: undefined until asked for, null when there is none.
   const shareToken = useRef<string | null | undefined>(undefined);
@@ -191,15 +207,17 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         };
 
   const openOnPage = comments.filter((c) => c.status === 'open');
-  const showResolvedPins = panelOpen && filters.resolved;
+  const showResolvedPins = inFrame ? resolvedPins : panelOpen && filters.resolved;
   // Outside Comment mode the page is shown clean: no pins, no sidebar, only the switch.
   const commenting = mode === 'comment';
-  const pinned = commenting ? comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId) : [];
+  // With the view open, the comments are in the frame.
+  const onPage = commenting && !responsive;
+  const pinned = onPage ? comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId) : [];
   const placements = new Map(comments.map((c) => [c.id, place(c.anchor, resolved.get(c.id)?.element)] as const));
   // The spot being commented, marked from the click until the comment has its own pin there.
   const draftPin = draft ? place(draft.anchor, draft.element) : null;
   // The thread popover belongs to a comment of this page; the composer takes its place.
-  const openComment = draft ? undefined : comments.find((c) => c.id === selectedId);
+  const openComment = draft || responsive ? undefined : comments.find((c) => c.id === selectedId);
   const openPlacement = openComment ? placements.get(openComment.id) : undefined;
   // The name this person has commented under, for the avatar next to the reply field.
   const myName =
@@ -218,16 +236,18 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const panelWidth = panelOpen && wideEnoughForSidebar() ? PANEL_WIDTH : 0;
   const panelShown = useLinger(panelOpen);
   // The bar and the sidebar stand beside the page, not over it.
-  const dock = { left: window.innerWidth >= DOCK_BREAKPOINT ? panelWidth : 0, bottom: commenting ? BAR_HEIGHT : 0 };
+  const dock = inFrame || responsive ? { left: 0, bottom: 0 } : { left: window.innerWidth >= DOCK_BREAKPOINT ? panelWidth : 0, bottom: commenting ? BAR_HEIGHT : 0 };
   useDock(host, dock.left, dock.bottom);
 
   const listed = listComments(filters.page ? comments : (all ?? []), filters, query);
   // Only for a card that is still in the list: it may have been resolved away under the pointer.
-  const highlightedEl = panelOpen && highlighted && listed.some((c) => c.id === highlighted) ? resolved.get(highlighted)?.element : undefined;
+  const pointedAt = inFrame || (panelOpen && listed.some((c) => c.id === highlighted)) ? highlighted : null;
+  const highlightedEl = pointedAt && !responsive ? resolved.get(pointedAt)?.element : undefined;
 
   const update = (fn: (list: CommentDTO[]) => CommentDTO[]) => {
     setComments(fn);
     setAll((prev) => (prev ? fn(prev) : prev));
+    tell(other(), { type: 'changed' });
   };
 
   const focusElement = (c: CommentDTO) => {
@@ -310,13 +330,14 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   // C turns Comment mode on and off, as in Figma, unless someone is typing. Read through
   // a ref, so quick presses always act on the mode that is on screen.
   const toolbar = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
   const onShortcut = useRef<(e: KeyboardEvent) => void>(() => undefined);
   onShortcut.current = (e) => {
     if (e.key.toLowerCase() !== 'c' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || draft || dialog || removing) return;
     const from = e.composedPath()[0];
     if (from instanceof HTMLElement && (from.isContentEditable || from.closest('input, textarea, select'))) return;
     // The widget's shadow root is closed, so its own fields never show up in the event's path.
-    const shadow = toolbar.current?.getRootNode();
+    const shadow = layer.current?.getRootNode();
     if (shadow instanceof ShadowRoot && shadow.activeElement?.matches('input, textarea, select')) return;
     switchMode(commenting ? 'browse' : 'comment');
   };
@@ -325,6 +346,92 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  const sendState = () => tell(other(), { type: 'state', commenting, resolvedPins: showResolvedPins, highlighted: pointedAt });
+  useMessages(other, (m: FrameMessage) => {
+    if (m.type === 'changed') refresh.current().catch(() => undefined);
+    else if (m.type === 'session') {
+      const next = loadSession(api.projectKey);
+      if (!next) return;
+      setSession(next);
+      onSessionChange(next);
+    } else if (inFrame) {
+      if (m.type === 'state') {
+        if (m.commenting !== commenting) switchMode(m.commenting ? 'comment' : 'browse');
+        setResolvedPins(m.resolvedPins);
+        setHighlighted(m.highlighted);
+      } else if (m.type === 'select') {
+        const target = comments.find((c) => c.id === m.id);
+        setSelectedId(target?.id ?? null);
+        if (!target) return;
+        setDraft(null);
+        focusElement(target);
+      }
+    } else if (responsive) {
+      if (m.type === 'page') {
+        setFramed(m.page);
+        setStatuses({});
+        saveResponsive({ width: responsive.width, src: m.page.url });
+        sendState();
+      } else if (m.type === 'mode') {
+        if (m.commenting !== commenting) switchMode(m.commenting ? 'comment' : 'browse');
+      } else if (m.type === 'selected') setSelectedId(m.id);
+      else if (m.type === 'statuses') setStatuses(m.statuses);
+    }
+  });
+  useEffect(() => {
+    if (inFrame) tell(other(), { type: 'page', page: { path: location.pathname, url: currentPageUrl() } });
+  }, []);
+  useEffect(() => {
+    if (inFrame) tell(other(), { type: 'mode', commenting });
+  }, [commenting]);
+  useEffect(() => {
+    if (inFrame) tell(other(), { type: 'selected', id: selectedId });
+  }, [selectedId]);
+  useEffect(() => {
+    if (!inFrame) sendState();
+  }, [commenting, showResolvedPins, pointedAt]);
+  const told = useRef('');
+  useEffect(() => {
+    if (!inFrame) return;
+    const now = Object.fromEntries([...placements].map(([id, p]) => [id, p.status]));
+    const text = JSON.stringify(now);
+    if (text === told.current) return;
+    told.current = text;
+    tell(other(), { type: 'statuses', statuses: now });
+  });
+
+  // Another page in the frame has other comments, and so has this one after closing the view.
+  const listedPath = useRef(path);
+  useEffect(() => {
+    if (listedPath.current === path) return;
+    listedPath.current = path;
+    setComments([]);
+    refresh.current().catch(() => undefined);
+  }, [path]);
+
+  const setWidth = (width: number) => {
+    if (!responsive) return;
+    lastWidth.current = width;
+    setResponsive({ ...responsive, width });
+    if (framed) saveResponsive({ width, src: framed.url });
+  };
+
+  const toggleResponsive = () => {
+    const selected = comments.find((c) => c.id === selectedId);
+    const hash = selected ? pinHash(selected.number) : '';
+    if (!responsive) {
+      setDraft(null);
+      setHoverEl(null);
+      setResponsive({ width: lastWidth.current, src: currentPageUrl() + hash });
+      return;
+    }
+    saveResponsive(null);
+    // The page in the frame may be another one by now: go on from there.
+    if (framed && framed.url !== currentPageUrl()) return location.assign(framed.url + hash);
+    setResponsive(null);
+    setFramed(null);
+  };
 
   // The list of the whole site is fetched each time it is opened.
   useEffect(() => {
@@ -345,11 +452,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const listsAll = panelOpen && !filters.page;
   const refresh = useRef<() => Promise<void>>(async () => undefined);
   refresh.current = async () => {
-    const path = location.pathname;
+    const path = pathRef.current;
     const before = api.writes;
     const { comments: fresh } = await (listsAll ? api.listAll() : api.listComments(path));
     // A change made here meanwhile may be newer than this answer; the page may be another one.
-    if (api.writes !== before || location.pathname !== path) return;
+    if (api.writes !== before || pathRef.current !== path) return;
     setComments((prev) => keepIfSame(prev, listsAll ? fresh.filter((c) => c.pagePath === path) : fresh));
     if (listsAll) setAll((prev) => keepIfSame(prev, fresh));
   };
@@ -369,11 +476,13 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     setSession(next);
     onSessionChange(next);
     if (me.email) saveGuestProfile({ name: me.displayName, email: me.email });
+    tell(other(), { type: 'session' });
     // The same client may have commented from another device: those comments are now
     // theirs too, and every comment of theirs carries the new name.
     try {
-      const { comments: fresh } = await api.listComments(location.pathname);
+      const { comments: fresh } = await api.listComments(pathRef.current);
       setComments(fresh);
+      tell(other(), { type: 'changed' });
       setAll((prev) => (prev ? prev.map((c) => (c.mine ? { ...c, authorName: me.displayName } : c)) : prev));
     } catch {
       // Keep the list as it was; the next page load brings the change.
@@ -398,7 +507,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     const token = shareToken.current ?? (await api.shareToken());
     if (!token) return null;
     shareToken.current = token;
-    const url = new URL(currentPageUrl());
+    const url = new URL(framed?.url ?? currentPageUrl());
     url.searchParams.set('review', token);
     return url.toString();
   };
@@ -450,7 +559,12 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const actions: CardActions = {
     select: (c) => {
       setSelectedId(c.id);
-      if (c.pagePath === location.pathname) focusElement(c);
+      if (responsive) {
+        if (c.pagePath === path) return tell(other(), { type: 'select', id: c.id });
+        // On this host whatever host the comment was left on, or the view could not reach into the page.
+        const to = new URL(c.pageUrl);
+        frame.current?.contentWindow?.location.assign(location.origin + to.pathname + to.search + pinHash(c.number));
+      } else if (c.pagePath === location.pathname) focusElement(c);
       else location.assign(c.pageUrl + pinHash(c.number));
     },
     highlight: (c) => setHighlighted(c?.id ?? null),
@@ -458,7 +572,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       const res = await api.updateComment(c.id, { status });
       if ('comment' in res) update((list) => replaceRoot(list, res.comment));
       // Like Figma: a resolved comment leaves the canvas, so its popover closes.
-      if (status === 'resolved' && c.id === selectedId) setSelectedId(null);
+      if (status !== 'resolved' || c.id !== selectedId) return;
+      setSelectedId(null);
+      if (responsive) tell(other(), { type: 'select', id: null });
     },
     setInReview: async (c, on) => {
       const res = await api.updateComment(c.id, { inReview: on });
@@ -496,11 +612,24 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   };
 
   const statusOf = (c: CommentDTO): PlacementStatus =>
-    c.pagePath !== location.pathname ? 'elsewhere' : (placements.get(c.id)?.status ?? 'detached');
+    c.pagePath !== path ? 'elsewhere' : responsive ? (statuses[c.id] ?? 'visible') : (placements.get(c.id)?.status ?? 'detached');
 
   return (
     <>
-      {mode === 'comment' && (
+      {responsive && (
+        <Stage
+          frameRef={frame}
+          host={host}
+          src={responsive.src}
+          width={responsive.width}
+          framed={framed}
+          left={panelWidth}
+          bar={commenting}
+          onWidth={setWidth}
+          onClose={toggleResponsive}
+        />
+      )}
+      {onPage && (
         <div
           class="capture"
           aria-hidden="true"
@@ -536,7 +665,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       {highlightedEl && isRenderedElement(highlightedEl) && !draft && <div class="outline" style={rectStyle(highlightedEl)} />}
       {flash && <div key={flash.key} class="outline flash" style={rectStyle(flash.el)} />}
 
-      <div class="pins">
+      <div ref={layer} class="pins">
         {pinned.map((c) => {
           const p = placements.get(c.id);
           if (!p || p.status !== 'visible') return null;
@@ -560,7 +689,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         )}
       </div>
 
-      {hint && commenting && !draft && !openComment && (
+      {hint && onPage && !draft && !openComment && (
         <div ref={hintRef} class="hint" role="status">
           Click anything to leave a comment
         </div>
@@ -596,7 +725,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         />
       )}
 
-      {panelShown && (
+      {panelShown && !inFrame && (
         <Panel
           leaving={!panelOpen}
           comments={listed}
@@ -630,19 +759,23 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         />
       )}
 
-      <Toolbar
-        barRef={toolbar}
-        commentsRef={commentsButton}
-        commenting={commenting}
-        openCount={openOnPage.length}
-        panelOpen={panelOpen}
-        viewers={viewers}
-        account={account}
-        onMode={() => switchMode(commenting ? 'browse' : 'comment')}
-        onPanel={() => setPanelOpen(!panelOpen)}
-        onDialog={setDialog}
-        onSignOut={onSignOut}
-      />
+      {!inFrame && (
+        <Toolbar
+          barRef={toolbar}
+          commentsRef={commentsButton}
+          commenting={commenting}
+          openCount={openOnPage.length}
+          panelOpen={panelOpen}
+          responsive={responsive !== null}
+          viewers={viewers}
+          account={account}
+          onMode={() => switchMode(commenting ? 'browse' : 'comment')}
+          onPanel={() => setPanelOpen(!panelOpen)}
+          onResponsive={toggleResponsive}
+          onDialog={setDialog}
+          onSignOut={onSignOut}
+        />
+      )}
 
       {removing && (
         <DeleteDialog
