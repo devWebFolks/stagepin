@@ -4,7 +4,7 @@ export function initial(name: string): string {
   return first ? first.toLocaleUpperCase() : '?';
 }
 
-const AVATAR_COLORS = ['#4f46e5', '#0e7490', '#b45309', '#be185d', '#15803d', '#7c3aed', '#b91c1c', '#1d4ed8'];
+const AVATAR_COLORS = ['var(--brand)', '#0e7490', '#b45309', '#be185d', '#15803d', '#7c3aed', '#b91c1c', '#475569'];
 
 /** A stable colour per name, so the same person looks the same in every thread. */
 export function avatarColor(name: string): string {

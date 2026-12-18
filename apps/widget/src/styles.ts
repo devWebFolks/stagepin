@@ -8,7 +8,10 @@ export const STYLES = `
   width: 0;
   height: 0;
   z-index: 2147483647;
-  --accent: #4f46e5;
+  /* The gradient of the logo, for filled surfaces. Text, lines and outlines take its darker end. */
+  --brand: linear-gradient(67.6deg, #1f5fe0, #438ff9 83%);
+  --accent: #1f5fe0;
+  --accent-soft: #e8f0fe;
   --accent-ink: #ffffff;
   --ink: #111827;
   --muted: #6b7280;
@@ -49,7 +52,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   pointer-events: none;
   border: 2px solid var(--accent);
   border-radius: 2px;
-  background: rgba(79, 70, 229, 0.06);
+  background: rgba(31, 95, 224, 0.06);
 }
 .outline.flash { animation: flash 1.2s ease-out forwards; }
 @keyframes flash { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
@@ -65,7 +68,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   margin: -30px 0 0 0;
   border: 2px solid var(--surface);
   border-radius: 50% 50% 50% 0;
-  background: var(--accent);
+  background: var(--brand);
   color: var(--accent-ink);
   font-size: 13px;
   font-weight: 600;
@@ -87,11 +90,35 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: 0; right: 0; margin: 0 auto;
   width: max-content; max-width: 100vw;
   display: flex; align-items: center; justify-content: center;
-  padding: 3px;
   background: var(--surface);
-  border-radius: 25px;
-  box-shadow: 0 0 0 1px var(--line), 0 2px 10px rgba(0, 0, 0, 0.14);
+  /* The logo: a bubble with a sharp bottom-left corner. */
+  border-radius: 17px 17px 17px 2.5px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
   font-size: 12px;
+}
+/* The gradient is a layer of its own, so that it can fade while the bar opens. */
+.toolbar::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+  background: var(--brand); transition: opacity 0.26s ease-out;
+}
+.toolbar.bar::before { opacity: 0; }
+/* Outside Comment mode: the logo, which opens into a button under the pointer. */
+.launch {
+  position: relative; display: grid; grid-template-columns: 14px 0fr; align-items: center;
+  height: 34px; padding: 0 10px; border: 0; border-radius: inherit; background: transparent;
+  color: var(--accent-ink); font-weight: 600; letter-spacing: -0.02em; white-space: nowrap;
+  transition: grid-template-columns 0.26s cubic-bezier(0.32, 0.72, 0, 1), padding 0.26s cubic-bezier(0.32, 0.72, 0, 1);
+}
+/* A larger target than the logo itself, for fingers. */
+.launch::after { content: ''; position: absolute; inset: -5px; }
+.launch svg { display: block; }
+.launch span { min-width: 0; overflow: hidden; opacity: 0; transition: opacity 0.18s ease-out; }
+.launch span::before { content: ''; display: inline-block; width: 8px; }
+.launch:focus-visible { grid-template-columns: 14px 1fr; padding: 0 14px 0 12px; }
+.launch:focus-visible span { opacity: 1; }
+@media (hover: hover) {
+  .toolbar:not(.rest) .launch:hover { grid-template-columns: 14px 1fr; padding: 0 14px 0 12px; }
+  .toolbar:not(.rest) .launch:hover span { opacity: 1; }
 }
 /* In Comment mode the pill opens into a bar along the edge, see morph.ts. */
 .toolbar.bar {
@@ -113,7 +140,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   border: 0; border-radius: 6px; background: transparent; font-weight: 500; white-space: nowrap;
 }
 .bar-btn:hover, .viewers:hover { background-color: #f3f4f6; }
-.bar-btn[aria-expanded="true"], .bar-btn[aria-pressed="true"] { background: #e8edff; color: var(--accent); }
+.bar-btn[aria-expanded="true"], .bar-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .viewers { display: inline-flex; align-items: center; flex: none; min-height: var(--control); padding: 0 4px; border: 0; border-radius: 6px; background: transparent; }
 .viewers > span + span { margin-left: -6px; }
 .viewer { position: relative; display: inline-flex; flex: none; }
@@ -148,7 +175,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   position: relative; display: flex; align-items: center; justify-content: center; gap: 4px; flex: none;
   height: 41px; padding: 0 44px; background: var(--surface); border-bottom: 1px solid var(--line); font-size: 12px;
 }
-.stage-bar .tool[aria-pressed="true"] { background: #e8edff; color: var(--accent); }
+.stage-bar .tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .stage-line { width: 1px; height: 16px; margin: 0 6px; background: var(--line); }
 .stage-width { display: flex; align-items: center; gap: 4px; margin-right: 6px; color: var(--muted); }
 .stage-width input, .stage-bar select {
@@ -169,9 +196,9 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .stage-cover p { margin: 0; }
 .stage-handle { position: absolute; top: 0; bottom: 0; left: 100%; width: 16px; cursor: ew-resize; touch-action: none; }
 .stage-handle::after { content: ''; position: absolute; top: calc(50% - 20px); left: 5px; width: 5px; height: 40px; border-radius: 3px; background: #9ca3af; }
-.stage-handle:hover::after, .stage-frame.dragging .stage-handle::after { background: var(--accent); }
+.stage-handle:hover::after, .stage-frame.dragging .stage-handle::after { background: var(--brand); }
 
-/* One control: a switch that turns Comment mode on and off. */
+/* The same button in Comment mode: a switch back to the page. */
 .mode-switch {
   display: flex;
   align-items: center;
@@ -184,18 +211,15 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   font-weight: 500;
   white-space: nowrap;
 }
-.mode-switch[aria-checked="false"] .mode-label:first-child,
-.mode-switch[aria-checked="true"] .mode-label:last-child { color: var(--accent); }
+.mode-switch .mode-label:last-child { color: var(--accent); }
 .track {
   position: relative; flex: none; width: 32px; height: 18px; border-radius: 999px;
-  background: #9ca3af; transition: background-color 0.18s ease-out;
+  background: var(--brand);
 }
 .thumb {
-  position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
-  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); transition: transform 0.18s ease-out;
+  position: absolute; top: 2px; right: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
-.mode-switch[aria-checked="true"] .track { background: var(--accent); }
-.mode-switch[aria-checked="true"] .thumb { transform: translateX(14px); }
 
 /* First run: next to the cursor once it moves, above the switch until then and on touch. */
 .hint {
@@ -218,7 +242,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 @keyframes sheet-out { to { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) {
   .panel, .panel.leaving, .modal, .pin.draft, .peek { animation: none; }
-  .track, .thumb, .stage { transition: none; }
+  .toolbar::before, .launch, .launch span, .stage { transition: none; }
 }
 
 .composer {
@@ -257,7 +281,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   border-radius: 6px;
   padding: 6px 12px;
 }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary { background: var(--brand) border-box; border-color: transparent; color: var(--accent-ink); }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 .error { color: var(--danger); font-size: 12px; margin-top: 6px; }
@@ -282,7 +306,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 .pin.resolved { background: var(--surface) !important; color: var(--accent); border-color: var(--accent); }
-.pin.selected { box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.35), 0 1px 4px rgba(0, 0, 0, 0.3); }
+.pin.selected { box-shadow: 0 0 0 3px rgba(31, 95, 224, 0.35), 0 1px 4px rgba(0, 0, 0, 0.3); }
 
 .avatar {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
@@ -327,7 +351,7 @@ img.avatar { object-fit: cover; background: var(--line); }
   padding: 8px 16px;
   border: 0;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--brand);
   color: var(--accent-ink);
   font-weight: 600;
   white-space: nowrap;
@@ -386,7 +410,7 @@ img.avatar { object-fit: cover; background: var(--line); }
 .search .clear { position: absolute; right: 2px; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--muted); }
 .search .clear:hover { color: var(--ink); }
 .filter { position: relative; flex: none; }
-.filter .tool.on { background: #e8edff; color: var(--accent); }
+.filter .tool.on { background: var(--accent-soft); color: var(--accent); }
 .menu.filters { top: calc(100% + 4px); width: 216px; }
 .menu .pick { display: flex; align-items: center; gap: 8px; }
 .menu .pick svg { flex: none; color: var(--accent); }
@@ -401,9 +425,9 @@ img.avatar { object-fit: cover; background: var(--line); }
 }
 .panel ol { list-style: none; margin: 0; padding: 0 4px; overflow-y: auto; flex: 1; }
 /* A card in the list is Figma's: sizes, spacing and colours are measured from its comments sidebar. */
-.card { --ink: #1a1a1a; --muted: #7f7f7f; --accent: #007be5; position: relative; border-radius: 8px; }
+.card { --ink: #1a1a1a; --muted: #7f7f7f; position: relative; border-radius: 8px; }
 .card:hover { background: #f9fafb; }
-.card.selected { background: #e8edff; }
+.card.selected { background: var(--accent-soft); }
 .card .select {
   display: flex;
   flex-direction: column;
@@ -560,15 +584,15 @@ img.avatar { object-fit: cover; background: var(--line); }
 .write.open .write-tools::before { content: ''; position: absolute; top: -4px; left: -4px; width: 100vw; border-top: 1px solid var(--line); }
 .write.open { overflow: hidden; }
 .write-tools .tool { width: var(--control); height: var(--control); color: #4b5563; }
-.write-tools .tool.on { color: var(--accent); background: #e8edff; }
+.write-tools .tool.on { color: var(--accent); background: var(--accent-soft); }
 .write-tools .count { margin-left: 4px; }
 @keyframes tools-in { from { opacity: 0; transform: translateY(-4px); } }
 .send {
   display: inline-flex; align-items: center; justify-content: center; flex: none; align-self: end;
-  width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); padding: 0;
+  width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--brand); color: var(--accent-ink); padding: 0;
 }
 .send:disabled { background: #d1d5db; cursor: default; }
-.send[aria-busy="true"] { background: var(--accent); }
+.send[aria-busy="true"] { background: var(--brand); }
 .spinner {
   width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
   animation: spin 0.8s linear infinite;
@@ -589,11 +613,11 @@ img.avatar { object-fit: cover; background: var(--line); }
 .pop ul { margin: 0; padding: 0; list-style: none; }
 .pop li { display: flex; align-items: center; gap: 8px; min-height: max(36px, var(--control)); padding: 4px 6px; border-radius: 6px; font-size: 13px; cursor: pointer; }
 .pop li:hover { background: #f3f4f6; }
-.pop li[aria-selected="true"] { background: #e8edff; }
+.pop li[aria-selected="true"] { background: var(--accent-soft); }
 .pop .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pop li .muted { font-size: 12px; }
 .mention { color: var(--accent); font-weight: 500; }
-.mention.you { padding: 0 3px; border-radius: 4px; background: #e8edff; }
+.mention.you { padding: 0 3px; border-radius: 4px; background: var(--accent-soft); }
 @media (prefers-reduced-motion: reduce) { .write-tools { animation: none; } }
 .edit textarea { display: block; margin-top: 6px; min-height: 60px; resize: vertical; }
 .thread > .error, .thread > .note { padding: 0 16px 12px; margin: 0; font-size: 12px; }

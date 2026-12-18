@@ -34,18 +34,27 @@ type Props = {
 };
 
 /**
- * Outside Comment mode: a small floating pill with the switch, so the page stays clean. In
- * Comment mode the pill opens into a bar along the bottom edge, below the page: the comments,
- * people, sharing and the account. The switch is the same element in both.
+ * Outside Comment mode: only the logo, so the page stays clean; under the pointer it opens into
+ * a button that says what it does. A press opens it into a bar along the bottom edge, below the
+ * page: the comments, people, sharing and the account. The button and the switch in the middle
+ * of the bar are the same element.
  */
 export function Toolbar(props: Props) {
   const { commenting, panelOpen, viewers } = props;
   const others = viewers.filter((v) => !v.isYou).sort((a, b) => Number(b.online) - Number(a.online));
   const tools = useMorph(props.barRef, commenting);
+  // Just turned off with the pointer still on it: stays the logo until the pointer has left.
+  const [quiet, setQuiet] = useState(false);
   // On the way out the tools are only a picture.
   const side = commenting ? {} : { inert: true, 'aria-hidden': true };
   return (
-    <div ref={props.barRef} class={`toolbar${commenting ? ' bar' : ''}`} role="toolbar" aria-label="Review">
+    <div
+      ref={props.barRef}
+      class={`toolbar${commenting ? ' bar' : tools || quiet ? ' rest' : ''}`}
+      role="toolbar"
+      aria-label="Review"
+      onPointerLeave={() => setQuiet(false)}
+    >
       {tools && (
         <div key="start" class={`side start${commenting ? '' : ' leaving'}`} {...side}>
           <button
@@ -75,18 +84,32 @@ export function Toolbar(props: Props) {
       <button
         key="mode"
         type="button"
-        class="mode-switch"
+        class={commenting ? 'mode-switch' : 'launch'}
         role="switch"
         aria-checked={commenting}
         aria-label="Comment mode"
-        title={commenting ? 'Turn off to browse the page (C)' : 'Turn on to see and leave comments (C)'}
-        onClick={props.onMode}
+        title={commenting ? 'Turn off to browse the page (C)' : undefined}
+        onClick={() => {
+          setQuiet(commenting);
+          props.onMode();
+        }}
       >
-        <span class="mode-label">Browse</span>
-        <span class="track" aria-hidden="true">
-          <span class="thumb" />
-        </span>
-        <span class="mode-label">Comment</span>
+        {commenting ? (
+          <>
+            <span class="mode-label">Browse</span>
+            <span class="track" aria-hidden="true">
+              <span class="thumb" />
+            </span>
+            <span class="mode-label">Comment</span>
+          </>
+        ) : (
+          <>
+            <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">
+              <rect x="1.7" y="1.7" width="10.6" height="10.6" rx="1.6" transform="rotate(45 7 7)" fill="#f8cd46" />
+            </svg>
+            <span>Turn on Comment</span>
+          </>
+        )}
       </button>
       {tools && (
         <div key="end" class={`side end${commenting ? '' : ' leaving'}`} {...side}>

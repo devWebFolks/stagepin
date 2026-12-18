@@ -47,6 +47,35 @@ test('the switch brings the bar, not the sidebar; the sidebar opens from its but
   await page.close();
 });
 
+test('the logo opens into a button under the pointer, and a click turns it into the bar', async () => {
+  const page = await member.newPage();
+  await page.goto('/plain/');
+  await browseMode(page);
+  await page.mouse.move(10, 10);
+  const toolbar = page.getByRole('toolbar', { name: 'Review' });
+  const size = async () => {
+    const box = (await toolbar.boundingBox())!;
+    return [Math.round(box.width), Math.round(box.height)];
+  };
+  await expect.poll(size).toEqual([34, 34]);
+
+  await modeSwitch(page).hover();
+  await expect.poll(async () => (await size())[0]).toBeGreaterThan(120);
+  await expect(page.getByText('Turn on Comment')).toHaveCSS('opacity', '1');
+  await page.mouse.move(10, 10);
+  await expect.poll(size).toEqual([34, 34]);
+
+  await modeSwitch(page).click();
+  await expect.poll(size).toEqual([1280, 44]);
+  // Turned off under the pointer it stays the logo, and opens again once the pointer comes back.
+  await modeSwitch(page).click();
+  await expect.poll(size).toEqual([34, 34]);
+  await page.mouse.move(10, 10);
+  await modeSwitch(page).hover();
+  await expect.poll(async () => (await size())[0]).toBeGreaterThan(120);
+  await page.close();
+});
+
 test('the pill grows into a bar along the edge and back, also when hurried', async () => {
   const page = await member.newPage();
   await page.goto('/plain/');

@@ -7,13 +7,12 @@ type Shape = { width: string; height: string; bottom: string; borderRadius: stri
 function shapeOf(bar: HTMLElement): Shape {
   const { width, height } = bar.getBoundingClientRect();
   const style = getComputedStyle(bar);
-  return { width: `${width}px`, height: `${height}px`, bottom: style.bottom, borderRadius: style.borderTopLeftRadius };
+  return { width: `${width}px`, height: `${height}px`, bottom: style.bottom, borderRadius: style.borderRadius };
 }
 
 /**
- * Grows the floating pill into the bar along the bottom edge and back. Both are centred on
- * the switch, so it stays where it is while the surface opens to the sides and the tools
- * fade. A press in the middle of it turns around from where things are. Returns whether the
+ * Grows the floating logo into the bar along the bottom edge and back. Both are centred, so
+ * the surface opens to the sides from where it was pressed while what is in it fades. A press in the middle of it turns around from where things are. Returns whether the
  * tools are to be rendered: they stay for the way back.
  */
 export function useMorph(ref: RefObject<HTMLElement | null>, open: boolean): boolean {
@@ -39,7 +38,7 @@ export function useMorph(ref: RefObject<HTMLElement | null>, open: boolean): boo
     const clip = { overflow: 'hidden' };
     running.current = [
       bar.animate([{ ...start, ...clip }, { ...shapeOf(bar), ...clip }], timing),
-      ...[...bar.querySelectorAll('.side')].map((el) =>
+      ...[...bar.querySelectorAll('.side, .mode-switch > *')].map((el) =>
         el.animate(open ? [{ opacity: 0 }, { opacity: 0, offset: 0.3 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0, offset: 0.5 }, { opacity: 0 }], timing),
       ),
     ];

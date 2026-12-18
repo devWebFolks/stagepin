@@ -1,10 +1,10 @@
 import { BRAND } from '@stagepin/shared/brand';
 
-/** The pin from the widget: a bubble whose sharp corner marks the spot. */
+/** The product's mark, the same file as the favicon. */
 export function Logo({ withName = true }: { withName?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
-      <span aria-hidden="true" className="size-5 rounded-[50%_50%_50%_0] bg-primary" />
+      <img src={`${import.meta.env.BASE_URL}brand/stagepin.svg`} alt={withName ? '' : BRAND.name} className="size-6" />
       {withName && BRAND.name}
     </span>
   );

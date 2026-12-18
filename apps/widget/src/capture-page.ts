@@ -11,7 +11,7 @@ import { MAX_EDGE } from './image';
  */
 export type CaptureViewport = (exclude: Element, mark?: Element | null, room?: { left: number; bottom: number }) => Promise<Blob>;
 
-const MARK_COLOR = '#4f46e5';
+const MARK_COLOR = '#1f5fe0';
 
 const captureViewport: CaptureViewport = async (exclude, mark, room = { left: 0, bottom: 0 }) => {
   const width = document.documentElement.clientWidth || window.innerWidth;
