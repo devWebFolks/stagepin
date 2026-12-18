@@ -31,19 +31,22 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { errorText } from '@/lib/errors';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { siteUrl } from '@/lib/install';
-import { hasNews } from '@/lib/seen';
 import { useSites } from '@/lib/sites';
 
 type View = 'grid' | 'list';
 type Sort = 'activity' | 'created' | 'name';
-type Show = 'all' | 'new' | 'shared';
+type Show = 'all' | 'mine' | 'shared';
 
 const SORTS: { value: Sort; label: string }[] = [
   { value: 'activity', label: 'Last activity' },
   { value: 'created', label: 'Date created' },
   { value: 'name', label: 'Name' },
 ];
-const SHOW_LABELS: Record<Show, string> = { all: 'All', new: 'New comments', shared: 'Shared with me' };
+const FILTERS: { value: Show; label: string; has: (s: ProjectDTO) => boolean }[] = [
+  { value: 'all', label: 'All', has: () => true },
+  { value: 'mine', label: 'Created by me', has: (s) => s.role === 'owner' },
+  { value: 'shared', label: 'Shared with me', has: (s) => s.role === 'member' },
+];
 
 const activityOf = (s: ProjectDTO) => s.lastCommentAt ?? s.createdAt;
 const COMPARE: Record<Sort, (a: ProjectDTO, b: ProjectDTO) => number> = {
@@ -66,8 +69,7 @@ function readPrefs(): { view: View; sort: Sort } {
 // The search and the filter live in the address, so going back to the list keeps them.
 function readSearch(): { query: string; show: Show } {
   const params = new URLSearchParams(location.search);
-  const show = params.get('show');
-  return { query: params.get('q') ?? '', show: show === 'new' || show === 'shared' ? show : 'all' };
+  return { query: params.get('q') ?? '', show: FILTERS.find((f) => f.value === params.get('show'))?.value ?? 'all' };
 }
 
 /** Create and rename share one dialog. */
@@ -114,13 +116,10 @@ export function SitesPage() {
 
   const active = sites?.filter((s) => !s.archivedAt) ?? [];
   const words = search.query.trim().toLowerCase();
-  const inFilter: Record<Show, (s: ProjectDTO) => boolean> = { all: () => true, new: hasNews, shared: (s) => s.role === 'member' };
   const visible = active
-    .filter(inFilter[search.show])
+    .filter((s) => FILTERS.find((f) => f.value === search.show)!.has(s))
     .filter((s) => !words || [s.name, ...s.allowedHosts].some((text) => text.toLowerCase().includes(words)))
     .sort(COMPARE[prefs.sort]);
-  // "Shared with me" is there for people who have such sites.
-  const filters = (['all', 'new', 'shared'] as const).filter((f) => f !== 'shared' || search.show === 'shared' || active.some(inFilter.shared));
 
   const menu = (site: ProjectDTO) => <SiteMenu site={site} onRename={() => setDialog({ mode: 'rename', site })} onArchive={() => setToArchive(site)} />;
   const newSite = (
@@ -155,10 +154,9 @@ export function SitesPage() {
               />
             </div>
             <ToggleGroup aria-label="Show" spacing={1} value={[search.show]} onValueChange={([value]) => value && find({ show: value as Show })}>
-              {filters.map((f) => (
-                <ToggleGroupItem key={f} value={f}>
-                  {SHOW_LABELS[f]}
-                  {f !== 'all' && <span className="font-normal tabular-nums opacity-70">{active.filter(inFilter[f]).length}</span>}
+              {FILTERS.map((f) => (
+                <ToggleGroupItem key={f.value} value={f.value}>
+                  {f.label}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
@@ -189,14 +187,20 @@ export function SitesPage() {
           {visible.length === 0 ? (
             <EmptyState
               icon={<SearchXIcon />}
-              title={words ? `Nothing found for “${search.query.trim()}”` : search.show === 'new' ? 'No new comments' : 'No sites here'}
+              title={
+                words ? `Nothing found for “${search.query.trim()}”` : search.show === 'mine' ? 'You have not added a site yet' : 'Nothing shared with you yet'
+              }
               action={
                 <Button variant="outline" onClick={() => find({ query: '', show: 'all' })}>
                   Show all sites
                 </Button>
               }
             >
-              {words ? 'Search looks at names and staging addresses.' : search.show === 'new' && 'You have seen everything your clients wrote.'}
+              {words
+                ? 'Search looks at names and staging addresses.'
+                : search.show === 'mine'
+                  ? 'Sites you create with “New site” show up here.'
+                  : 'When someone invites you to their site, it shows up here.'}
             </EmptyState>
           ) : prefs.view === 'grid' ? (
             <div className={SITE_GRID}>

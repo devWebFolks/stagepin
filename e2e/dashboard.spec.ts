@@ -109,6 +109,18 @@ test('search, order and the view', async () => {
   await page.getByRole('button', { name: 'Show all sites' }).click();
   await expect(page.getByRole('article')).toHaveCount(3);
 
+  const show = page.getByRole('group', { name: 'Show' });
+  await show.getByRole('button', { name: 'Shared with me' }).click();
+  await expect(page.getByText('Nothing shared with you yet')).toBeVisible();
+  await shot('sites-shared-empty');
+  // The filter is in the address, so a reload keeps it.
+  await page.reload();
+  await expect(page.getByText('Nothing shared with you yet')).toBeVisible();
+  await show.getByRole('button', { name: 'Created by me' }).click();
+  await expect(page.getByRole('article')).toHaveCount(3);
+  await shot('sites-created-by-me');
+  await show.getByRole('button', { name: 'All' }).click();
+
   await page.getByRole('combobox', { name: 'Sort by' }).click();
   await page.getByRole('option', { name: 'Name' }).click();
   await expect(page.getByRole('article').first()).toContainText('Halden Architects');
