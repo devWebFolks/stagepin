@@ -284,7 +284,7 @@ test('Share opens ready: one link, asked for once, with nothing to reset', async
     const share = page.getByRole('dialog', { name: /^Share/ });
     await expect(share.getByTestId('main-link')).toHaveValue(new RegExp(`review=${token}`));
     await expect(share.getByRole('list', { name: 'Team' })).toContainText('Owner');
-    await expect(share.getByText(/Dana \(\d+\)/)).toBeVisible();
+    await expect(share).not.toContainText('Dana');
     await expect(share.getByRole('button', { name: 'Reset link' })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(share).toHaveCount(0);

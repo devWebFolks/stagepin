@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Loader2Icon, UsersIcon, XIcon } from 'lucide-react';
+import { Loader2Icon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   COMMENT_LINKS_LABEL,
@@ -9,7 +9,6 @@ import {
   type ProjectDTO,
   type ProjectTeamResponse,
   type ReviewLinkDTO,
-  type ReviewLinkGuestDTO,
   type ReviewLinksResponse,
 } from '@stagepin/shared/schemas';
 import { api, writeCount } from '../api';
@@ -89,40 +88,6 @@ export function useShareData(project: ProjectDTO | null, open: boolean): ShareDa
   }, [id, open]);
 
   return { links, linkError, team, teamError, setTeam };
-}
-
-/**
- * People who commented through any of the project's links, once each, with how many comments they wrote. A
- * guest is made every time the link opens in a new browser; guests who gave the same email are
- * one client, older ones without an email are told apart by name. Guests who never wrote
- * anything are left out.
- */
-function commenters(guests: ReviewLinkGuestDTO[]): { name: string; email: string | null; count: number | null }[] {
-  const people = new Map<string, { name: string; email: string | null; count: number | null }>();
-  for (const g of guests) {
-    if (!g.displayName) continue;
-    const key = g.clientId ? `client:${g.clientId}` : `name:${g.displayName}`;
-    const person = people.get(key) ?? { name: g.displayName, email: g.email ?? null, count: 0 };
-    if (g.comments === undefined) person.count = null;
-    else if (person.count !== null) person.count += g.comments;
-    if (person.count === null || person.count > 0) people.set(key, person);
-  }
-  return [...people.values()];
-}
-
-function People({ guests }: { guests: ReviewLinkGuestDTO[] }) {
-  const people = commenters(guests);
-  if (people.length === 0) return <span className="text-muted-foreground">No comments yet</span>;
-  return (
-    <>
-      {people.map((p, i) => (
-        <span key={`${p.email ?? ''}:${p.name}`} title={p.email ?? undefined}>
-          {i > 0 && ', '}
-          {p.count === null ? p.name : `${p.name} (${p.count})`}
-        </span>
-      ))}
-    </>
-  );
 }
 
 /** Invites by email, the people on the project, and the invites still open. */
@@ -239,7 +204,7 @@ function TeamAccess({ project, data: { team, teamError, setTeam } }: { project: 
   );
 }
 
-/** What the Share dialog holds: the team, the project's link, and who has commented through it. */
+/** What the Share dialog holds: the team and the project's link. */
 export function Sharing({ project, data }: { project: ProjectDTO; data: ShareData }) {
   const { links, linkError } = data;
   const main = links ? mainLink(links) : undefined;
@@ -256,26 +221,18 @@ export function Sharing({ project, data }: { project: ProjectDTO; data: ShareDat
       </div>
       {project.allowedHosts.length === 0 ? (
         <p className="text-muted-foreground">Add a staging host in Settings first, then the link appears here.</p>
-      ) : links && main?.url ? (
-        <>
-          <div className="flex items-center gap-2">
-            <Input
-              readOnly
-              aria-label="Link to share"
-              data-testid="main-link"
-              value={main.url}
-              className="font-mono text-xs"
-              onFocus={(e) => e.currentTarget.select()}
-            />
-            <CopyButton text={main.url} label="Copy link" size="default" />
-          </div>
-          <p className="flex items-start gap-1.5 border-t pt-3 text-muted-foreground">
-            <UsersIcon className="mt-0.5 size-4 flex-none" aria-hidden="true" />
-            <span className="max-h-24 overflow-y-auto">
-              <People guests={links.flatMap((l) => l.guests)} />
-            </span>
-          </p>
-        </>
+      ) : main?.url ? (
+        <div className="flex items-center gap-2">
+          <Input
+            readOnly
+            aria-label="Link to share"
+            data-testid="main-link"
+            value={main.url}
+            className="font-mono text-xs"
+            onFocus={(e) => e.currentTarget.select()}
+          />
+          <CopyButton text={main.url} label="Copy link" size="default" />
+        </div>
       ) : linkError ? (
         <ErrorText>{linkError}</ErrorText>
       ) : (
