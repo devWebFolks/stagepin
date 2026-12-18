@@ -62,6 +62,7 @@ test('the logo opens into a button under the pointer, and a click turns it into 
   await modeSwitch(page).hover();
   await expect.poll(async () => (await size())[0]).toBeGreaterThan(120);
   await expect(page.getByText('Turn on Comment')).toHaveCSS('opacity', '1');
+  await expect(modeSwitch(page)).toHaveAttribute('title', 'Turn on to comment the page (C)');
   await page.mouse.move(10, 10);
   await expect.poll(size).toEqual([34, 34]);
 

@@ -88,7 +88,7 @@ export function Toolbar(props: Props) {
         role="switch"
         aria-checked={commenting}
         aria-label="Comment mode"
-        title={commenting ? 'Turn off to browse the page (C)' : undefined}
+        title={commenting ? 'Turn off to browse the page (C)' : 'Turn on to comment the page (C)'}
         onClick={() => {
           setQuiet(commenting);
           props.onMode();
