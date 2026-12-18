@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { ArchiveIcon, ArchiveRestoreIcon } from 'lucide-react';
+import { ArchiveRestoreIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ProjectDTO } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { CardsSkeleton, EmptyState, ErrorText, PageHeader } from '@/components/page';
+import { WebsiteInBox } from '@/components/illustrations';
+import { CardsSkeleton, EmptyPage, ErrorText, PageHeader } from '@/components/page';
 import { SITE_GRID, SiteCard } from '@/components/site-card';
 import { Button } from '@/components/ui/button';
 import { errorText } from '@/lib/errors';
@@ -37,9 +38,9 @@ export function ArchivePage() {
       {sites === null ? (
         !error && <CardsSkeleton />
       ) : archived.length === 0 ? (
-        <EmptyState icon={<ArchiveIcon />} title="Nothing archived">
+        <EmptyPage art={<WebsiteInBox />} title="Nothing archived yet">
           When a site goes live, archive it from its menu in Sites. Its comments stay here, and you can restore it any time.
-        </EmptyState>
+        </EmptyPage>
       ) : (
         <div className={SITE_GRID}>
           {archived.map((site) => (

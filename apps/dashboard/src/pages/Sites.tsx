@@ -7,7 +7,7 @@ import { api } from '../api';
 import { navigate } from '../router';
 import { AppLink } from '@/components/app-link';
 import { WebsiteWithPin } from '@/components/illustrations';
-import { CardsSkeleton, EmptyState, ErrorText, PageHeader } from '@/components/page';
+import { CardsSkeleton, EmptyPage, EmptyState, ErrorText, PageHeader } from '@/components/page';
 import { SITE_GRID, SiteCard, SiteMarks, SiteStatus } from '@/components/site-card';
 import { SitePreview } from '@/components/site-preview';
 import {
@@ -141,17 +141,18 @@ export function SitesPage() {
       {sites === null ? (
         !error && <CardsSkeleton />
       ) : active.length === 0 ? (
-        <div className="flex min-h-[calc(100svh-12rem)] flex-col items-center justify-center py-8 text-center">
-          <WebsiteWithPin className="w-56 sm:w-64" />
-          <h2 className="mt-6 text-xl font-semibold tracking-tight">Add your first website</h2>
-          <p className="mt-2 max-w-md text-balance text-muted-foreground">
-            Put one line of code on the staging site, send your client the link, and their comments land here, pinned to the page.
-          </p>
-          <Button size="lg" className="mt-6" onClick={() => setDialog({ mode: 'create' })}>
-            <PlusIcon data-icon="inline-start" />
-            Add new website
-          </Button>
-        </div>
+        <EmptyPage
+          art={<WebsiteWithPin />}
+          title="Add your first website"
+          action={
+            <Button size="lg" onClick={() => setDialog({ mode: 'create' })}>
+              <PlusIcon data-icon="inline-start" />
+              Add new website
+            </Button>
+          }
+        >
+          Put one line of code on the staging site, send your client the link, and their comments land here, pinned to the page.
+        </EmptyPage>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">

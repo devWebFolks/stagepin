@@ -190,7 +190,14 @@ test('a site goes to the archive and comes back', async () => {
   await expect(card('Halden Architects')).toContainText('Archived just now');
   await shot('archive');
   await page.getByRole('button', { name: 'Restore Halden Architects' }).click();
-  await expect(page.getByText('Nothing archived')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing archived yet' })).toBeVisible();
+  // The toast about the restored site would cover the picture.
+  if (process.env.SHOTS) await expect(page.getByText('is back in Sites')).toHaveCount(0);
+  await shot('archive-empty');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await noSidewaysScroll();
+  await shot('archive-empty-320');
+  await page.setViewportSize({ width: 1440, height: 900 });
   await nav.getByRole('link', { name: 'Sites' }).click();
   await expect(card('Halden Architects')).toBeVisible();
 });

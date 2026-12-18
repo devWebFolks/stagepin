@@ -28,6 +28,18 @@ export function EmptyState({ icon, title, action, children }: { icon: ReactNode;
   );
 }
 
+/** A page with nothing on it yet: a drawing, what will be here, and how to start. */
+export function EmptyPage({ art, title, action, children }: { art: ReactNode; title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex min-h-[calc(100svh-12rem)] flex-col items-center justify-center py-8 text-center">
+      <div className="w-56 sm:w-64">{art}</div>
+      <h2 className="mt-6 text-xl font-semibold tracking-tight">{title}</h2>
+      <p className="mt-2 max-w-md text-balance text-muted-foreground">{children}</p>
+      {action && <div className="mt-6">{action}</div>}
+    </div>
+  );
+}
+
 /** Placeholder rows while a table loads, so the page does not jump. */
 export function TableSkeleton({ rows = 3 }: { rows?: number }) {
   return (
