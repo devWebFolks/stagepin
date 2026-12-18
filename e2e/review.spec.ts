@@ -33,10 +33,10 @@ test('member signs in, sees the setup and creates a review link', async () => {
   await expect(page.getByText('Check your email')).toBeVisible();
 
   await page.goto(await magicLinkFor(DEV_EMAIL));
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sites', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Plain fixture' }).click();
 
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await page.getByRole('link', { name: 'Installation' }).click();
   await expect(page.getByTestId('snippet')).toContainText(`data-project="${PROJECT_KEY}"`);
   await expect(page.getByTestId('hosts')).toContainText('localhost');
   await page.getByLabel('Staging page URL').fill(`${STAGING}/plain/`);
@@ -61,14 +61,14 @@ test('member signs in, sees the setup and creates a review link', async () => {
 test('a new project shows the steps until the widget starts on its staging host', async () => {
   const page = await member.newPage();
   await page.goto(`${DASHBOARD}/projects`);
-  await page.getByRole('button', { name: 'New project' }).click();
-  await page.getByLabel('Project name').fill('Fresh site');
-  await page.getByRole('button', { name: 'Create project' }).click();
+  await page.getByRole('button', { name: 'New site' }).click();
+  await page.getByLabel('Site name').fill('Fresh site');
+  await page.getByRole('button', { name: 'Create site' }).click();
 
   await expect(page.getByRole('heading', { name: '3 steps to the first comment' })).toBeVisible();
   await expect(page.getByText('Not installed yet')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Get the link' })).toBeDisabled();
-  await page.getByLabel('Add staging host').fill('https://localhost/');
+  await page.getByLabel('Add a staging address').fill('https://localhost/');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByTestId('hosts')).toContainText('localhost');
   await expect(page.getByText(/Waiting for the widget/)).toBeVisible();
@@ -87,11 +87,11 @@ test('a new project shows the steps until the widget starts on its staging host'
 
   // Archive and restore from Settings.
   await page.keyboard.press('Escape');
-  await page.getByRole('tab', { name: 'Settings' }).click();
-  await page.getByRole('button', { name: 'Archive project' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Archive project' }).click();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Archive site' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Archive site' }).click();
   await expect(page.getByText('Archived, the widget is off')).toBeVisible();
-  await page.getByRole('button', { name: 'Restore project' }).click();
+  await page.getByRole('button', { name: 'Restore site' }).click();
   await expect(page.getByText(/^Installed, last seen/)).toBeVisible();
   await page.close();
 });
@@ -224,12 +224,10 @@ test('a member sets a profile; the site greets them by name and shows their avat
   const page = await member.newPage();
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('button', { name: /^Account,/ }).click();
-  await page.getByRole('menuitem', { name: 'Profile' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Profile' });
-  await dialog.getByLabel('Name').fill('Alex Lebid');
-  await dialog.getByLabel('Upload a picture').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(PNG_BASE64, 'base64') });
-  await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(dialog).toBeHidden();
+  await page.getByRole('menuitem', { name: 'Settings' }).click();
+  await page.getByLabel('Name').fill('Alex Lebid');
+  await page.getByLabel('Upload a picture').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from(PNG_BASE64, 'base64') });
+  await page.getByRole('button', { name: 'Save profile' }).click();
   await expect(page.getByRole('button', { name: /^Account,/ })).toContainText('Alex Lebid');
 
   await page.close();

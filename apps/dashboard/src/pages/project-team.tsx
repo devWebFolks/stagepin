@@ -26,7 +26,7 @@ import { useLive } from '@/lib/live';
 import { formatDay, formatRelative } from '@/lib/format';
 
 /**
- * The Team tab: who works on the project and, for the owner, one-time invite links.
+ * The Team section: who works on the site and, for the owner, one-time invite links.
  * Links are copied and sent by hand; invites by email are in the Share dialog.
  */
 export function Team({ project }: { project: ProjectDTO }) {
@@ -102,7 +102,7 @@ function Invites({
           <h2>Invite a developer</h2>
         </CardTitle>
         <CardDescription>
-          Create a link and send it to one person. It works once, for 7 days, and opens this project only. They sign in
+          Create a link and send it to one person. It works once, for 7 days, and opens this site only. They sign in
           with Google.
         </CardDescription>
       </CardHeader>
@@ -173,7 +173,7 @@ function Members({
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>People on this project</h2>
+          <h2>People on this site</h2>
         </CardTitle>
         <CardDescription>
           Everyone here can comment and resolve. Only the owner changes settings and the team.
@@ -190,7 +190,7 @@ function Members({
                   {m.me && <span className="font-normal text-muted-foreground">(you)</span>}
                 </span>
                 <span className="truncate text-xs text-muted-foreground">
-                  {m.email} · {m.role === 'owner' ? 'created the project' : 'joined'} {formatDay(m.joinedAt)}
+                  {m.email} · {m.role === 'owner' ? 'added the site' : 'joined'} {formatDay(m.joinedAt)}
                 </span>
               </div>
               <Badge variant={m.role === 'owner' ? 'default' : 'secondary'}>{m.role === 'owner' ? 'Owner' : 'Member'}</Badge>
@@ -214,14 +214,14 @@ function Members({
             <AlertDialogTitle>{removing?.me ? `Leave ${project.name}?` : `Remove ${removing?.name}?`}</AlertDialogTitle>
             <AlertDialogDescription>
               {removing?.me
-                ? 'The project disappears from your list. You need a new invite link to come back.'
-                : 'They lose access to this project in the dashboard and the widget. Their comments stay.'}
+                ? 'The site disappears from your list. You need a new invite to come back.'
+                : 'They lose access to this site in the dashboard and the widget. Their comments stay.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={() => removing && remove(removing)}>
-              {removing?.me ? 'Leave project' : 'Remove'}
+              {removing?.me ? 'Leave site' : 'Remove'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

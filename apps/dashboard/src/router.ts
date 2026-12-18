@@ -17,6 +17,7 @@ export function href(to: string): string {
 export function navigate(to: string, replace = false) {
   history[replace ? 'replaceState' : 'pushState'](null, '', href(to));
   window.dispatchEvent(new PopStateEvent('popstate'));
+  if (!replace) window.scrollTo(0, 0);
 }
 
 export function usePath(): string {

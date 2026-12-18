@@ -85,10 +85,10 @@ export function HostsField({ project, onChange }: ProjectProps) {
     setError(null);
     try {
       onChange((await api<ProjectResponse>('PATCH', `/projects/${project.id}`, { allowedHosts: next })).project);
-      toast.success('Staging hosts saved');
+      toast.success('Staging addresses saved');
       return true;
     } catch (err) {
-      setError(errorText(err, 'Could not save the hosts'));
+      setError(errorText(err, 'Could not save the addresses'));
       return false;
     }
   };
@@ -125,7 +125,7 @@ export function HostsField({ project, onChange }: ProjectProps) {
       )}
       <form onSubmit={add} className="flex flex-wrap items-end gap-2">
         <div className="flex min-w-56 flex-1 flex-col gap-2">
-          <Label htmlFor="new-host">Add staging host</Label>
+          <Label htmlFor="new-host">Add a staging address</Label>
           <Input
             id="new-host"
             value={newHost}
@@ -140,7 +140,7 @@ export function HostsField({ project, onChange }: ProjectProps) {
         </Button>
       </form>
       <p id="new-host-hint" className="text-sm text-muted-foreground">
-        A host covers every page. Add a path, such as <span className="font-mono">user.github.io/site</span>, to keep the
+        A domain covers every page. Add a path, such as <span className="font-mono">user.github.io/site</span>, to keep the
         widget to that path and the pages under it.
       </p>
       {error && <ErrorText>{error}</ErrorText>}
@@ -251,7 +251,7 @@ export function FirstSteps({ project, onChange, onShare }: ProjectProps & { onSh
       </CardHeader>
       <CardContent>
         <ol className="flex flex-col gap-4">
-          <Step n={1} done={hasHost} title="Add the staging site" description="The widget runs only on the hosts you list, never on production.">
+          <Step n={1} done={hasHost} title="Add the staging address" description="The widget runs only on the addresses you list, never on the live site.">
             <HostsField project={project} onChange={onChange} />
           </Step>
           <Step n={2} done={false} title="Paste the snippet" description="Into the site-wide head code. Then publish to staging.">

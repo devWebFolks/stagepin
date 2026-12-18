@@ -1,110 +1,91 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeftIcon, ChevronDownIcon, ExternalLinkIcon, Share2Icon } from 'lucide-react';
+import { ChevronDownIcon, ExternalLinkIcon, Share2Icon } from 'lucide-react';
+import { BRAND } from '@stagepin/shared/brand';
 import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { href, navigate } from '../router';
 import { Comments } from './project-comments';
 import { FirstSteps, InstallStatus, useInstallWatch } from './project-install';
-import { Settings } from './project-settings';
+import { InstallSection, NotificationsSection, Settings } from './project-settings';
 import { Sharing, useShareData } from './project-sharing';
 import { Team } from './project-team';
+import type { SiteTab } from '@/components/app-sidebar';
 import { ErrorText, PageHeader, TableSkeleton } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { errorText } from '@/lib/errors';
 import { isInstalled, siteUrl } from '@/lib/install';
+import { useSites } from '@/lib/sites';
 
-export type Tab = 'comments' | 'team' | 'settings';
-
-/** `share` opens the Share dialog straight away, for the old Sharing tab's address. */
-export function ProjectPage({ id, tab, share = false }: { id: string; tab: Tab; share?: boolean }) {
-  const [project, setProject] = useState<ProjectDTO | null>(null);
+/** One open site. Its sections are in the sidebar. `share` opens the Share dialog straight away. */
+export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteTab; share?: boolean }) {
+  const { sites, put, setOpenComments } = useSites();
+  // The list already knows the site, so it opens at once; the request brings what is new.
+  const [project, setProject] = useState<ProjectDTO | null>(() => sites?.find((s) => s.id === id) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(share);
 
+  const change = (next: ProjectDTO) => {
+    setProject(next);
+    put(next);
+  };
   useEffect(() => {
     api<ProjectResponse>('GET', `/projects/${id}`)
-      .then((d) => setProject(d.project))
-      .catch((err) => setError(errorText(err, 'Could not load the project')));
+      .then((d) => change(d.project))
+      .catch((err) => setError(errorText(err, 'Could not load the site')));
   }, [id]);
-  useInstallWatch(project, setProject);
+  useEffect(() => {
+    if (project) document.title = `${project.name} · ${BRAND.name}`;
+  }, [project?.name]);
+  useInstallWatch(project, change);
   const shareData = useShareData(project, shareOpen);
 
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!project) return <TableSkeleton rows={4} />;
-  // Invited members work on comments; settings stay with the owner.
+  // Invited members work on comments; the setup stays with the owner.
   const owner = project.role === 'owner';
+  const section = owner || tab === 'team' ? tab : 'comments';
 
   return (
     <section className="flex flex-col gap-6">
-      <div className="flex flex-col gap-3">
-        <a
-          href={href('/projects')}
-          className="inline-flex w-fit items-center gap-1 rounded-sm text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate('/projects');
-          }}
-        >
-          <ArrowLeftIcon className="size-4" aria-hidden="true" />
-          All projects
-        </a>
-        <PageHeader
-          title={project.name}
-          description={
-            owner ? (
-              <InstallStatus project={project} />
-            ) : (
-              <span className="flex flex-wrap items-center gap-2">
-                <InstallStatus project={project} />
-                <Badge variant="secondary">Shared by {project.ownerName}</Badge>
-              </span>
-            )
-          }
-          action={
-            !project.archivedAt && (
-              <div className="flex flex-wrap gap-2">
-                <OpenSite hosts={project.allowedHosts} />
-                <Dialog open={shareOpen} onOpenChange={setShareOpen}>
-                  <DialogTrigger render={<Button />}>
-                    <Share2Icon data-icon="inline-start" />
-                    Share
-                  </DialogTrigger>
-                  <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 sm:max-w-lg *:min-w-0">
-                    <Sharing project={project} data={shareData} />
-                  </DialogContent>
-                </Dialog>
-              </div>
-            )
-          }
-        />
-      </div>
-      <Tabs value={tab} onValueChange={(value) => navigate(value === 'comments' ? `/projects/${id}` : `/projects/${id}/${value}`)}>
-        <TabsList variant="line" className="w-full justify-start border-b pb-1">
-          <TabsTrigger value="comments" className="flex-none px-3">
-            Comments
-          </TabsTrigger>
-          <TabsTrigger value="team" className="flex-none px-3">
-            Team
-          </TabsTrigger>
-          {owner && (
-            <TabsTrigger value="settings" className="flex-none px-3">
-              Settings
-            </TabsTrigger>
-          )}
-        </TabsList>
-      </Tabs>
-      {tab === 'team' ? (
+      <PageHeader
+        title={project.name}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            <InstallStatus project={project} />
+            {!owner && <Badge variant="secondary">Shared by {project.ownerName}</Badge>}
+          </span>
+        }
+        action={
+          !project.archivedAt && (
+            <div className="flex flex-wrap gap-2">
+              <OpenSite hosts={project.allowedHosts} />
+              <Dialog open={shareOpen} onOpenChange={setShareOpen}>
+                <DialogTrigger render={<Button size="lg" />}>
+                  <Share2Icon data-icon="inline-start" />
+                  Share
+                </DialogTrigger>
+                <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 sm:max-w-lg *:min-w-0">
+                  <Sharing project={project} data={shareData} />
+                </DialogContent>
+              </Dialog>
+            </div>
+          )
+        }
+      />
+      {section === 'team' ? (
         <Team project={project} />
-      ) : tab === 'settings' && owner ? (
-        <Settings project={project} onChange={setProject} />
+      ) : section === 'install' ? (
+        <InstallSection project={project} onChange={change} />
+      ) : section === 'notifications' ? (
+        <NotificationsSection project={project} />
+      ) : section === 'settings' ? (
+        <Settings project={project} onChange={change} />
       ) : isInstalled(project) || project.archivedAt || !owner ? (
-        <Comments project={project} onShare={() => setShareOpen(true)} />
+        <Comments project={project} onShare={() => setShareOpen(true)} onOpenCount={(count) => setOpenComments(id, count)} />
       ) : (
-        <FirstSteps project={project} onChange={setProject} onShare={() => setShareOpen(true)} />
+        <FirstSteps project={project} onChange={change} onShare={() => setShareOpen(true)} />
       )}
     </section>
   );
@@ -116,7 +97,7 @@ function OpenSite({ hosts }: { hosts: string[] }) {
   if (!first) return null;
   if (hosts.length === 1) {
     return (
-      <a href={siteUrl(first)} target="_blank" rel="noopener" className={buttonVariants({ variant: 'outline' })}>
+      <a href={siteUrl(first)} target="_blank" rel="noopener" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
         Open site
         <ExternalLinkIcon data-icon="inline-end" />
       </a>
@@ -124,7 +105,7 @@ function OpenSite({ hosts }: { hosts: string[] }) {
   }
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" />}>
+      <DropdownMenuTrigger render={<Button variant="outline" size="lg" />}>
         Open site
         <ChevronDownIcon data-icon="inline-end" />
       </DropdownMenuTrigger>

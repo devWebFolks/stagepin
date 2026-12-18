@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ImageUpIcon, Loader2Icon, Trash2Icon } from 'lucide-react';
+import { useRef, useState, type FormEvent } from 'react';
+import { ImageUpIcon, Loader2Icon, LogOutIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { AVATAR_MAX_LENGTH, type MeResponse, type UpdateProfileInput } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { ErrorText } from '@/components/page';
+import { ErrorText, PageHeader } from '@/components/page';
 import { PersonAvatar } from '@/components/person-avatar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { errorText } from '@/lib/errors';
@@ -32,32 +32,37 @@ async function toAvatarDataUrl(file: File): Promise<string> {
   return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png');
 }
 
-/** Edit the member's name and avatar. The name shows on their comments everywhere. */
-export function ProfileDialog({
-  me,
-  open,
-  onOpenChange,
-  onSaved,
-}: {
-  me: MeResponse;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSaved: (me: MeResponse) => void;
-}) {
+/** The person's own settings: how they look to others, and the account they are signed in with. */
+export function SettingsPage({ me, onSaved, onSignOut }: { me: MeResponse; onSaved: (me: MeResponse) => void; onSignOut: () => void }) {
+  return (
+    <section className="flex max-w-3xl flex-col gap-6">
+      <PageHeader title="Settings" />
+      <Profile me={me} onSaved={onSaved} />
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>Account</h2>
+          </CardTitle>
+          <CardDescription>You are signed in as {me.user.email}.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button variant="outline" onClick={onSignOut}>
+            <LogOutIcon data-icon="inline-start" />
+            Sign out
+          </Button>
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
+function Profile({ me, onSaved }: { me: MeResponse; onSaved: (me: MeResponse) => void }) {
   const [name, setName] = useState(me.user.displayName ?? '');
   // undefined: keep the current avatar; null: remove it; string: a new picture.
   const [avatar, setAvatar] = useState<string | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-
-  // Start from the saved profile each time the dialog opens.
-  useEffect(() => {
-    if (!open) return;
-    setName(me.user.displayName ?? '');
-    setAvatar(undefined);
-    setError(null);
-  }, [open, me]);
 
   const preview = avatar === undefined ? null : avatar;
   const shownName = name.trim() || me.user.email;
@@ -83,7 +88,8 @@ export function ProfileDialog({
     try {
       const updated = await api<MeResponse>('PATCH', '/auth/me', body);
       onSaved(updated);
-      onOpenChange(false);
+      setName(updated.user.displayName ?? '');
+      setAvatar(undefined);
       toast.success('Profile saved');
     } catch (err) {
       setError(errorText(err, 'Could not save the profile'));
@@ -94,15 +100,18 @@ export function ProfileDialog({
 
   const hasAvatar = avatar === undefined ? Boolean(me.user.avatarUrl) : avatar !== null;
 
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <form onSubmit={save} className="flex flex-col gap-5">
-          <DialogHeader>
-            <DialogTitle>Profile</DialogTitle>
-            <DialogDescription>Your name and picture show on your comments, in the dashboard and on the site.</DialogDescription>
-          </DialogHeader>
+  const changed = avatar !== undefined || name.trim() !== (me.user.displayName ?? '');
 
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Profile</h2>
+        </CardTitle>
+        <CardDescription>Your name and picture next to your comments, here and on the site. Clients see them too.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={save} className="flex flex-col gap-5">
           <div className="flex items-center gap-4">
             {preview ? (
               <Avatar className="size-16">
@@ -141,28 +150,23 @@ export function ProfileDialog({
             <Label htmlFor="profile-name">Name</Label>
             <Input
               id="profile-name"
+              className="max-w-sm"
               value={name}
               maxLength={80}
               placeholder={me.user.email.split('@')[0]}
               autoComplete="name"
               onChange={(e) => setName(e.target.value)}
             />
-            <p className="text-xs text-muted-foreground">{me.user.email}</p>
           </div>
 
           {error && <ErrorText>{error}</ErrorText>}
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
-              Save
-            </Button>
-          </DialogFooter>
+          <Button type="submit" className="w-fit" disabled={saving || !changed}>
+            {saving && <Loader2Icon className="animate-spin" data-icon="inline-start" />}
+            Save profile
+          </Button>
         </form>
-      </DialogContent>
-    </Dialog>
+      </CardContent>
+    </Card>
   );
 }

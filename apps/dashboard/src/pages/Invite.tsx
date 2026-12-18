@@ -41,14 +41,14 @@ export function InvitePage({ token, signedIn }: { token: string; signedIn: boole
       const { projectId } = await api<AcceptInviteResponse>('POST', `/invites/${encodeURIComponent(token)}/accept`);
       navigate(`/projects/${projectId}`, true);
     } catch (err) {
-      setError(errorText(err, 'Could not join the project'));
+      setError(errorText(err, 'Could not join the site'));
       setJoining(false);
     }
   };
 
   if (!preview) {
     return (
-      <AuthShell title="Project invite" description={`An invitation to a ${BRAND.name} project.`}>
+      <AuthShell title="Invite" description={`An invitation to review a site in ${BRAND.name}.`}>
         {error ? <ErrorText>{error}</ErrorText> : <Skeleton className="h-10 w-full" />}
       </AuthShell>
     );
@@ -58,7 +58,7 @@ export function InvitePage({ token, signedIn }: { token: string; signedIn: boole
   return (
     <AuthShell
       title={`Join ${preview.projectName}`}
-      description={`${preview.inviterName} invited you to review this project in ${BRAND.name}: pinned comments right on the staging site.`}
+      description={`${preview.inviterName} invited you to review this site in ${BRAND.name}: comments pinned right to the staging page.`}
     >
       <div className="flex items-center gap-3 rounded-lg border p-3">
         <PersonAvatar name={preview.inviterName} src={preview.inviterAvatar} className="size-9" />
@@ -76,7 +76,7 @@ export function InvitePage({ token, signedIn }: { token: string; signedIn: boole
           ) : (
             <UsersIcon data-icon="inline-start" />
           )}
-          Join project
+          Join site
         </Button>
       ) : (
         <>

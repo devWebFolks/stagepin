@@ -413,6 +413,11 @@ export type ProjectDTO = {
   /** Newest comment or reply by anyone, and by a guest. */
   lastCommentAt: string | null;
   lastGuestCommentAt: string | null;
+  /**
+   * The comment whose screenshot stands for the site: the newest, one from a wide screen
+   * first. Null when no comment has one, absent from an older API.
+   */
+  previewCommentId?: string | null;
   createdAt: string;
   /** 'owner': a project of the caller's workspace. 'member': the caller was invited into it. */
   role: ProjectRole;

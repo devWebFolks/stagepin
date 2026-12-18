@@ -33,9 +33,9 @@ export function WidgetAuth({ signedIn }: { signedIn: boolean }) {
       .catch((err) => {
         setMessage(
           err instanceof RequestError && err.code === 'host_not_allowed'
-            ? 'This site is not a staging host of the project.'
+            ? 'This address is not on the list of staging addresses of the site.'
             : err instanceof RequestError && err.code === 'forbidden'
-              ? 'Your account has no access to this project.'
+              ? 'Your account has no access to this site.'
               : 'Sign-in failed.',
         );
       });

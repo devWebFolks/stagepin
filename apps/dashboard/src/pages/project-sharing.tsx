@@ -220,7 +220,7 @@ export function Sharing({ project, data }: { project: ProjectDTO; data: ShareDat
         <DialogDescription>Anyone with the link can comment</DialogDescription>
       </div>
       {project.allowedHosts.length === 0 ? (
-        <p className="text-muted-foreground">Add a staging host in Settings first, then the link appears here.</p>
+        <p className="text-muted-foreground">Add a staging address in Installation first, then the link appears here.</p>
       ) : main?.url ? (
         <div className="flex items-center gap-2">
           <Input

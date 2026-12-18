@@ -98,7 +98,14 @@ function pinUrl(r: ProjectCommentRow): string {
   return url.toString();
 }
 
-export function Comments({ project, onShare }: { project: ProjectDTO; onShare: () => void }) {
+type CommentsProps = {
+  project: ProjectDTO;
+  onShare: () => void;
+  /** Told how many comments are open, for the count in the sidebar. */
+  onOpenCount: (count: number) => void;
+};
+
+export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
   const [rows, setRows] = useState<ProjectCommentRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(readFilters);
@@ -130,6 +137,10 @@ export function Comments({ project, onShare }: { project: ProjectDTO; onShare: (
       markSeen(project.id);
     };
   });
+
+  useEffect(() => {
+    if (rows) onOpenCount(rows.filter((r) => r.status === 'open').length);
+  }, [rows]);
 
   const filter = (change: Partial<Filters>) => {
     const next = { ...filters, ...change };

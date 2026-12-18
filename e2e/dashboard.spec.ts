@@ -1,0 +1,231 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { API, DASHBOARD, dashboardSession, signInDashboard, STAGING } from './helpers';
+
+// The dashboard's own pages: the sites as cards and as a list, the sidebar, the archive,
+// billing and the person's settings. Uses an account of its own, with sites made through the API.
+// SHOTS=<dir> also saves screenshots for review.
+
+test.describe.configure({ mode: 'serial' });
+
+const EMAIL = 'sites@stagepin.local';
+const IP = '203.0.113.90';
+let member: BrowserContext;
+let page: Page;
+let token = '';
+
+async function shot(name: string) {
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, animations: 'disabled' });
+}
+const noSidewaysScroll = async () =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+const card = (name: string) => page.getByRole('article', { name });
+
+async function call(method: string, path: string, data?: unknown, origin = DASHBOARD, auth = token) {
+  const res = await member.request.fetch(`${API}/v1${path}`, {
+    method,
+    headers: { Origin: origin, Authorization: `Bearer ${auth}` },
+    ...(data ? { data } : {}),
+  });
+  expect(res.ok(), `${method} ${path}: ${res.status()}`).toBe(true);
+  return res.json();
+}
+
+/** A site, with comments and a picture of its page when `look` is given. */
+async function addSite(name: string, host: string, look?: { title: string; colour: string; comments: number }) {
+  const { project } = await call('POST', '/projects', { name, allowedHosts: look ? [host, 'localhost'] : [host] });
+  if (!look) return;
+  const { token: widget } = await call('POST', '/widget/member-token', { projectKey: project.publicKey, origin: STAGING });
+  const canvas = await member.newPage();
+  await canvas.setViewportSize({ width: 1440, height: 900 });
+  await canvas.setContent(
+    `<body style="margin:0;font:20px system-ui;background:${look.colour};color:#fff">
+      <div style="padding:36px 64px;display:flex;gap:40px"><b style="flex:1">${name}</b><span>Work</span><span>About</span><span>Contact</span></div>
+      <h1 style="font-size:104px;line-height:1;letter-spacing:-4px;max-width:900px;margin:120px 64px 32px">${look.title}</h1>
+      <div style="margin:0 64px;display:inline-block;padding:20px 36px;border-radius:40px;background:#fff;color:#111">Get started</div>
+    </body>`,
+  );
+  const picture = await canvas.screenshot();
+  await canvas.close();
+  const upload = await member.request.post(`${API}/v1/uploads?projectKey=${project.publicKey}`, {
+    headers: { Origin: STAGING, Authorization: `Bearer ${widget}`, 'Content-Type': 'image/png' },
+    data: picture,
+  });
+  expect(upload.status()).toBe(201);
+  const { screenshotPath } = await upload.json();
+  const fallback = { pageX: 1, pageY: 1, docWidth: 100, docHeight: 100 };
+  for (let i = 0; i < look.comments; i++) {
+    const body = {
+      projectKey: project.publicKey,
+      pageUrl: `${STAGING}/plain/`,
+      body: ['The headline feels too big', 'Can we try another photo?', 'Typo in the menu'][i % 3],
+      anchor: { selector: 'h1', tag: 'h1', text: '', attrs: {}, offset: { x: 0.5, y: 0.5 }, fallback },
+      ...(i === 0 ? { screenshotPath } : {}),
+    };
+    await call('POST', '/comments', body, STAGING, widget);
+  }
+}
+
+test.beforeAll(async ({ browser }) => {
+  member = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  member.setDefaultTimeout(8000);
+  await signInDashboard(member, EMAIL, IP);
+  token = await dashboardSession(member);
+  page = await member.newPage();
+});
+
+test.afterAll(() => member.close());
+
+test('without sites the page offers the first one', async () => {
+  await page.goto(`${DASHBOARD}/projects`);
+  await expect(page.getByText('Add your first site')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New site' })).toHaveCount(1);
+  await shot('sites-empty');
+});
+
+test('a card shows the picture of the site and where it stands', async () => {
+  await addSite('Northwind Coffee', 'northwind.webflow.io', { title: 'Coffee worth waking up for', colour: '#3b2a20', comments: 3 });
+  await addSite('Halden Architects', 'halden.webflow.io', { title: 'Quiet houses for loud places', colour: '#47604f', comments: 1 });
+  await addSite('Lumen Health', 'lumen-health.webflow.io');
+  await page.reload();
+  await expect(card('Northwind Coffee')).toContainText('3 open comments');
+  await expect(card('Northwind Coffee').locator('img')).toBeVisible();
+  await expect(card('Halden Architects')).toContainText('1 open comment');
+  await expect(card('Lumen Health')).toContainText('Finish setup');
+  await card('Northwind Coffee').hover();
+  await expect(card('Northwind Coffee').getByRole('link', { name: 'Open site' })).toHaveAttribute('href', 'https://northwind.webflow.io/?stagepin=signin');
+  await shot('sites-grid');
+});
+
+test('search, order and the view', async () => {
+  const search = page.getByRole('searchbox', { name: 'Search sites' });
+  await search.fill('lumen-h');
+  await expect(page.getByRole('article')).toHaveCount(1);
+  // Going into a site and back keeps the search.
+  await page.getByRole('link', { name: 'Lumen Health' }).click();
+  await expect(page.getByRole('heading', { name: 'Lumen Health' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('article')).toHaveCount(1);
+  await search.fill('nothing like it');
+  await page.getByRole('button', { name: 'Show all sites' }).click();
+  await expect(page.getByRole('article')).toHaveCount(3);
+
+  await page.getByRole('combobox', { name: 'Sort by' }).click();
+  await page.getByRole('option', { name: 'Name' }).click();
+  await expect(page.getByRole('article').first()).toContainText('Halden Architects');
+  const view = page.getByRole('group', { name: 'View' });
+  await view.getByRole('button', { name: 'List' }).click();
+  await expect(page.getByRole('row', { name: /Northwind Coffee/ })).toContainText('3 open comments');
+  await shot('sites-list');
+  await page.reload();
+  await expect(page.getByRole('table')).toBeVisible();
+  await view.getByRole('button', { name: 'Grid' }).click();
+});
+
+test('a new site can start with its staging address', async () => {
+  await page.getByRole('button', { name: 'New site' }).click();
+  await page.getByLabel('Site name').fill('Fjord Travel');
+  await page.getByLabel('Staging address').fill('https://fjord-travel.webflow.io/');
+  await shot('site-new');
+  await page.getByRole('button', { name: 'Create site' }).click();
+  await expect(page.getByRole('heading', { name: '3 steps to the first comment' })).toBeVisible();
+  await expect(page.getByTestId('hosts')).toContainText('fjord-travel.webflow.io');
+  await shot('site-first-steps');
+});
+
+test('inside a site the sidebar holds its sections', async () => {
+  await page.goto(`${DASHBOARD}/projects`);
+  await page.getByRole('link', { name: 'Northwind Coffee' }).click();
+  const nav = page.getByRole('navigation', { name: 'Site' });
+  await expect(nav.getByRole('link', { name: 'Comments' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('row', { name: 'Open comment 3' })).toBeVisible();
+  await shot('site-comments');
+  // The count follows what is done on the page.
+  await page.getByRole('button', { name: 'Resolve comment 3' }).click();
+  await expect(nav.getByRole('listitem').filter({ hasText: 'Comments' })).toContainText('2');
+  for (const [link, heading] of [
+    ['Team', 'People on this site'],
+    ['Installation', 'Staging addresses'],
+    ['Notifications', 'Notifications'],
+    ['Settings', 'General'],
+  ] as const) {
+    await nav.getByRole('link', { name: link }).click();
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    await shot(`site-${link.toLowerCase()}`);
+  }
+  await page.getByLabel('Site name').fill('Northwind Roasters');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Northwind Roasters' })).toBeVisible();
+  await expect(nav).toContainText('Northwind Roasters');
+  await nav.getByRole('link', { name: 'All sites' }).click();
+  await expect(card('Northwind Roasters')).toContainText('2 open comments');
+});
+
+test('a site goes to the archive and comes back', async () => {
+  await page.getByRole('button', { name: 'Actions for Halden Architects' }).click();
+  await page.getByRole('menuitem', { name: 'Archive' }).click();
+  await page.getByRole('button', { name: 'Archive site' }).click();
+  await expect(card('Halden Architects')).toHaveCount(0);
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Archive' }).click();
+  await expect(card('Halden Architects')).toContainText('Archived just now');
+  await shot('archive');
+  await page.getByRole('button', { name: 'Restore Halden Architects' }).click();
+  await expect(page.getByText('Nothing archived')).toBeVisible();
+  await nav.getByRole('link', { name: 'Sites' }).click();
+  await expect(card('Halden Architects')).toBeVisible();
+});
+
+test('billing says what is true, settings hold the profile', async () => {
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Billing' }).click();
+  await expect(page.getByText(/has no paid plans yet/)).toBeVisible();
+  await expect(page.getByText('Active sites').locator('..')).toContainText('4');
+  await shot('billing');
+  await nav.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('button', { name: 'Save profile' })).toBeDisabled();
+  await page.getByLabel('Name').fill('Sam Sites');
+  await page.getByRole('button', { name: 'Save profile' }).click();
+  await expect(page.getByRole('button', { name: `Account, ${EMAIL}` })).toContainText('Sam Sites');
+  await shot('settings');
+});
+
+test('the sidebar folds and stays folded', async () => {
+  await page.goto(`${DASHBOARD}/projects`);
+  const trigger = page.getByRole('button', { name: 'Toggle sidebar' }).first();
+  await trigger.click();
+  await page.reload();
+  await expect(page.locator('[data-slot=sidebar][data-state=collapsed]')).toBeAttached();
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Archive' })).toBeVisible();
+  await expect(card('Northwind Roasters').locator('img')).toBeVisible();
+  await shot('sidebar-folded');
+  await trigger.click();
+  await expect(page.locator('[data-slot=sidebar][data-state=expanded]')).toBeAttached();
+});
+
+test('on a phone the menu opens over the page', async () => {
+  for (const width of [320, 375, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`${DASHBOARD}/projects`);
+    // Below the fold pictures wait until they are scrolled to.
+    await card('Halden Architects').scrollIntoViewIfNeeded();
+    await expect(card('Halden Architects').locator('img')).toBeVisible();
+    await noSidewaysScroll();
+    await shot(`sites-${width}`);
+  }
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.getByRole('button', { name: 'Toggle sidebar' }).click();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  await expect(menu.getByRole('link', { name: 'Billing' })).toBeVisible();
+  await expect.poll(async () => (await menu.boundingBox())!.x).toBe(0);
+  await shot('menu-375');
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Northwind Roasters' }).click();
+  await expect(page.getByRole('row', { name: 'Open comment 1' })).toBeVisible();
+  await noSidewaysScroll();
+  await shot('site-375');
+  await page.getByRole('button', { name: 'Toggle sidebar' }).click();
+  await menu.getByRole('link', { name: 'Team' }).click();
+  await expect(page.getByRole('heading', { name: 'People on this site' })).toBeVisible();
+  await expect(menu).toHaveCount(0);
+  await noSidewaysScroll();
+});

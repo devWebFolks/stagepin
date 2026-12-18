@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { ArchiveIcon, ArchiveRestoreIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
@@ -18,36 +18,113 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { errorText } from '@/lib/errors';
 
-export function Settings({ project, onChange }: { project: ProjectDTO; onChange: (p: ProjectDTO) => void }) {
+type SectionProps = { project: ProjectDTO; onChange: (p: ProjectDTO) => void };
+
+/** Where the widget runs and the code that brings it there. */
+export function InstallSection({ project, onChange }: SectionProps) {
   return (
     <div className="flex max-w-3xl flex-col gap-4">
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2>Install</h2>
+            <h2>Staging addresses</h2>
           </CardTitle>
-          <CardDescription>
-            List the staging hosts, paste the snippet into the site-wide head code and publish. On any other host, production
-            included, the widget does nothing.
-          </CardDescription>
+          <CardDescription>The widget runs only on these. Anywhere else, the live site included, it does nothing.</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">
+        <CardContent>
           <HostsField project={project} onChange={onChange} />
-          <Separator />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>Code snippet</h2>
+          </CardTitle>
+          <CardDescription>Paste it into the head code of the whole site, then publish to staging.</CardDescription>
+        </CardHeader>
+        <CardContent>
           <SnippetField project={project} />
-          <Separator />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>Check the installation</h2>
+          </CardTitle>
+          <CardDescription>We open a page of the staging site and look for the snippet.</CardDescription>
+        </CardHeader>
+        <CardContent>
           <InstallCheck project={project} onChange={onChange} />
         </CardContent>
       </Card>
-      <ScreenshotsCard project={project} onChange={onChange} />
-      <NotificationsCard project={project} />
-      <DangerZone project={project} onChange={onChange} />
     </div>
+  );
+}
+
+export function NotificationsSection({ project }: { project: ProjectDTO }) {
+  return (
+    <div className="max-w-3xl">
+      <NotificationsCard project={project} />
+    </div>
+  );
+}
+
+export function Settings({ project, onChange }: SectionProps) {
+  return (
+    <div className="flex max-w-3xl flex-col gap-4">
+      <NameCard project={project} onChange={onChange} />
+      <ScreenshotsCard project={project} onChange={onChange} />
+      <ArchiveCard project={project} onChange={onChange} />
+    </div>
+  );
+}
+
+function NameCard({ project, onChange }: SectionProps) {
+  const [name, setName] = useState(project.name);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const next = name.trim();
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!next || next === project.name) return;
+    setSaving(true);
+    setError(null);
+    try {
+      onChange((await api<ProjectResponse>('PATCH', `/projects/${project.id}`, { name: next })).project);
+      toast.success('Site renamed');
+    } catch (err) {
+      setError(errorText(err, 'Could not save the name'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>General</h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={save} className="flex flex-col gap-2">
+          <Label htmlFor="site-name">Site name</Label>
+          <div className="flex gap-2">
+            <Input id="site-name" required maxLength={120} className="max-w-sm" value={name} onChange={(e) => setName(e.target.value)} />
+            <Button type="submit" variant="outline" disabled={saving || !next || next === project.name}>
+              Save
+            </Button>
+          </div>
+          {error && <ErrorText>{error}</ErrorText>}
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -90,7 +167,7 @@ function ScreenshotsCard({ project, onChange }: { project: ProjectDTO; onChange:
   );
 }
 
-function DangerZone({ project, onChange }: { project: ProjectDTO; onChange: (p: ProjectDTO) => void }) {
+function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p: ProjectDTO) => void }) {
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,9 +179,9 @@ function DangerZone({ project, onChange }: { project: ProjectDTO; onChange: (p: 
     setError(null);
     try {
       onChange((await api<ProjectResponse>('PATCH', `/projects/${project.id}`, { archived: next })).project);
-      toast.success(next ? 'Project archived' : 'Project restored');
+      toast.success(next ? 'Site archived' : 'Site restored');
     } catch (err) {
-      setError(errorText(err, next ? 'Could not archive the project' : 'Could not restore the project'));
+      setError(errorText(err, next ? 'Could not archive the site' : 'Could not restore the site'));
     } finally {
       setSaving(false);
     }
@@ -114,24 +191,24 @@ function DangerZone({ project, onChange }: { project: ProjectDTO; onChange: (p: 
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>Danger zone</h2>
+          <h2>Archive</h2>
         </CardTitle>
         <CardDescription>
           {archived
-            ? 'This project is archived: the widget is off on its staging hosts. Comments are kept.'
-            : 'Archiving turns the widget off on the staging hosts. Comments are kept and you can restore the project here.'}
+            ? 'This site is archived. The widget is off, the comments are kept.'
+            : 'For a site that is done. The widget turns off on staging, the comments are kept, and you can restore the site any time.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-start gap-3">
         {archived ? (
           <Button variant="outline" disabled={saving} onClick={() => setArchived(false)}>
             <ArchiveRestoreIcon data-icon="inline-start" />
-            Restore project
+            Restore site
           </Button>
         ) : (
           <Button variant="destructive" disabled={saving} onClick={() => setConfirming(true)}>
             <ArchiveIcon data-icon="inline-start" />
-            Archive project
+            Archive site
           </Button>
         )}
         {error && <ErrorText>{error}</ErrorText>}
@@ -140,12 +217,12 @@ function DangerZone({ project, onChange }: { project: ProjectDTO; onChange: (p: 
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Archive {project.name}?</AlertDialogTitle>
-            <AlertDialogDescription>The widget stops loading on its staging hosts, for your client too.</AlertDialogDescription>
+            <AlertDialogDescription>The widget turns off on the staging site, for your client too. Comments are kept.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={() => setArchived(true)}>
-              Archive project
+              Archive site
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -5,7 +5,7 @@ export function Logo({ withName = true }: { withName?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2 font-semibold tracking-tight">
       <img src={`${import.meta.env.BASE_URL}brand/stagepin.svg`} alt={withName ? '' : BRAND.name} className="size-6" />
-      {withName && BRAND.name}
+      {withName && <span>{BRAND.name}</span>}
     </span>
   );
 }

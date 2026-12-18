@@ -22,12 +22,12 @@ async function openSettings(): Promise<Page> {
   const page = await member.newPage();
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await page.getByRole('link', { name: 'Installation' }).click();
   return page;
 }
 
 async function addHost(page: Page, value: string) {
-  await page.getByLabel('Add staging host').fill(value);
+  await page.getByLabel('Add a staging address').fill(value);
   await page.getByRole('button', { name: 'Add', exact: true }).click();
 }
 

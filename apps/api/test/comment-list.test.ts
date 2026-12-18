@@ -60,6 +60,22 @@ describe('the list', () => {
     }
   });
 
+  it('the project shows a picture of the site: the newest screenshot, from a wide screen if there is one', async () => {
+    const preview = async () => (await dash('GET', `/projects/${project.id}`, owner)).body.project.previewCommentId;
+    expect(await preview()).toBe(shot.id);
+    const withShot = async (viewport: { w: number; h: number }) =>
+      root(member, 'For the picture', {
+        screenshotPath: (await upload(project.publicKey, member, PNG)).body.screenshotPath,
+        context: { ...context, viewport },
+      });
+    const wide = await withShot({ w: 1440, h: 900 });
+    const narrow = await withShot({ w: 390, h: 844 });
+    expect(await preview()).toBe(wide.id);
+    const del = await dash('POST', `/projects/${project.id}/comments/delete`, owner, { ids: [wide.id, narrow.id] });
+    expect(del.status).toBe(200);
+    expect(await preview()).toBe(shot.id);
+  });
+
   it('a resolved thread can still be answered and reopened', async () => {
     const reply = await widget('POST', '/comments', guest, { projectKey: project.publicKey, pageUrl: `${STAGING}/v/`, body: 'Late', parentId: settled.id });
     expect(reply.status).toBe(201);

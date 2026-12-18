@@ -71,7 +71,7 @@ export async function signInDashboard(context: BrowserContext, email: string, ip
     // Stored before the app's own scripts run, so its first /auth/me already uses it.
     await page.addInitScript(([key, token]) => localStorage.setItem(key!, token!), [SESSION_KEY, cached]);
     await page.goto(`${DASHBOARD}/projects`);
-    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sites', exact: true })).toBeVisible();
     await page.close();
     return;
   }
@@ -79,7 +79,7 @@ export async function signInDashboard(context: BrowserContext, email: string, ip
   const res = await page.request.post(`${API}/v1/auth/magic-link`, { headers, data: { email } });
   expect(res.status()).toBe(200);
   await page.goto(await magicLinkFor(email));
-  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sites', exact: true })).toBeVisible();
   const token = await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY);
   if (token) writeFileSync(sessionFile(email), token);
   await page.close();

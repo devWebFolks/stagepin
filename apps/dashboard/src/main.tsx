@@ -1,41 +1,48 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LogOutIcon, UserRoundIcon } from 'lucide-react';
 import { BRAND } from '@stagepin/shared/brand';
 import { NextPathSchema, type MeResponse } from '@stagepin/shared/schemas';
 import { api, RequestError, setSession } from './api';
-import { href, navigate, usePath } from './router';
+import { navigate, usePath } from './router';
 import { AuthCallback, takeSessionFromFragment } from './pages/AuthCallback';
 import { SignIn } from './pages/SignIn';
 import { SignUp } from './pages/SignUp';
-import { Projects } from './pages/Projects';
+import { SettingsPage } from './pages/Account';
+import { ArchivePage } from './pages/Archive';
+import { BillingPage } from './pages/Billing';
+import { SitesPage } from './pages/Sites';
 import { ProjectPage } from './pages/Project';
 import { WidgetAuth } from './pages/WidgetAuth';
 import { InvitePage } from './pages/Invite';
+import { AppSidebar, type Place, type SiteTab } from '@/components/app-sidebar';
 import { Logo } from '@/components/logo';
-import { PersonAvatar } from '@/components/person-avatar';
-import { ProfileDialog } from '@/components/profile-dialog';
-import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { forgetPreviews } from '@/components/site-preview';
+import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { MeContext, memberName } from '@/lib/me';
+import { MeContext } from '@/lib/me';
+import { SitesProvider } from '@/lib/sites';
 import './styles.css';
 
 type MeState = { status: 'loading' } | { status: 'signed-out' } | { status: 'signed-in'; me: MeResponse };
 
+const SITE_PATH = /^\/projects\/([^/]+)(?:\/(comments|team|install|notifications|settings|links))?$/;
+const MAIN_PAGES = ['archive', 'billing', 'settings'] as const;
+const PAGE_TITLES = { sites: 'Sites', archive: 'Archive', billing: 'Billing', settings: 'Settings' };
+
+/** Which page an address opens. Unknown ones open the sites. `/links` is the comments with Share open. */
+function placeOf(path: string): Place {
+  const site = path.match(SITE_PATH);
+  if (site?.[1]) return { page: 'site', id: site[1], tab: !site[2] || site[2] === 'links' ? 'comments' : (site[2] as SiteTab) };
+  return { page: MAIN_PAGES.find((page) => path === `/${page}`) ?? 'sites' };
+}
+
+/** The sidebar remembers in its cookie whether it was folded. */
+const sidebarOpen = () => !document.cookie.includes('sidebar_state=false');
+
 function App() {
   const path = usePath();
   const [me, setMe] = useState<MeState>({ status: 'loading' });
-  const [profileOpen, setProfileOpen] = useState(false);
 
   useEffect(() => {
     // Arriving from a magic link: store the session from the fragment first.
@@ -48,11 +55,13 @@ function App() {
       });
   }, []);
 
+  const place = placeOf(path);
+  // An open site puts its own name there.
   useEffect(() => {
-    document.title = BRAND.name;
-  }, []);
+    document.title = me.status !== 'signed-in' || place.page === 'site' ? BRAND.name : `${PAGE_TITLES[place.page]} · ${BRAND.name}`;
+  }, [me.status, place.page]);
 
-  // Signed-in users who open the sign-in or sign-up page go to their projects.
+  // Signed-in users who open the sign-in or sign-up page go to their sites.
   useEffect(() => {
     if (me.status === 'signed-in' && (path === '/sign-in' || path === '/sign-up')) navigate('/', true);
   }, [me.status, path]);
@@ -71,67 +80,43 @@ function App() {
   const signOut = async () => {
     await api('POST', '/auth/logout').catch(() => {});
     setSession(null);
+    forgetPreviews();
     setMe({ status: 'signed-out' });
     navigate('/');
   };
 
-  const email = me.me.user.email;
-  const name = memberName(me.me);
-  const match = path.match(/^\/projects\/([^/]+)(?:\/(settings|team|links|comments))?$/);
   return (
     <MeContext value={me.me}>
-    <div className="min-h-dvh bg-muted/40">
-      <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+      <SitesProvider live={place.page !== 'site'}>
+        <SidebarProvider defaultOpen={sidebarOpen()}>
           <a
-            href={href('/projects')}
-            className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate('/projects');
-            }}
+            href="#content"
+            className="sr-only z-50 rounded-lg bg-background px-3 py-2 text-sm font-medium shadow-md focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
           >
-            <Logo />
+            Skip to content
           </a>
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="ghost" className="h-9 gap-2 px-1.5" aria-label={`Account, ${email}`} />}>
-              <PersonAvatar name={me.me.user.displayName || email} src={me.me.user.avatarUrl} />
-              <span className="hidden max-w-56 truncate text-sm font-normal text-muted-foreground sm:inline">
-                {me.me.user.displayName || email}
-              </span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-56">
-              <DropdownMenuGroup>
-                <DropdownMenuLabel className="flex flex-col">
-                  <span className="truncate text-foreground">{name}</span>
-                  <span className="truncate text-xs font-normal">{email}</span>
-                </DropdownMenuLabel>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => setProfileOpen(true)}>
-                <UserRoundIcon />
-                Profile
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={signOut}>
-                <LogOutIcon />
-                Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        {match?.[1] ? (
-          <ProjectPage key={match[1]} id={match[1]} tab={match[2] === 'settings' || match[2] === 'team' ? match[2] : 'comments'} share={match[2] === 'links'} />
-        ) : <Projects />}
-      </main>
-      <ProfileDialog
-        me={me.me}
-        open={profileOpen}
-        onOpenChange={setProfileOpen}
-        onSaved={(updated) => setMe({ status: 'signed-in', me: updated })}
-      />
-    </div>
+          <AppSidebar place={place} onSignOut={signOut} />
+          <SidebarInset id="content" tabIndex={-1} className="min-w-0 outline-none">
+            <div className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur md:hidden">
+              <SidebarTrigger size="icon-lg" />
+              <Logo />
+            </div>
+            <div className="mx-auto w-full max-w-[100rem] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+              {place.page === 'site' ? (
+                <ProjectPage key={place.id} id={place.id} tab={place.tab} share={path.endsWith('/links')} />
+              ) : place.page === 'archive' ? (
+                <ArchivePage />
+              ) : place.page === 'billing' ? (
+                <BillingPage />
+              ) : place.page === 'settings' ? (
+                <SettingsPage me={me.me} onSaved={(updated) => setMe({ status: 'signed-in', me: updated })} onSignOut={signOut} />
+              ) : (
+                <SitesPage />
+              )}
+            </div>
+          </SidebarInset>
+        </SidebarProvider>
+      </SitesProvider>
     </MeContext>
   );
 }

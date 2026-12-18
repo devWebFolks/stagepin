@@ -36,8 +36,8 @@ test('the owner creates a one-time invite link in the Team tab', async () => {
   const page = await owner.newPage();
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
-  await page.getByRole('tab', { name: 'Team' }).click();
-  await expect(page.getByRole('heading', { name: 'People on this project' })).toBeVisible();
+  await page.getByRole('link', { name: 'Team' }).click();
+  await expect(page.getByRole('heading', { name: 'People on this site' })).toBeVisible();
   await page.getByRole('button', { name: 'Create invite link' }).click();
   const link = page.getByRole('textbox', { name: 'Invite link' }).first();
   await expect(link).toHaveValue(/\/invite\/[A-Za-z0-9_-]{43}$/);
@@ -57,14 +57,14 @@ test('a developer opens the link, signs in and joins that project', async () => 
   await signInDashboard(teammate, TEAMMATE, IP);
   const join = await teammate.newPage();
   await join.goto(inviteUrl);
-  await join.getByRole('button', { name: 'Join project' }).click();
+  await join.getByRole('button', { name: 'Join site' }).click();
   await expect(join.getByRole('heading', { name: 'Plain fixture' })).toBeVisible();
   await expect(join.getByText(/^Shared by /)).toBeVisible();
   // Settings stay with the owner.
-  await expect(join.getByRole('tab', { name: 'Settings' })).toHaveCount(0);
-  await join.getByRole('tab', { name: 'Team' }).click();
+  await expect(join.getByRole('link', { name: 'Settings' })).toHaveCount(0);
+  await join.getByRole('link', { name: 'Team' }).click();
   await expect(join.getByRole('button', { name: 'Create invite link' })).toHaveCount(0);
-  await expect(join.getByRole('listitem').filter({ hasText: TEAMMATE })).toContainText('Member');
+  await expect(join.getByRole('main').getByRole('listitem').filter({ hasText: TEAMMATE })).toContainText('Member');
   await shot(join, 'team-member');
   // Share is where a member invites: by email.
   await join.getByRole('button', { name: 'Share' }).click();

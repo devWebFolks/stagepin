@@ -50,13 +50,13 @@ export function NotificationsCard({ project }: { project: ProjectDTO }) {
         <CardTitle>
           <h2>Notifications</h2>
         </CardTitle>
-        <CardDescription>Get an alert as soon as someone leaves a comment or a reply on this project.</CardDescription>
+        <CardDescription>Get an alert as soon as someone leaves a comment or a reply on this site.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {error && <ErrorText>{error}</ErrorText>}
         {!state && !error && <Skeleton className="h-14 w-full" />}
         {state && <SlackRow project={project} state={state} onChange={setState} />}
-        <p className="text-sm text-muted-foreground">Email and more services are coming.</p>
+        <p className="text-sm text-muted-foreground">Slack only for now.</p>
       </CardContent>
     </Card>
   );

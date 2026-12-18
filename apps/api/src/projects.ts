@@ -97,7 +97,11 @@ const DTO_SELECT = `
   ) AS last_comment_at, (
     SELECT MAX(created_at) FROM comments
      WHERE comments.project_id = projects.id AND comments.author_guest_id IS NOT NULL
-  ) AS last_guest_comment_at
+  ) AS last_guest_comment_at, (
+    SELECT id FROM comments
+     WHERE comments.project_id = projects.id AND comments.parent_id IS NULL AND comments.screenshot_path IS NOT NULL
+     ORDER BY COALESCE((comments.context::jsonb #>> '{viewport,w}')::numeric, 0) >= 1000 DESC, comments.created_at DESC LIMIT 1
+  ) AS preview_comment_id
   FROM projects`;
 
 type DashboardRow = ProjectRow & {
@@ -106,6 +110,7 @@ type DashboardRow = ProjectRow & {
   open_comments: number;
   last_comment_at: string | null;
   last_guest_comment_at: string | null;
+  preview_comment_id: string | null;
 };
 
 function toDto(row: DashboardRow): ProjectDTO {
@@ -120,6 +125,7 @@ function toDto(row: DashboardRow): ProjectDTO {
     widgetSeenAt: row.widget_seen_at,
     lastCommentAt: row.last_comment_at,
     lastGuestCommentAt: row.last_guest_comment_at,
+    previewCommentId: row.preview_comment_id,
     createdAt: row.created_at,
     role: row.role,
     ownerName: row.owner_name ?? '',

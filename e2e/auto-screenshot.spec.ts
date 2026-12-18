@@ -129,7 +129,7 @@ test('the owner turns it off in the project settings and the next comment has no
   const dash = await member.newPage();
   await dash.goto(`${DASHBOARD}/projects`);
   await dash.getByRole('link', { name: 'Plain fixture' }).click();
-  await dash.getByRole('tab', { name: 'Settings' }).click();
+  await dash.getByRole('link', { name: 'Settings' }).click();
   const toggle = dash.getByRole('switch', { name: 'Take a screenshot with every comment' });
   await expect(toggle).toBeChecked();
   try {
