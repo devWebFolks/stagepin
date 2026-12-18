@@ -326,8 +326,6 @@ describe('retention', () => {
 
 describe('share token for comment links', () => {
   const share = (token: string | undefined) => widget('POST', q('/share-token'), token);
-  const opens = async (reviewToken: string) =>
-    (await widget('POST', '/guest/session', undefined, { projectKey: project.publicKey, reviewToken })).status;
 
   it('a guest shares the review link they came through', async () => {
     const link = await dash('POST', `/projects/${project.id}/review-links`, owner, { label: 'Round 9', targetUrl: `${STAGING}/p/` });
@@ -336,20 +334,28 @@ describe('share token for comment links', () => {
     expect(res.body.reviewToken).toBe(link.body.token);
   });
 
-  it('a member gets one "Comment links" review link, made on first use and replaced after a revoke', async () => {
-    const first = await share(memberToken);
+  it('a member gets the one link of the project, the same as in the dashboard, made only when there is none', async () => {
+    const known = (await dash('GET', `/projects/${project.id}/review-links`, owner)).body.links as { createdAt: string; url: string }[];
+    const oldest = known.sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]!;
+    expect((await share(memberToken)).body.reviewToken).toBe(new URL(oldest.url).searchParams.get('review'));
+
+    const fresh = (await dash('POST', '/projects', owner, { name: 'No link yet', allowedHosts: ['localhost'] })).body.project;
+    const token = (await dash('POST', '/widget/member-token', owner, { projectKey: fresh.publicKey, origin: STAGING })).body.token;
+    const ask = () => widget('POST', `/share-token?projectKey=${fresh.publicKey}`, token);
+    const opens = async (reviewToken: string) =>
+      (await widget('POST', '/guest/session', undefined, { projectKey: fresh.publicKey, reviewToken })).status;
+    const first = await ask();
     expect(first.status).toBe(201);
     expect(first.body.reviewToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(await opens(first.body.reviewToken)).toBe(201);
-    // The same link is reused, and the dashboard lists it so it can be revoked.
-    expect((await share(memberToken)).body.reviewToken).toBe(first.body.reviewToken);
-    const links = (await dash('GET', `/projects/${project.id}/review-links`, owner)).body.links as { id: string; label: string }[];
-    const mine = links.filter((l) => l.label === 'Comment links');
-    expect(mine).toHaveLength(1);
+    expect((await ask()).body.reviewToken).toBe(first.body.reviewToken);
+    const links = (await dash('GET', `/projects/${fresh.id}/review-links`, owner)).body.links as { id: string; label: string }[];
+    expect(links.map((l) => l.label)).toEqual(['Project link']);
 
-    await dash('PATCH', `/projects/${project.id}/review-links/${mine[0]!.id}`, owner, { revoked: true });
+    // Revoked through the API, it is replaced.
+    await dash('PATCH', `/projects/${fresh.id}/review-links/${links[0]!.id}`, owner, { revoked: true });
     expect(await opens(first.body.reviewToken)).toBeGreaterThanOrEqual(400);
-    const next = await share(memberToken);
+    const next = await ask();
     expect(next.body.reviewToken).not.toBe(first.body.reviewToken);
     expect(await opens(next.body.reviewToken)).toBe(201);
   });

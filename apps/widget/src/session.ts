@@ -8,6 +8,8 @@ export type Session = {
   email?: string;
   /** A member's avatar path from the API, when they set one. */
   avatarUrl?: string;
+  /** The review token Share and "Copy link" put into links: asked for once, then kept. */
+  shareToken?: string;
 };
 
 function storageKey(projectKey: string): string {
@@ -38,6 +40,7 @@ export function loadSession(projectKey: string): Session | null {
     if (typeof parsed.displayName === 'string') session.displayName = parsed.displayName;
     if (typeof parsed.email === 'string') session.email = parsed.email;
     if (typeof parsed.avatarUrl === 'string') session.avatarUrl = parsed.avatarUrl;
+    if (typeof parsed.shareToken === 'string') session.shareToken = parsed.shareToken;
     return session;
   } catch {
     return null;

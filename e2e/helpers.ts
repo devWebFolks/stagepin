@@ -107,6 +107,18 @@ export async function createReviewLink(context: BrowserContext, targetPath = '/p
   return (await res.json()).url as string;
 }
 
+/** Turns a review link off. The dashboard has no button for it, the API does. */
+export async function revokeReviewLink(context: BrowserContext, url: string): Promise<void> {
+  const headers = { Origin: DASHBOARD, Authorization: `Bearer ${await dashboardSession(context)}` };
+  const token = new URL(url).searchParams.get('review')!;
+  const { projects } = await (await context.request.get(`${API}/v1/projects`, { headers })).json();
+  const { id } = projects.find((p: { publicKey: string }) => p.publicKey === PROJECT_KEY);
+  const { links } = await (await context.request.get(`${API}/v1/projects/${id}/review-links`, { headers })).json();
+  const link = links.find((l: { url: string | null }) => l.url?.includes(token));
+  const res = await context.request.patch(`${API}/v1/projects/${id}/review-links/${link.id}`, { headers, data: { revoked: true } });
+  expect(res.ok()).toBe(true);
+}
+
 /** Signs a member in to the widget through the dashboard popup on the given page. */
 export async function widgetSignIn(page: Page, path = '/plain/'): Promise<void> {
   await page.goto(`${path}?stagepin=signin`);

@@ -21,7 +21,8 @@ import {
   type ListPagesResponse,
   type PeopleResponse,
   type ProjectTeamResponse,
-  SHARE_LINK_LABEL,
+  COMMENT_LINKS_LABEL,
+  PROJECT_LINK_LABEL,
   type ShareTokenResponse,
   type ViewersResponse,
   sitesMatchUrl,
@@ -117,11 +118,10 @@ widgetRoutes.patch('/guest/me', async (c) => {
 });
 
 /**
- * The review token for "Copy link" on a comment, so the person who opens the link gets
- * the widget and lands on the comment. A guest shares the link they came through, which
- * gives nobody more access than the guest already has. A member shares the project's
- * "Comment links" review link, created on first use; revoking it in the dashboard turns
- * every copied comment link off without touching the links sent to clients.
+ * The review token for "Copy link" and Share, so the person who opens the link gets the
+ * widget. A guest shares the link they came through, which gives nobody more access than
+ * the guest already has. A member shares the project's one link, the same as in the
+ * dashboard; it is made here when the project has none yet.
  */
 widgetRoutes.post('/share-token', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
@@ -140,10 +140,10 @@ widgetRoutes.post('/share-token', async (c) => {
 
   const existing = await c.env.DB.prepare(
     `SELECT url_enc FROM review_links
-      WHERE project_id = ? AND label = ? AND revoked_at IS NULL AND url_enc IS NOT NULL
-      ORDER BY created_at DESC LIMIT 1`,
+      WHERE project_id = ? AND revoked_at IS NULL AND url_enc IS NOT NULL
+      ORDER BY label = ?, created_at LIMIT 1`,
   )
-    .bind(project.id, SHARE_LINK_LABEL)
+    .bind(project.id, COMMENT_LINKS_LABEL)
     .first<{ url_enc: string }>();
   const known = await tokenOf(existing?.url_enc);
   if (known) return c.json<ShareTokenResponse>({ reviewToken: known });
@@ -152,7 +152,7 @@ widgetRoutes.post('/share-token', async (c) => {
   const target = new URL(`https://${project.allowedHosts[0]}/`);
   target.searchParams.set('review', token);
   await c.env.DB.prepare('INSERT INTO review_links (id, project_id, token_hash, label, created_by, url_enc) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), project.id, await sha256Hex(token), SHARE_LINK_LABEL, principal.userId, await encryptText(target.toString(), c.env.JWT_SECRET))
+    .bind(crypto.randomUUID(), project.id, await sha256Hex(token), PROJECT_LINK_LABEL, principal.userId, await encryptText(target.toString(), c.env.JWT_SECRET))
     .run();
   return c.json<ShareTokenResponse>({ reviewToken: token }, 201);
 });

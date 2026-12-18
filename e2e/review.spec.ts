@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { API, createReviewLink, DASHBOARD, DEV_EMAIL, expectPinOn, lastPinNumber, magicLinkFor, PROJECT_KEY, STAGING, center, widgetRoot, pickMode, commentMode, showPanel, modeSwitch } from './helpers';
+import { API, createReviewLink, revokeReviewLink, DASHBOARD, DEV_EMAIL, expectPinOn, lastPinNumber, magicLinkFor, PROJECT_KEY, STAGING, center, widgetRoot, pickMode, commentMode, showPanel, modeSwitch } from './helpers';
 
 // M0 + M1 acceptance, run in order on one fresh database:
 // - a member signs in, sees the setup, creates a review link;
@@ -263,22 +263,42 @@ test('a member sets a profile; the site greets them by name and shows their avat
   await site.close();
 });
 
-test('a reset link returns link_revoked and the guest loses the widget', async ({ browser }) => {
+test('Share opens ready: one link, asked for once, with nothing to reset', async () => {
+  const page = await member.newPage();
+  const asked: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().includes('/review-links') && r.method() !== 'OPTIONS') asked.push(r.method());
+  });
+  const loaded = Promise.all([
+    page.waitForResponse((r) => r.url().endsWith('/review-links') && r.request().method() === 'GET'),
+    page.waitForResponse((r) => r.url().endsWith('/team') && r.request().method() === 'GET'),
+  ]);
+  await page.goto(`${DASHBOARD}/projects`);
+  await page.getByRole('link', { name: 'Plain fixture' }).click();
+  await loaded;
+  // From here on the API does not answer: the dialog shows what came with the page.
+  await page.route(/\/v1\/projects\/[^/]+\/(team|review-links)$/, () => undefined);
+  const token = new URL(reviewUrl).searchParams.get('review')!;
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('button', { name: 'Share' }).click();
+    const share = page.getByRole('dialog', { name: /^Share/ });
+    await expect(share.getByTestId('main-link')).toHaveValue(new RegExp(`review=${token}`));
+    await expect(share.getByRole('list', { name: 'Team' })).toContainText('Owner');
+    await expect(share.getByText(/Dana \(\d+\)/)).toBeVisible();
+    await expect(share.getByRole('button', { name: 'Reset link' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(share).toHaveCount(0);
+  }
+  expect(asked).toEqual(['GET']);
+  await page.close();
+});
+
+test('a revoked link returns link_revoked and the guest loses the widget', async ({ browser }) => {
   const guest = await browser.newContext();
   const guestPage = await guest.newPage();
   await guestPage.goto(reviewUrl);
   await expect(guestPage.getByRole('toolbar', { name: 'Review' })).toBeVisible();
-
-  const page = await member.newPage();
-  await page.goto(`${DASHBOARD}/projects`);
-  await page.getByRole('link', { name: 'Plain fixture' }).click();
-  await page.getByRole('button', { name: 'Share' }).click();
-  await expect(page.getByText(/Dana \(\d+\)/)).toBeVisible();
-  await page.getByRole('button', { name: 'Reset link' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Reset link' }).click();
-  await expect(page.getByTestId('main-link')).not.toHaveValue(new RegExp(`review=${new URL(reviewUrl).searchParams.get('review')}`));
-  await expect(page.getByText(/Dana \(\d+\)/)).toBeVisible();
-  await page.close();
+  await revokeReviewLink(member, reviewUrl);
 
   await guestPage.reload();
   await guestPage.waitForLoadState('networkidle');

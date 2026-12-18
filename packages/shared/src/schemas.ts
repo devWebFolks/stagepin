@@ -238,8 +238,10 @@ export const GuestSessionRequestSchema = z.object({
 export type GuestSessionResponse = { token: string; guestId: string };
 /** The review token to put into a shareable comment link; null when none can be given. */
 export type ShareTokenResponse = { reviewToken: string | null };
-/** Label of the review link that carries comment links copied by members. */
-export const SHARE_LINK_LABEL = 'Comment links';
+/** Label of the project's one review link, made when it is first needed and kept from then on. */
+export const PROJECT_LINK_LABEL = 'Project link';
+/** Older projects also have a link with this label, made by the widget. It works, but the project link goes first. */
+export const COMMENT_LINKS_LABEL = 'Comment links';
 
 /**
  * A client's name and email. The email identifies the client within the workspace (one

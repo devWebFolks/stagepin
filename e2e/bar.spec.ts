@@ -150,6 +150,49 @@ test('people on the site see each other in the bar; Share copies a link that wor
   await fresh.close();
 });
 
+test('Share opens ready from the bar: the link is asked for once, the team is already there', async () => {
+  const page = await member.newPage();
+  await page.goto('/plain/');
+  // As for someone who has just signed in: no link known yet.
+  await page.evaluate(() => {
+    for (const [key, value] of Object.entries(localStorage)) {
+      if (!key.includes(':session:')) continue;
+      const { shareToken: _, ...session } = JSON.parse(value);
+      localStorage.setItem(key, JSON.stringify(session));
+    }
+  });
+  let asked = 0;
+  page.on('request', (r) => {
+    if (r.url().includes('/v1/share-token') && r.method() === 'POST') asked++;
+  });
+  await page.reload();
+  const first = Promise.all([
+    page.waitForResponse((r) => r.url().includes('/v1/share-token') && r.request().method() === 'POST'),
+    page.waitForResponse((r) => r.url().includes('/v1/team?') && r.request().method() === 'GET'),
+  ]);
+  await commentMode(page);
+  await first;
+  await page.route('**/v1/team?**', () => undefined); // no answer from here on
+  const share = page.getByRole('dialog', { name: 'Share' });
+  let link = '';
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole('button', { name: 'Share' }).click();
+    await expect(share.getByRole('textbox', { name: 'Review link' })).toHaveValue(/[?&]review=[A-Za-z0-9_-]{43}/);
+    await expect(share.getByRole('list', { name: 'Team' })).toContainText(DEV_EMAIL);
+    link = await share.getByRole('textbox', { name: 'Review link' }).inputValue();
+    await page.keyboard.press('Escape');
+    await expect(share).toHaveCount(0);
+  }
+
+  // Another page of the site: the same link, with no request for it.
+  await page.goto('/plain/pricing.html');
+  await page.getByRole('button', { name: 'Share' }).click();
+  const here = new URL(await share.getByRole('textbox', { name: 'Review link' }).inputValue());
+  expect(here.searchParams.get('review')).toBe(new URL(link).searchParams.get('review'));
+  expect(asked).toBe(1);
+  await page.close();
+});
+
 test('in Share a member invites by email and sees the team; a client gets only the link', async ({ browser }) => {
   const page = await member.newPage();
   await page.goto('/plain/');

@@ -196,7 +196,8 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
   if (!comments && reviewToken) {
     try {
       const { token } = await api.guestSession(reviewToken);
-      session = { token, kind: 'guest' };
+      // A client passes on the link they came through.
+      session = { token, kind: 'guest', shareToken: reviewToken };
       saveSession(projectKey, session);
       comments = await widget.loadComments(session);
     } catch {

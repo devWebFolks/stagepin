@@ -71,20 +71,17 @@ function ErrorLine({ error }: { error: string | null }) {
   ) : null;
 }
 
+/** Fills `box` from share-page.tsx; with null it only gets things ready. */
+export const showShare = async (box: HTMLElement | null, props: ShareProps) =>
+  (await loadSibling<RenderShare>('review-share.js', '__stagepinShare'))(box, props);
+
 /** Invites, the team, the link and who has been here; the contents come with share-page.tsx. */
 export function ShareDialog({ onClose, ...props }: ShareProps & { onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    let alive = true;
-    loadSibling<RenderShare>('review-share.js', '__stagepinShare').then(
-      (show) => alive && show(box.current!, props),
-      () => setFailed(true),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [props.viewers]);
+    showShare(box.current, props).catch(() => setFailed(true));
+  }, [props.viewers, props.link, props.failed]);
   return (
     <Modal title="Share" onClose={onClose}>
       <div ref={box} class="share" />

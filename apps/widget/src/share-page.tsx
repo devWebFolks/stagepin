@@ -1,5 +1,5 @@
 // Separate bundle (review-share.js): what the Share dialog holds, with its own copy of Preact.
-// Loaded when someone opens Share, so the main bundle does not carry it.
+// Loaded when the bar with its Share button appears, so the main bundle does not carry it.
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CreateInviteResponse, ProjectTeamResponse, ViewerDTO } from '@stagepin/shared/schemas';
@@ -11,11 +11,15 @@ type Ask = <T>(method: string, path: string, body?: unknown) => Promise<T>;
 export type ShareProps = {
   /** Null for a client, who sees no team and cannot invite. */
   ask: Ask | null;
-  loadLink: () => Promise<string | null>;
+  /** The session's token: another one means another person. */
+  who: string;
+  /** Null until it is known. */
+  link: string | null;
+  failed: boolean;
   viewers: ViewerDTO[];
 };
-/** Shows the contents in `box`; called again with new props it updates them. */
-export type RenderShare = (box: HTMLElement, props: ShareProps) => void;
+/** Shows the contents in `box`, or updates them; without a box it loads the team ahead. */
+export type RenderShare = (box: HTMLElement | null, props: ShareProps) => void;
 
 const CSS = `
 .copy-row { display: flex; gap: 8px; margin-top: 4px; }
@@ -67,9 +71,33 @@ function CopyRow({ label, value, action, primary = false, placeholder = '' }: Co
   );
 }
 
+/** The team as last seen, so that the dialog opens with it. */
+let known: { who: string; team: ProjectTeamResponse } | null = null;
+let loading: { who: string; team: Promise<ProjectTeamResponse> } | null = null;
+
+function loadTeam(ask: Ask, who: string): Promise<ProjectTeamResponse> {
+  if (loading?.who === who) return loading.team;
+  const before = known;
+  const request = {
+    who,
+    team: ask<ProjectTeamResponse>('GET', '/team')
+      .then((team) => {
+        // An invite sent meanwhile brought a newer list.
+        if (known !== before && known?.who === who) return known.team;
+        known = { who, team };
+        return team;
+      })
+      .finally(() => {
+        if (loading === request) loading = null;
+      }),
+  };
+  loading = request;
+  return request.team;
+}
+
 /** Invites by email, and the people on the project. */
-function Team({ ask }: { ask: Ask }) {
-  const [team, setTeam] = useState<ProjectTeamResponse | null>(null);
+function Team({ ask, who }: { ask: Ask; who: string }) {
+  const [team, setTeam] = useState(known?.who === who ? known.team : null);
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -78,9 +106,10 @@ function Team({ ask }: { ask: Ask }) {
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    ask<ProjectTeamResponse>('GET', '/team')
+    // Someone may have joined since: checked behind the list that is already there.
+    loadTeam(ask, who)
       .then(setTeam)
-      .catch((err) => setError(errorMessage(err, 'Could not load the team')));
+      .catch((err) => team || setError(errorMessage(err, 'Could not load the team')));
   }, []);
 
   const invite = async (e: Event) => {
@@ -92,6 +121,7 @@ function Team({ ask }: { ask: Ask }) {
     setSent(null);
     try {
       const res = await ask<CreateInviteResponse>('POST', '/team/invites', { email: to });
+      known = { who, team: res.team };
       setTeam(res.team);
       setSent({ email: to, url: res.emailed ? null : res.invite.url });
       setEmail('');
@@ -172,22 +202,12 @@ function Team({ ask }: { ask: Ask }) {
 }
 
 /** The link that lets a client comment, and who has opened the site so far. */
-function Share({ ask, loadLink, viewers }: ShareProps) {
-  const [link, setLink] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    loadLink()
-      .catch(() => null)
-      .then((url) => {
-        setLink(url);
-        setFailed(!url);
-      });
-  }, []);
+function Share({ ask, who, link, failed, viewers }: ShareProps) {
   return (
     <>
       {ask && (
         <>
-          <Team ask={ask} />
+          <Team ask={ask} who={who} />
           <h3>General access</h3>
         </>
       )}
@@ -223,7 +243,11 @@ function Share({ ask, loadLink, viewers }: ShareProps) {
   );
 }
 
-const show: RenderShare = (box, props) =>
+const show: RenderShare = (box, props) => {
+  if (!box) {
+    if (props.ask && known?.who !== props.who) loadTeam(props.ask, props.who).catch(() => undefined);
+    return;
+  }
   render(
     <>
       <style>{CSS}</style>
@@ -231,5 +255,6 @@ const show: RenderShare = (box, props) =>
     </>,
     box,
   );
+};
 
 (window as unknown as { __stagepinShare?: RenderShare }).__stagepinShare = show;

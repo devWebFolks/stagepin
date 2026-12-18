@@ -6,7 +6,7 @@ import { href, navigate } from '../router';
 import { Comments } from './project-comments';
 import { FirstSteps, InstallStatus, useInstallWatch } from './project-install';
 import { Settings } from './project-settings';
-import { Sharing } from './project-sharing';
+import { Sharing, useShareData } from './project-sharing';
 import { Team } from './project-team';
 import { ErrorText, PageHeader, TableSkeleton } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
@@ -31,6 +31,7 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: Tab; 
       .catch((err) => setError(errorText(err, 'Could not load the project')));
   }, [id]);
   useInstallWatch(project, setProject);
+  const shareData = useShareData(project, shareOpen);
 
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!project) return <TableSkeleton rows={4} />;
@@ -73,7 +74,7 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: Tab; 
                     Share
                   </DialogTrigger>
                   <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 sm:max-w-lg *:min-w-0">
-                    <Sharing project={project} />
+                    <Sharing project={project} data={shareData} />
                   </DialogContent>
                 </Dialog>
               </div>

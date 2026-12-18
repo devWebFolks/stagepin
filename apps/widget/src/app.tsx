@@ -21,7 +21,8 @@ import { Pin } from './pin';
 import { loadGuestProfile, loadSession, saveGuestProfile, type GuestProfile, type KnownMember, type Session } from './session';
 import { Stage } from './stage';
 import { Thread } from './thread';
-import { DeleteDialog, ProfileDialog, ShareDialog } from './dialogs';
+import { DeleteDialog, ProfileDialog, ShareDialog, showShare } from './dialogs';
+import type { ShareProps } from './share-page';
 import { Toolbar, type Account, type DialogName } from './toolbar';
 import { BAR_HEIGHT, currentPageUrl, PIN_HASH, pinHash } from './util';
 import { useViewers } from './viewers';
@@ -182,8 +183,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const pathRef = useRef(path);
   pathRef.current = path;
 
-  // Review token for shareable comment links: undefined until asked for, null when there is none.
-  const shareToken = useRef<string | null | undefined>(undefined);
+  // Asking for the review token that goes into links, see prepareLink.
+  const asking = useRef(false);
+  const [noLink, setNoLink] = useState(false);
 
   useFrameTick();
   const resolved = useResolvedAnchors(comments);
@@ -502,15 +504,44 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     else switchMode(commenting ? 'browse' : 'comment');
   };
 
+  /** Asks for the token that goes into links, once for as long as the person is signed in. */
+  const prepareLink = () => {
+    if (session.shareToken || asking.current) return;
+    asking.current = true;
+    api
+      .shareToken()
+      .catch(() => null) // a comment link still points at the comment for people who have access
+      .then((token) => {
+        asking.current = false;
+        setNoLink(!token);
+        if (!token) return;
+        const stored = loadSession(api.projectKey);
+        const current = stored?.token === session.token;
+        const next: Session = { ...(current ? stored : session), shareToken: token };
+        setSession(next);
+        // Signed out meanwhile: nothing to keep it with.
+        if (current) onSessionChange(next);
+      });
+  };
+
   /** The page on screen with the review token, for the Share dialog. */
-  const loadShareLink = async () => {
-    const token = shareToken.current ?? (await api.shareToken());
-    if (!token) return null;
-    shareToken.current = token;
+  const shareLink = () => {
+    if (!session.shareToken) return null;
     const url = new URL(framed?.url ?? currentPageUrl());
-    url.searchParams.set('review', token);
+    url.searchParams.set('review', session.shareToken);
     return url.toString();
   };
+  const share: ShareProps = { ask: isMember ? api.ask : null, who: session.token, link: shareLink(), failed: noLink, viewers };
+
+  // The bar holds the Share button: what the dialog shows is fetched with the bar, not on the click.
+  useEffect(() => {
+    if (!commenting || inFrame) return;
+    prepareLink();
+    showShare(null, share).catch(() => undefined); // the dialog tries again, and says so if it fails
+  }, [commenting]);
+  useEffect(() => {
+    if (dialog === 'share') prepareLink();
+  }, [dialog]);
 
   // Taken when the composer opens, not on Post: by then a slider has moved on, or the
   // reviewer has scrolled. Kept for that composer only.
@@ -592,21 +623,10 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       update((list) => upsertReply(list, reply));
     },
     loadImage,
-    prepareLink: () => {
-      if (shareToken.current !== undefined) return;
-      shareToken.current = null;
-      api
-        .shareToken()
-        .then((token) => {
-          shareToken.current = token;
-        })
-        .catch(() => {
-          // Without a token the link still points at the comment for people who have access.
-        });
-    },
+    prepareLink,
     linkTo: (c) => {
       const url = new URL(c.pageUrl);
-      if (shareToken.current) url.searchParams.set('review', shareToken.current);
+      if (session.shareToken) url.searchParams.set('review', session.shareToken);
       return url.toString() + pinHash(c.number);
     },
   };
@@ -785,7 +805,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           onClose={() => setRemoving(null)}
         />
       )}
-      {dialog === 'share' && <ShareDialog ask={isMember ? api.ask : null} loadLink={loadShareLink} viewers={viewers} onClose={() => setDialog(null)} />}
+      {dialog === 'share' && <ShareDialog {...share} onClose={() => setDialog(null)} />}
       {(dialog === 'profile' || dialog === 'join') && (
         <ProfileDialog
           joining={dialog === 'join'}

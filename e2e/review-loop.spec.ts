@@ -372,8 +372,6 @@ test('Copy link on a comment gives a link that opens the widget on that comment 
   const number = await lastPinNumber(page);
   const thread = await openThread(page, number);
   await thread.getByRole('button', { name: 'More actions' }).click();
-  const shared = page.waitForResponse((r) => r.url().includes('/v1/share-token'));
-  await shared;
   await thread.getByRole('menuitem', { name: 'Copy link' }).click();
   await expect(thread).toContainText('Link copied');
   const link = await page.evaluate(() => navigator.clipboard.readText());
