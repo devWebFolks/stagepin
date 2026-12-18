@@ -12,6 +12,7 @@ const screenshotSpike = process.env.STAGEPIN_SCREENSHOT_SPIKE === '1';
 const BUDGET_BYTES = 45 * 1024;
 // review-capture.js is loaded on demand, only when the automatic screenshot is on.
 const CAPTURE_BUDGET_BYTES = 30 * 1024;
+const SHARE_BUDGET_BYTES = 12 * 1024;
 
 /** @type {esbuild.BuildOptions} */
 const options = {
@@ -50,19 +51,34 @@ const heicOptions = {
   logLevel: 'warning',
 };
 
+// What the Share dialog holds. Loaded only when someone opens it.
+/** @type {esbuild.BuildOptions} */
+const shareOptions = {
+  ...options,
+  entryPoints: ['src/share-page.tsx'],
+  outfile: join(dirname(options.outfile), 'review-share.js'),
+};
+
 if (watch) {
   const ctx = await esbuild.context(options);
   const captureCtx = await esbuild.context(captureOptions);
+  const shareCtx = await esbuild.context(shareOptions);
   await esbuild.build(heicOptions);
-  await Promise.all([ctx.watch(), captureCtx.watch()]);
+  await Promise.all([ctx.watch(), captureCtx.watch(), shareCtx.watch()]);
 } else {
-  await Promise.all([esbuild.build(options), esbuild.build(captureOptions), esbuild.build(heicOptions)]);
+  await Promise.all([esbuild.build(options), esbuild.build(captureOptions), esbuild.build(heicOptions), esbuild.build(shareOptions)]);
   const heicGz = gzipSync(readFileSync(heicOptions.outfile)).length;
   console.log(`review-heic.js gzip: ${(heicGz / 1024).toFixed(0)} KB (on demand, no budget)`);
   const captureGz = gzipSync(readFileSync(captureOptions.outfile)).length;
   console.log(`review-capture.js gzip: ${(captureGz / 1024).toFixed(1)} KB (budget 30 KB)`);
   if (captureGz > CAPTURE_BUDGET_BYTES) {
     console.error('review-capture.js exceeds the 30 KB gzip budget');
+    process.exit(1);
+  }
+  const shareGz = gzipSync(readFileSync(shareOptions.outfile)).length;
+  console.log(`review-share.js gzip: ${(shareGz / 1024).toFixed(1)} KB (budget 12 KB)`);
+  if (shareGz > SHARE_BUDGET_BYTES) {
+    console.error('review-share.js exceeds the 12 KB gzip budget');
     process.exit(1);
   }
   const gz = gzipSync(readFileSync(options.outfile)).length;

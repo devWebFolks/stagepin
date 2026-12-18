@@ -1,11 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CLIENT_BRAND } from '@stagepin/shared/brand';
-import type { CommentDTO, CommentReplyDTO, ViewerDTO } from '@stagepin/shared/schemas';
-import { Avatar } from './avatar';
+import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import { useFocusTrap } from './focus';
+import { loadSibling } from './lazy';
 import { looksLikeEmail, type GuestProfile } from './session';
-import { errorMessage, exactTime, relativeTime } from './util';
+import type { RenderShare, ShareProps } from './share-page';
+import { errorMessage } from './util';
 
 type ModalProps = {
   title: string;
@@ -70,79 +71,24 @@ function ErrorLine({ error }: { error: string | null }) {
   ) : null;
 }
 
-/** The link that lets a client comment, and who has opened the site so far. */
-export function ShareDialog({ loadLink, viewers, onClose }: { loadLink: () => Promise<string | null>; viewers: ViewerDTO[]; onClose: () => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [link, setLink] = useState<string | null>(null);
+/** Invites, the team, the link and who has been here; the contents come with share-page.tsx. */
+export function ShareDialog({ onClose, ...props }: ShareProps & { onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
-  const [copied, setCopied] = useState(false);
   useEffect(() => {
     let alive = true;
-    loadLink()
-      .catch(() => null)
-      .then((url) => {
-        if (!alive) return;
-        setLink(url);
-        setFailed(!url);
-      });
+    loadSibling<RenderShare>('review-share.js', '__stagepinShare').then(
+      (show) => alive && show(box.current!, props),
+      () => setFailed(true),
+    );
     return () => {
       alive = false;
     };
-  }, []);
-  const copy = async () => {
-    if (!link) return;
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-    } catch {
-      // No clipboard access on this site: leave the link selected for Ctrl/Cmd+C.
-      input.current?.select();
-    }
-  };
+  }, [props.viewers]);
   return (
     <Modal title="Share" onClose={onClose}>
-      <label class="field">
-        Review link
-        <span class="copy-row">
-          <input
-            ref={input}
-            type="text"
-            readOnly
-            value={link ?? ''}
-            placeholder={failed ? '' : 'Loading…'}
-            onFocus={(e) => e.currentTarget.select()}
-          />
-          <button type="button" class="btn primary" disabled={!link} onClick={copy}>
-            {copied ? 'Copied' : 'Copy link'}
-          </button>
-        </span>
-      </label>
-      <ErrorLine error={failed ? 'Could not get the link. Close this and try again.' : null} />
-      <p class="muted">Anyone with the link can comment after entering their name and email. No account needed.</p>
-      <span class="visually-hidden" role="status">
-        {copied ? 'Link copied' : ''}
-      </span>
-      {viewers.length > 0 && (
-        <>
-          <h3>Viewed by</h3>
-          <ul class="people" aria-label="Viewed by">
-            {viewers.map((v) => (
-              <li key={v.id}>
-                <ViewerAvatar viewer={v} />
-                <span class="person">
-                  <span class="author">
-                    {viewerName(v)}
-                    {v.isYou && ' (you)'}
-                  </span>
-                  <span class="time" title={exactTime(v.seenAt)}>
-                    {v.online ? 'Here now' : relativeTime(v.seenAt)}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      <div ref={box} class="share" />
+      <ErrorLine error={failed ? 'Could not open this. Close it and try again.' : null} />
     </Modal>
   );
 }
@@ -210,18 +156,5 @@ export function ProfileDialog({ joining, profile, onSave, onClose }: ProfileProp
         {joining && <p class="muted">Your name is shown next to your comments. Only the project's team sees your email.</p>}
       </form>
     </Modal>
-  );
-}
-
-export function viewerName(v: ViewerDTO): string {
-  return v.name ?? 'Guest';
-}
-
-/** An avatar with a green dot while the person has the site open. */
-export function ViewerAvatar({ viewer: v }: { viewer: ViewerDTO }) {
-  return (
-    <span class={`viewer${v.online ? ' online' : ''}`}>
-      <Avatar name={viewerName(v)} src={v.avatarUrl} />
-    </span>
   );
 }

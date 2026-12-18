@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { RotateCcwIcon, UsersIcon } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Loader2Icon, RotateCcwIcon, UsersIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   SHARE_LINK_LABEL,
+  type CreateInviteResponse,
   type CreateReviewLinkResponse,
   type ProjectDTO,
+  type ProjectTeamResponse,
   type ReviewLinkDTO,
   type ReviewLinkGuestDTO,
   type ReviewLinksResponse,
@@ -12,6 +14,7 @@ import {
 import { api } from '../api';
 import { CopyButton } from '@/components/copy-button';
 import { ErrorText } from '@/components/page';
+import { PersonAvatar } from '@/components/person-avatar';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,13 +25,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { PopoverDescription, PopoverHeader, PopoverTitle } from '@/components/ui/popover';
+import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorText } from '@/lib/errors';
 
-/** Label of the link made for a project when its Share popover is first opened. */
+/** Label of the link made for a project when its Share dialog is first opened. */
 const MAIN_LABEL = 'Project link';
 
 /**
@@ -76,7 +81,128 @@ function People({ guests }: { guests: ReviewLinkGuestDTO[] }) {
   );
 }
 
-/** What the Share popover holds: the client link, its reset, and who has commented through it. */
+/** Invites by email, the people on the project, and the invites still open. */
+function TeamAccess({ project }: { project: ProjectDTO }) {
+  const [team, setTeam] = useState<ProjectTeamResponse | null>(null);
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  /** The last invite whose mail did not go out: its link has to be sent by hand. */
+  const [unsent, setUnsent] = useState<{ email: string; url: string } | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    api<ProjectTeamResponse>('GET', `/projects/${project.id}/team`)
+      .then(setTeam)
+      .catch((err) => setError(errorText(err, 'Could not load the team')));
+  }, [project.id]);
+
+  const invite = async (e: FormEvent) => {
+    e.preventDefault();
+    const to = email.trim();
+    if (busy || !to) return;
+    setBusy(true);
+    setError(null);
+    setUnsent(null);
+    try {
+      const res = await api<CreateInviteResponse>('POST', `/projects/${project.id}/invites`, { email: to });
+      setTeam(res.team);
+      setEmail('');
+      if (res.emailed) toast.success(`Invite sent to ${to}`);
+      else if (res.invite.url) setUnsent({ email: to, url: res.invite.url });
+    } catch (err) {
+      setError(errorText(err, 'Could not send the invite'));
+      input.current?.focus();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const revoke = async (id: string) => {
+    setError(null);
+    try {
+      setTeam(await api<ProjectTeamResponse>('DELETE', `/projects/${project.id}/invites/${id}`));
+      setUnsent(null);
+      toast.success('Invite revoked');
+    } catch (err) {
+      setError(errorText(err, 'Could not revoke the invite'));
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <form className="flex flex-col gap-2" onSubmit={invite}>
+        <Label htmlFor="invite-email">Invite to the team</Label>
+        <div className="flex gap-2">
+          <Input
+            ref={input}
+            id="invite-email"
+            type="email"
+            required
+            autoComplete="off"
+            maxLength={320}
+            placeholder="name@company.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <Button type="submit" disabled={busy || !email.trim()}>
+            {busy && <Loader2Icon data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />}
+            Invite
+          </Button>
+        </div>
+      </form>
+      {error && <ErrorText>{error}</ErrorText>}
+      {unsent && (
+        <div className="flex flex-col gap-2 rounded-lg border p-3" role="status">
+          <p>The email to {unsent.email} did not go out. Send them this link yourself, it works once.</p>
+          <div className="flex gap-2">
+            <Input readOnly aria-label="Invite link" value={unsent.url} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+            <CopyButton text={unsent.url} label="Copy invite" size="default" />
+          </div>
+        </div>
+      )}
+      {team ? (
+        <ul className="flex max-h-56 flex-col gap-3 overflow-y-auto" aria-label="Team">
+          {team.members.map((m) => (
+            <li key={m.userId} className="flex items-center gap-3">
+              <PersonAvatar name={m.name} src={m.avatarUrl} className="size-9" />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <span className="truncate">{m.name}</span>
+                  {m.me && <Badge variant="secondary">You</Badge>}
+                  {m.role === 'owner' && <Badge>Owner</Badge>}
+                </span>
+                <span className="truncate text-xs text-muted-foreground">{m.email}</span>
+              </div>
+            </li>
+          ))}
+          {team.invites
+            .filter((i) => i.email)
+            .map((i) => (
+              <li key={i.id} className="flex items-center gap-3">
+                <PersonAvatar name={i.email ?? ''} className="size-9" />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <span className="truncate">{i.email}</span>
+                    <Badge variant="outline">Invited</Badge>
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground">Has not joined yet</span>
+                </div>
+                {i.url && <CopyButton text={i.url} variant="ghost" />}
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={`Revoke the invite to ${i.email}`} onClick={() => revoke(i.id)}>
+                  <XIcon />
+                </Button>
+              </li>
+            ))}
+        </ul>
+      ) : (
+        !error && <Skeleton className="h-9 w-full" />
+      )}
+    </div>
+  );
+}
+
+/** What the Share dialog holds: the team, the client link, its reset, and who has commented through it. */
 export function Sharing({ project }: { project: ProjectDTO }) {
   const [links, setLinks] = useState<ReviewLinkDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -127,37 +253,41 @@ export function Sharing({ project }: { project: ProjectDTO }) {
 
   return (
     <>
-      <PopoverHeader>
-        <PopoverTitle>Share with your client</PopoverTitle>
-        <PopoverDescription>
-          Anyone with this link can comment on the staging site after entering their name and email. No account or password needed.
-        </PopoverDescription>
-      </PopoverHeader>
+      <DialogHeader>
+        <DialogTitle className="truncate pr-8">Share “{project.name}”</DialogTitle>
+      </DialogHeader>
+      <TeamAccess project={project} />
+      <div className="flex flex-col gap-1 border-t pt-4">
+        <h3 className="font-medium">General access</h3>
+        <DialogDescription>Anyone with the link can comment</DialogDescription>
+      </div>
       {links === null ? (
         !error && <Skeleton className="h-8 w-full" />
       ) : main?.url ? (
         <>
-          <Input
-            readOnly
-            aria-label="Link to share"
-            data-testid="main-link"
-            value={main.url}
-            className="font-mono text-xs"
-            onFocus={(e) => e.currentTarget.select()}
-          />
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CopyButton text={main.url} label="Copy link" variant="default" />
+          <div className="flex items-center gap-2">
+            <Input
+              readOnly
+              aria-label="Link to share"
+              data-testid="main-link"
+              value={main.url}
+              className="font-mono text-xs"
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <CopyButton text={main.url} label="Copy link" size="default" />
+          </div>
+          <div className="flex items-start justify-between gap-2 border-t pt-3 text-muted-foreground">
+            <p className="flex min-w-0 items-start gap-1.5 py-1">
+              <UsersIcon className="mt-0.5 size-4 flex-none" aria-hidden="true" />
+              <span className="max-h-24 overflow-y-auto">
+                <People guests={links.flatMap((l) => l.guests)} />
+              </span>
+            </p>
             <Button type="button" variant="ghost" size="sm" disabled={resetting} onClick={() => setConfirmReset(true)}>
               <RotateCcwIcon data-icon="inline-start" />
               Reset link
             </Button>
           </div>
-          <p className="flex items-start gap-1.5 border-t pt-3 text-muted-foreground">
-            <UsersIcon className="mt-0.5 size-4 flex-none" aria-hidden="true" />
-            <span className="max-h-24 overflow-y-auto">
-              <People guests={links.flatMap((l) => l.guests)} />
-            </span>
-          </p>
         </>
       ) : (
         <p className="text-muted-foreground">Add a staging host in Settings first, then the link appears here.</p>

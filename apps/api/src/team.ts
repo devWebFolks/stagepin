@@ -1,0 +1,147 @@
+import { BRAND } from '@stagepin/shared/brand';
+import type { CreateInviteResponse, ProjectInviteDTO, ProjectMemberDTO, ProjectTeamResponse } from '@stagepin/shared/schemas';
+import { decryptText, encryptText, isoIn, nowIso, randomToken, sha256Hex } from './crypto';
+import type { Env } from './env';
+import { ApiFailure } from './errors';
+import { sendMail } from './mail';
+import { oneLine } from './people';
+import { avatarPath, memberName } from './profile';
+
+/** An invite link works once and for a week. */
+export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Pending invites per project, so a leaked session cannot mint links without end. */
+const MAX_PENDING_INVITES = 20;
+/** Invites one person can email in an hour, revoked ones included: not a way to send spam. */
+export const INVITE_MAILS_PER_HOUR = 20;
+
+type MemberRow = {
+  user_id: string;
+  email: string;
+  display_name: string | null;
+  avatar_updated_at: string | null;
+  role: 'owner' | 'member';
+  joined_at: string;
+};
+
+/** Who is on the project. The owner sees every invite not used yet, a member the ones they sent. */
+export async function loadTeam(env: Env, userId: string, projectId: string): Promise<ProjectTeamResponse> {
+  // The owner is the workspace owner of the project; everyone else came in by invite.
+  const { results } = await env.DB.prepare(
+    `SELECT u.id AS user_id, u.email, u.display_name, u.avatar_updated_at, 'owner' AS role, p.created_at AS joined_at
+       FROM projects p
+       JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.role = 'owner'
+       JOIN users u ON u.id = m.user_id
+      WHERE p.id = ?
+     UNION ALL
+     SELECT u.id, u.email, u.display_name, u.avatar_updated_at, 'member', pm.created_at
+       FROM project_members pm JOIN users u ON u.id = pm.user_id
+      WHERE pm.project_id = ?
+     ORDER BY role DESC, joined_at ASC`,
+  )
+    .bind(projectId, projectId)
+    .all<MemberRow>();
+  const members = results.map(
+    (m): ProjectMemberDTO => ({
+      userId: m.user_id,
+      name: memberName(m.email, m.display_name),
+      email: m.email,
+      avatarUrl: avatarPath(m.user_id, m.avatar_updated_at),
+      role: m.role,
+      joinedAt: m.joined_at,
+      me: m.user_id === userId,
+    }),
+  );
+
+  const owner = members.some((m) => m.me && m.role === 'owner');
+  const pending = await env.DB.prepare(
+    `SELECT id, email, url_enc, created_at, expires_at FROM project_invites
+      WHERE project_id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?
+        ${owner ? '' : 'AND created_by = ?'}
+      ORDER BY created_at DESC`,
+  )
+    .bind(projectId, nowIso(), ...(owner ? [] : [userId]))
+    .all<{ id: string; email: string | null; url_enc: string; created_at: string; expires_at: string }>();
+  const invites = await Promise.all(
+    pending.results.map(
+      async (r): Promise<ProjectInviteDTO> => ({
+        id: r.id,
+        email: r.email,
+        url: await decryptText(r.url_enc, env.JWT_SECRET),
+        createdAt: r.created_at,
+        expiresAt: r.expires_at,
+      }),
+    ),
+  );
+  return { members, invites };
+}
+
+export function inviteMail(invite: { projectName: string; inviterName: string; url: string }): { subject: string; text: string } {
+  const inviter = oneLine(invite.inviterName);
+  const project = oneLine(invite.projectName);
+  return {
+    subject: `${inviter} invited you to ${project}`,
+    text:
+      `${inviter} invited you to work on ${project} in ${BRAND.name}: comments pinned right on the staging site.\n\n` +
+      `Join the project:\n${invite.url}\n\nThe link works once and expires in 7 days. If you did not expect it, ignore this email.\n`,
+  };
+}
+
+/**
+ * Makes a one-time invite link and, with an email, sends it there. Mail that cannot be sent
+ * is reported, not thrown: the link works all the same and can be passed on by hand.
+ */
+export async function createInvite(
+  env: Env,
+  project: { id: string; name: string },
+  userId: string,
+  email: string | null,
+): Promise<CreateInviteResponse> {
+  const { members } = await loadTeam(env, userId, project.id);
+  if (email) {
+    if (members.some((m) => m.email.toLowerCase() === email)) {
+      throw new ApiFailure('validation', 'This person is already on the project');
+    }
+    const sent = await env.DB.prepare(
+      'SELECT COUNT(*)::int AS n FROM project_invites WHERE created_by = ? AND email IS NOT NULL AND created_at > ?',
+    )
+      .bind(userId, isoIn(-60 * 60 * 1000))
+      .first<{ n: number }>();
+    if ((sent?.n ?? 0) >= INVITE_MAILS_PER_HOUR) throw new ApiFailure('rate_limited', 'Too many invites, try again in an hour');
+  }
+  const pending = await env.DB.prepare(
+    `SELECT COUNT(*)::int AS n FROM project_invites
+      WHERE project_id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ? AND email IS DISTINCT FROM ?::text`,
+  )
+    .bind(project.id, nowIso(), email)
+    .first<{ n: number }>();
+  if ((pending?.n ?? 0) >= MAX_PENDING_INVITES) {
+    throw new ApiFailure('rate_limited', 'Too many open invites. Revoke some first.');
+  }
+
+  const token = randomToken();
+  const id = crypto.randomUUID();
+  const url = `${env.DASHBOARD_URL.replace(/\/$/, '')}/invite/${token}`;
+  const insert = env.DB.prepare(
+    'INSERT INTO project_invites (id, project_id, token_hash, url_enc, created_by, expires_at, email) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).bind(id, project.id, await sha256Hex(token), await encryptText(url, env.JWT_SECRET), userId, isoIn(INVITE_TTL_MS), email);
+  // A second invite to the same address takes the place of the first.
+  const replace = env.DB.prepare(
+    'UPDATE project_invites SET revoked_at = ? WHERE project_id = ? AND email = ? AND accepted_at IS NULL AND revoked_at IS NULL',
+  ).bind(nowIso(), project.id, email);
+  await env.DB.batch(email ? [replace, insert] : [insert]);
+
+  let emailed = false;
+  if (email) {
+    const inviterName = members.find((m) => m.me)?.name ?? BRAND.name;
+    try {
+      await sendMail(env, { to: [email], ...inviteMail({ projectName: project.name, inviterName, url }) });
+      emailed = true;
+    } catch (error) {
+      console.error('[invite] email failed', error);
+    }
+  }
+  const team = await loadTeam(env, userId, project.id);
+  const invite = team.invites.find((i) => i.id === id);
+  if (!invite) throw new Error('Created invite missing');
+  return { invite, team, emailed };
+}

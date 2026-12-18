@@ -785,7 +785,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           onClose={() => setRemoving(null)}
         />
       )}
-      {dialog === 'share' && <ShareDialog loadLink={loadShareLink} viewers={viewers} onClose={() => setDialog(null)} />}
+      {dialog === 'share' && <ShareDialog ask={isMember ? api.ask : null} loadLink={loadShareLink} viewers={viewers} onClose={() => setDialog(null)} />}
       {(dialog === 'profile' || dialog === 'join') && (
         <ProfileDialog
           joining={dialog === 'join'}

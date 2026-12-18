@@ -66,7 +66,8 @@ type Ping = {
   pageUrl: string;
 };
 
-const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
+/** Names and text in a mail stay on one line, so nobody can shape the mail with them. */
+export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 export function mentionMail(
   ping: { projectName: string; authorName: string; body: string; number: number },

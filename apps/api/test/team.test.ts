@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { anchor, context, dash, signIn, STAGING, widget } from './helpers';
+import { anchor, context, dash, MAIL_LOG, signIn, STAGING, widget } from './helpers';
 
 // Project invites (one-time links into one project) and "resolved by" on threads.
 
@@ -13,6 +14,7 @@ let project: { id: string; publicKey: string };
 let other: { id: string };
 let devUserId: string;
 
+const notices = (email: string) => readFileSync(MAIL_LOG, 'utf8').split('\n').filter((l) => l.includes(`notice to=${email} `));
 const tokenOf = (url: string) => url.split('/invite/')[1] ?? '';
 
 beforeAll(async () => {
@@ -89,6 +91,62 @@ describe('invites', () => {
     expect(revoked.body.invites).toHaveLength(0);
     expect((await dash('POST', `/invites/${tokenOf(created.body.invite.url)}/accept`, stranger)).status).toBe(400);
     expect((await dash('GET', `/projects/${project.id}`, stranger)).status).toBe(403);
+  });
+});
+
+describe('invites by email', () => {
+  const q = (path: string) => `${path}?projectKey=${project.publicKey}`;
+  const memberToken = async (session: string) =>
+    (await dash('POST', '/widget/member-token', session, { projectKey: project.publicKey, origin: STAGING })).body.token as string;
+  const invite = (session: string, email: string) => dash('POST', `/projects/${project.id}/invites`, session, { email });
+
+  it('a member invites by email, and the link in it lets that person in', async () => {
+    const res = await invite(dev, ' New.Dev@Example.com ');
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ emailed: true, invite: { email: 'new.dev@example.com' } });
+    expect(notices('new.dev@example.com')).toHaveLength(1);
+    expect(notices('new.dev@example.com')[0]).toContain('Dana Dev invited you to Team');
+    expect((await invite(stranger, 'x@example.com')).status).toBe(403);
+    expect((await invite(dev, 'not-an-email')).status).toBe(400);
+    expect((await invite(dev, 'team-owner@example.com')).body.error.message).toBe('This person is already on the project');
+  });
+
+  it('a second invite replaces the first; a member sees and revokes only their own', async () => {
+    const first = (await invite(dev, 'new.dev@example.com')).body;
+    expect(first.team.invites).toHaveLength(1);
+    const theirs = (await invite(owner, 'other@example.com')).body;
+    expect(theirs.team.invites.map((i: { email: string }) => i.email).sort()).toEqual(['new.dev@example.com', 'other@example.com']);
+    const mine = await dash('DELETE', `/projects/${project.id}/invites/${theirs.invite.id}`, dev);
+    expect(mine.body.invites.map((i: { email: string }) => i.email)).toEqual(['new.dev@example.com']);
+    expect((await dash('GET', `/invites/${tokenOf(theirs.invite.url)}`, undefined)).body.status).toBe('valid');
+    await dash('DELETE', `/projects/${project.id}/invites/${theirs.invite.id}`, owner);
+    expect((await dash('GET', `/invites/${tokenOf(theirs.invite.url)}`, undefined)).body.status).toBe('revoked');
+  });
+
+  it('works from the widget for members, without giving links or emails to clients', async () => {
+    const token = await memberToken(dev);
+    const sent = await widget('POST', q('/team/invites'), token, { email: 'from-site@example.com' });
+    expect(sent.status).toBe(201);
+    expect(sent.body.emailed).toBe(true);
+    expect(JSON.stringify(sent.body)).not.toContain('/invite/');
+    expect((await widget('POST', q('/team/invites'), token, {})).status).toBe(400);
+    const team = await widget('GET', q('/team'), token);
+    expect(team.body.members.map((m: { email: string }) => m.email)).toEqual(['team-owner@example.com', 'team-dev@example.com']);
+    expect(JSON.stringify(team.body)).not.toContain('/invite/');
+
+    const link = await dash('POST', `/projects/${project.id}/review-links`, owner, { label: 'c', targetUrl: `${STAGING}/t/` });
+    const guest = (await widget('POST', '/guest/session', undefined, { projectKey: project.publicKey, reviewToken: link.body.token })).body.token;
+    expect((await widget('GET', q('/team'), guest)).status).toBe(403);
+    expect((await widget('POST', q('/team/invites'), guest, { email: 'a@example.com' })).status).toBe(403);
+    expect((await widget('GET', q('/team'), undefined)).status).toBe(401);
+  });
+
+  it('stops after twenty emails an hour, revoked invites included', async () => {
+    let last = 201;
+    for (let i = 0; i < 20 && last === 201; i++) last = (await invite(dev, 'again@example.com')).status;
+    expect(last).toBe(429);
+    // Three were sent in the tests above.
+    expect(notices('again@example.com')).toHaveLength(17);
   });
 });
 
@@ -169,11 +227,14 @@ describe('in review', () => {
 
 describe('removing people', () => {
   it('the owner removes a member, who then loses access', async () => {
+    const kept = (await dash('GET', `/projects/${project.id}/team`, dev)).body.invites[0];
     const removed = await dash('DELETE', `/projects/${project.id}/members/${devUserId}`, owner);
     expect(removed.status).toBe(200);
     expect(removed.body.members).toHaveLength(1);
     expect((await dash('GET', `/projects/${project.id}`, dev)).status).toBe(403);
     const token = await dash('POST', '/widget/member-token', dev, { projectKey: project.publicKey, origin: STAGING });
     expect(token.status).toBe(403);
+    // An invite they sent does not let them back in.
+    expect((await dash('POST', `/invites/${tokenOf(kept.url)}/accept`, dev)).status).toBe(400);
   });
 });

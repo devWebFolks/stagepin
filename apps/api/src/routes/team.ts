@@ -1,132 +1,55 @@
 import { Hono } from 'hono';
 import {
+  CreateInviteSchema,
   InviteTokenSchema,
   type AcceptInviteResponse,
   type CreateInviteResponse,
   type InvitePreviewResponse,
-  type ProjectInviteDTO,
-  type ProjectMemberDTO,
   type ProjectTeamResponse,
 } from '@stagepin/shared/schemas';
 import { requireSession } from '../auth';
-import { decryptText, encryptText, isoIn, nowIso, randomToken, sha256Hex } from '../crypto';
-import type { AppEnv, Env, SessionUser } from '../env';
+import { nowIso, sha256Hex } from '../crypto';
+import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
-import type { Ctx } from '../http';
+import { parse, readJson, type Ctx } from '../http';
 import { avatarPath, memberName } from '../profile';
-import { requireOwnerProject, requireProjectAccess } from '../projects';
-
-/** An invite link works once and for a week. */
-export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-/** Pending invites per project, so a leaked session cannot mint links without end. */
-const MAX_PENDING_INVITES = 20;
+import { requireProjectAccess } from '../projects';
+import { createInvite, loadTeam } from '../team';
 
 export const teamRoutes = new Hono<AppEnv>();
 
 const session = (c: Ctx) => requireSession(c.env, c.req.header('Authorization'));
 const param = (c: Ctx, name: string) => c.req.param(name) ?? '';
 
-type MemberRow = {
-  user_id: string;
-  email: string;
-  display_name: string | null;
-  avatar_updated_at: string | null;
-  role: 'owner' | 'member';
-  joined_at: string;
-};
-
-async function loadTeam(env: Env, user: SessionUser, projectId: string, owner: boolean): Promise<ProjectTeamResponse> {
-  // The owner is the workspace owner of the project; everyone else came in by invite.
-  const { results: members } = await env.DB.prepare(
-    `SELECT u.id AS user_id, u.email, u.display_name, u.avatar_updated_at, 'owner' AS role, p.created_at AS joined_at
-       FROM projects p
-       JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.role = 'owner'
-       JOIN users u ON u.id = m.user_id
-      WHERE p.id = ?
-     UNION ALL
-     SELECT u.id, u.email, u.display_name, u.avatar_updated_at, 'member', pm.created_at
-       FROM project_members pm JOIN users u ON u.id = pm.user_id
-      WHERE pm.project_id = ?
-     ORDER BY role DESC, joined_at ASC`,
-  )
-    .bind(projectId, projectId)
-    .all<MemberRow>();
-
-  let invites: ProjectInviteDTO[] = [];
-  if (owner) {
-    const { results } = await env.DB.prepare(
-      `SELECT id, url_enc, created_at, expires_at FROM project_invites
-        WHERE project_id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?
-        ORDER BY created_at DESC`,
-    )
-      .bind(projectId, nowIso())
-      .all<{ id: string; url_enc: string; created_at: string; expires_at: string }>();
-    invites = await Promise.all(
-      results.map(async (r) => ({
-        id: r.id,
-        url: await decryptText(r.url_enc, env.JWT_SECRET),
-        createdAt: r.created_at,
-        expiresAt: r.expires_at,
-      })),
-    );
-  }
-
-  return {
-    members: members.map(
-      (m): ProjectMemberDTO => ({
-        userId: m.user_id,
-        name: memberName(m.email, m.display_name),
-        email: m.email,
-        avatarUrl: avatarPath(m.user_id, m.avatar_updated_at),
-        role: m.role,
-        joinedAt: m.joined_at,
-        me: m.user_id === user.userId,
-      }),
-    ),
-    invites,
-  };
-}
-
-// Everyone on the project sees who else is on it; only the owner sees pending invite links.
+// Everyone on the project sees who else is on it; a member sees only the invites they sent.
 teamRoutes.get('/projects/:id/team', async (c) => {
   const user = await session(c);
   const project = await requireProjectAccess(c.env, user, param(c, 'id'));
-  return c.json<ProjectTeamResponse>(await loadTeam(c.env, user, project.id, project.role === 'owner'));
+  return c.json<ProjectTeamResponse>(await loadTeam(c.env, user.userId, project.id));
 });
 
+// Anyone on the project invites by email; a link for nobody in particular is the owner's to make.
 teamRoutes.post('/projects/:id/invites', async (c) => {
   const user = await session(c);
-  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
+  const hasBody = c.req.header('Content-Type')?.includes('json');
+  const { email } = hasBody ? parse(CreateInviteSchema, await readJson(c)) : {};
+  if (!email && project.role !== 'owner') throw new ApiFailure('forbidden', 'Only the project owner can make invite links');
   if (project.archivedAt) throw new ApiFailure('validation', 'Restore the project before inviting people');
-  const pending = await c.env.DB.prepare(
-    'SELECT COUNT(*) AS n FROM project_invites WHERE project_id = ? AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?',
-  )
-    .bind(project.id, nowIso())
-    .first<{ n: number }>();
-  if (Number(pending?.n ?? 0) >= MAX_PENDING_INVITES) {
-    throw new ApiFailure('rate_limited', 'Too many open invite links. Revoke some first.');
-  }
-  const token = randomToken();
-  const id = crypto.randomUUID();
-  const url = `${c.env.DASHBOARD_URL.replace(/\/$/, '')}/invite/${token}`;
-  await c.env.DB.prepare(
-    'INSERT INTO project_invites (id, project_id, token_hash, url_enc, created_by, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
-  )
-    .bind(id, project.id, await sha256Hex(token), await encryptText(url, c.env.JWT_SECRET), user.userId, isoIn(INVITE_TTL_MS))
-    .run();
-  const team = await loadTeam(c.env, user, project.id, true);
-  const invite = team.invites.find((i) => i.id === id);
-  if (!invite) throw new Error('Created invite missing');
-  return c.json<CreateInviteResponse>({ invite, team }, 201);
+  return c.json<CreateInviteResponse>(await createInvite(c.env, project, user.userId, email ?? null), 201);
 });
 
+// The owner revokes any invite, a member the ones they sent.
 teamRoutes.delete('/projects/:id/invites/:inviteId', async (c) => {
   const user = await session(c);
-  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
-  await c.env.DB.prepare('UPDATE project_invites SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ? AND project_id = ?')
-    .bind(nowIso(), param(c, 'inviteId'), project.id)
+  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
+  const owner = project.role === 'owner';
+  await c.env.DB.prepare(
+    `UPDATE project_invites SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ? AND project_id = ? ${owner ? '' : 'AND created_by = ?'}`,
+  )
+    .bind(nowIso(), param(c, 'inviteId'), project.id, ...(owner ? [] : [user.userId]))
     .run();
-  return c.json<ProjectTeamResponse>(await loadTeam(c.env, user, project.id, true));
+  return c.json<ProjectTeamResponse>(await loadTeam(c.env, user.userId, project.id));
 });
 
 // The owner removes a member; a member may remove themselves ("Leave project").
@@ -141,8 +64,14 @@ teamRoutes.delete('/projects/:id/members/:userId', async (c) => {
     .bind(project.id, target)
     .run();
   if (!res.meta.changes) throw new ApiFailure('validation', 'That person is not an invited member of this project');
+  // Their open invites go too, or a link they kept would let them back in.
+  await c.env.DB.prepare(
+    'UPDATE project_invites SET revoked_at = ? WHERE project_id = ? AND created_by = ? AND accepted_at IS NULL AND revoked_at IS NULL',
+  )
+    .bind(nowIso(), project.id, target)
+    .run();
   if (target === user.userId) return c.body(null, 204);
-  return c.json<ProjectTeamResponse>(await loadTeam(c.env, user, project.id, true));
+  return c.json<ProjectTeamResponse>(await loadTeam(c.env, user.userId, project.id));
 });
 
 type InviteRow = {

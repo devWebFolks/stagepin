@@ -2,7 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { commentOn, DASHBOARD, DEV_EMAIL, openThread, pickFilter, showPanel, signInDashboard, widgetSignIn } from './helpers';
 
 // Invites: the owner creates a one-time link in the Team tab, a developer joins the one
-// project with it, works in the widget, and everyone sees who resolved a thread.
+// project with it, invites by email from Share, works in the widget, and everyone sees who resolved a thread.
 // SHOTS=<dir> also saves screenshots for review.
 
 test.describe.configure({ mode: 'serial' });
@@ -66,6 +66,25 @@ test('a developer opens the link, signs in and joins that project', async () => 
   await expect(join.getByRole('button', { name: 'Create invite link' })).toHaveCount(0);
   await expect(join.getByRole('listitem').filter({ hasText: TEAMMATE })).toContainText('Member');
   await shot(join, 'team-member');
+  // Share is where a member invites: by email.
+  await join.getByRole('button', { name: 'Share' }).click();
+  const share = join.getByRole('dialog', { name: /^Share/ });
+  await share.getByLabel('Invite to the team').fill('third@stagepin.local');
+  await share.getByRole('button', { name: 'Invite', exact: true }).click();
+  await expect(join.getByText('Invite sent to third@stagepin.local')).toBeVisible();
+  const team = share.getByRole('list', { name: 'Team' });
+  await expect(team.getByRole('listitem').filter({ hasText: DEV_EMAIL })).toContainText('Owner');
+  await expect(team.getByRole('listitem').filter({ hasText: 'third@stagepin.local' })).toContainText('Invited');
+  await expect(share.getByTestId('main-link')).toHaveValue(/[?&]review=/);
+  await shot(join, 'dashboard-share');
+  await share.getByRole('button', { name: 'Revoke the invite to third@stagepin.local' }).click();
+  await expect(team.getByRole('listitem').filter({ hasText: 'third@stagepin.local' })).toHaveCount(0);
+  await join.setViewportSize({ width: 320, height: 640 });
+  expect(await share.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await expect.poll(async () => (await share.boundingBox())!.x).toBeGreaterThanOrEqual(8);
+  await shot(join, 'dashboard-share-320');
+  await join.setViewportSize({ width: 1280, height: 800 });
+  await join.keyboard.press('Escape');
 
   // The link worked once.
   await join.goto(`${DASHBOARD}/projects`);

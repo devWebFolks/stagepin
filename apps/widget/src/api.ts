@@ -130,6 +130,9 @@ export class WidgetApi {
     return this.change('POST', '/comments', { ...input, projectKey: this.projectKey });
   }
 
+  /** For the team's part of the Share dialog, which is a bundle of its own. */
+  ask = <T>(method: string, path: string, body?: unknown): Promise<T> => this.request(method, this.withKey(path), body);
+
   private withKey(path: string): string {
     return `${path}?${new URLSearchParams({ projectKey: this.projectKey }).toString()}`;
   }

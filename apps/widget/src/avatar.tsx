@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import type { ViewerDTO } from '@stagepin/shared/schemas';
 import { avatarColor, initial } from './initial';
 
 /** Full URL of an avatar path from the API (`/v1/avatars/...`). */
@@ -19,6 +20,19 @@ export function Avatar({ name, src }: { name: string; src?: string | null | unde
   return (
     <span class="avatar" style={{ background: avatarColor(name) }} aria-hidden="true">
       {initial(name)}
+    </span>
+  );
+}
+
+export function viewerName(v: ViewerDTO): string {
+  return v.name ?? 'Guest';
+}
+
+/** An avatar with a green dot while the person has the site open. */
+export function ViewerAvatar({ viewer: v }: { viewer: ViewerDTO }) {
+  return (
+    <span class={`viewer${v.online ? ' online' : ''}`}>
+      <Avatar name={viewerName(v)} src={v.avatarUrl} />
     </span>
   );
 }

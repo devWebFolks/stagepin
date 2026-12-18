@@ -1,4 +1,4 @@
-// Minimal static server for fixtures/ plus the built widget at /review.js and /review-capture.js.
+// Minimal static server for fixtures/ plus the built widget at /review.js and the bundles it loads on demand.
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
@@ -14,7 +14,7 @@ createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', 'http://localhost');
     let file;
-    if (/^\/review(-capture|-heic)?\.js$/.test(url.pathname)) {
+    if (/^\/review(-capture|-heic|-share)?\.js$/.test(url.pathname)) {
       file = join(widgetDist, url.pathname.slice(1));
     } else {
       file = normalize(join(fixtures, decodeURIComponent(url.pathname)));

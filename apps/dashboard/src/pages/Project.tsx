@@ -11,15 +11,15 @@ import { Team } from './project-team';
 import { ErrorText, PageHeader, TableSkeleton } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { errorText } from '@/lib/errors';
 import { isInstalled, siteUrl } from '@/lib/install';
 
 export type Tab = 'comments' | 'team' | 'settings';
 
-/** `share` opens the Share popover straight away, for the old Sharing tab's address. */
+/** `share` opens the Share dialog straight away, for the old Sharing tab's address. */
 export function ProjectPage({ id, tab, share = false }: { id: string; tab: Tab; share?: boolean }) {
   const [project, setProject] = useState<ProjectDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,15 +67,15 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: Tab; 
             !project.archivedAt && (
               <div className="flex flex-wrap gap-2">
                 <OpenSite hosts={project.allowedHosts} />
-                <Popover open={shareOpen} onOpenChange={setShareOpen}>
-                  <PopoverTrigger render={<Button />}>
+                <Dialog open={shareOpen} onOpenChange={setShareOpen}>
+                  <DialogTrigger render={<Button />}>
                     <Share2Icon data-icon="inline-start" />
                     Share
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="w-[min(26rem,calc(100vw-2rem))] gap-3 p-4">
+                  </DialogTrigger>
+                  <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 sm:max-w-lg *:min-w-0">
                     <Sharing project={project} />
-                  </PopoverContent>
-                </Popover>
+                  </DialogContent>
+                </Dialog>
               </div>
             )
           }

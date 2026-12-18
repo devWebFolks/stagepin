@@ -1,8 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import type { ViewerDTO } from '@stagepin/shared/schemas';
-import { Avatar } from './avatar';
-import { viewerName, ViewerAvatar } from './dialogs';
+import { Avatar, ViewerAvatar, viewerName } from './avatar';
 import { Menu } from './menu';
 import { useMorph } from './morph';
 import { PhoneIcon } from './stage';

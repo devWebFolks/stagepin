@@ -27,7 +27,7 @@ import { formatDay, formatRelative } from '@/lib/format';
 
 /**
  * The Team tab: who works on the project and, for the owner, one-time invite links.
- * Links are copied and sent by hand, since sign-in mail only reaches the owner for now.
+ * Links are copied and sent by hand; invites by email are in the Share dialog.
  */
 export function Team({ project }: { project: ProjectDTO }) {
   const [team, setTeam] = useState<ProjectTeamResponse | null>(null);
@@ -119,7 +119,7 @@ function Invites({
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <Input readOnly value={invite.url ?? ''} aria-label="Invite link" className="h-8 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
                   <span className="text-xs text-muted-foreground">
-                    Not used yet · expires {formatRelative(invite.expiresAt)}
+                    {invite.email ? `Sent to ${invite.email} · ` : ''}Not used yet · expires {formatRelative(invite.expiresAt)}
                   </span>
                 </div>
                 <div className="flex gap-2">
@@ -204,7 +204,7 @@ function Members({
           ))}
         </ul>
         {owner && team.members.length === 1 && (
-          <p className="text-sm text-muted-foreground">Only you so far. Create an invite link above to add a developer.</p>
+          <p className="text-sm text-muted-foreground">Only you so far. Invite a developer by email from Share, or create a link above.</p>
         )}
         {error && <ErrorText>{error}</ErrorText>}
       </CardContent>

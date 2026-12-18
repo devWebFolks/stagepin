@@ -658,14 +658,9 @@ img.avatar { object-fit: cover; background: var(--line); }
 .modal-body h2 { margin-bottom: 4px; font-size: 18px; }
 .join .btn { flex: 1; }
 .modal .join .muted { margin-top: 16px; }
-.copy-row { display: flex; gap: 8px; margin-top: 4px; }
-.copy-row input { flex: 1; min-width: 0; margin-top: 0 !important; text-overflow: ellipsis; }
+/* Room for a link and a few people, so that little moves when they arrive. */
+.share { min-height: 180px; }
 .modal p.muted { margin: 0; font-size: 13px; }
-.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.people li { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.person { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
-.person .author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.person .time { font-size: 12px; }
 .empty { padding: 24px 16px; color: var(--muted); overflow-wrap: anywhere; }
 .empty p { margin: 0 0 12px; }
 .empty .btn { color: var(--ink); }

@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { browseMode, commentMode, commentsButton, createReviewLink, DEV_EMAIL, modeSwitch, signInDashboard, widgetSignIn, joinAsGuest } from './helpers';
 
 // The bar along the bottom in Comment mode: comments, people, sharing, the account.
@@ -7,6 +7,13 @@ test.describe.configure({ mode: 'serial' });
 
 let member: BrowserContext;
 let reviewUrl: string;
+
+/** SHOTS=<dir> also saves screenshots for review. */
+async function shot(page: Page, name: string) {
+  if (!process.env.SHOTS) return;
+  await page.waitForTimeout(400); // past the dialog's entrance
+  await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+}
 
 test.beforeAll(async ({ browser }) => {
   member = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -125,6 +132,7 @@ test('people on the site see each other in the bar; Share copies a link that wor
   const share = page.getByRole('dialog', { name: 'Share' });
   await expect(share.getByRole('list', { name: 'Viewed by' })).toContainText('Boss');
   await expect(share).not.toContainText('boss@client.example');
+  await expect(share.getByText('Anyone with the link can comment', { exact: true })).toBeVisible();
   await share.getByRole('button', { name: 'Copy link' }).click();
   await expect(share.getByRole('button', { name: 'Copied' })).toBeVisible();
   const link = await page.evaluate(() => navigator.clipboard.readText());
@@ -140,6 +148,56 @@ test('people on the site see each other in the bar; Share copies a link that wor
   await opened.goto(link);
   await expect(modeSwitch(opened)).toBeVisible();
   await fresh.close();
+});
+
+test('in Share a member invites by email and sees the team; a client gets only the link', async ({ browser }) => {
+  const page = await member.newPage();
+  await page.goto('/plain/');
+  await commentMode(page);
+  await page.getByRole('button', { name: 'Share' }).click();
+  const share = page.getByRole('dialog', { name: 'Share' });
+  const team = share.getByRole('list', { name: 'Team' });
+  await expect(team.getByRole('listitem').filter({ hasText: DEV_EMAIL })).toContainText('YouOwner');
+  await share.getByLabel('Invite to the team').fill('colleague@stagepin.local');
+  await share.getByRole('button', { name: 'Invite', exact: true }).click();
+  await expect(share.getByText('Invite sent to colleague@stagepin.local')).toBeVisible();
+  await expect(team.getByRole('listitem').filter({ hasText: 'colleague@stagepin.local' })).toContainText('Invited');
+  await shot(page, 'widget-share-member');
+
+  await share.getByLabel('Invite to the team').fill(DEV_EMAIL);
+  await share.getByRole('button', { name: 'Invite', exact: true }).click();
+  await expect(share.getByRole('alert')).toHaveText('This person is already on the project');
+
+  // No mail went out: the link is there to send by hand.
+  await page.route('**/v1/team/invites**', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const res = await route.fetch();
+    const body = await res.json();
+    await route.fulfill({ response: res, json: { ...body, emailed: false, invite: { ...body.invite, url: 'https://example.com/invite/abc' } } });
+  });
+  await share.getByLabel('Invite to the team').fill('nomail@stagepin.local');
+  await share.getByRole('button', { name: 'Invite', exact: true }).click();
+  await expect(share.getByRole('textbox', { name: 'Invite link' })).toHaveValue('https://example.com/invite/abc');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await shot(page, 'widget-share-unsent-320');
+  const box = (await share.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  expect(await share.locator('.modal-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.close();
+
+  const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const theirs = await guest.newPage();
+  await theirs.goto(reviewUrl);
+  await joinAsGuest(theirs, 'Client', 'client@client.example');
+  await theirs.getByRole('button', { name: 'Share' }).click();
+  const simple = theirs.getByRole('dialog', { name: 'Share' });
+  await expect(simple.getByText('Anyone with the link can comment', { exact: true })).toBeVisible();
+  await expect(simple.getByRole('button', { name: 'Copy link' })).toBeEnabled();
+  await expect(simple.getByLabel('Invite to the team')).toHaveCount(0);
+  await expect(simple).not.toContainText('@');
+  await shot(theirs, 'widget-share-client');
+  await guest.close();
 });
 
 test('the bar fits from a small phone to a laptop', async () => {

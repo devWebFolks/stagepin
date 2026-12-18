@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import {
   BootRequestSchema,
+  CreateInviteSchema,
   CreateCommentSchema,
   SCREENSHOT_MAX_BYTES,
   UpdateCommentSchema,
@@ -13,11 +14,13 @@ import {
   ProjectKeySchema,
   type BootResponse,
   type CreateCommentResponse,
+  type CreateInviteResponse,
   type GuestMeResponse,
   type GuestSessionResponse,
   type ListCommentsResponse,
   type ListPagesResponse,
   type PeopleResponse,
+  type ProjectTeamResponse,
   SHARE_LINK_LABEL,
   type ShareTokenResponse,
   type ViewersResponse,
@@ -50,6 +53,7 @@ import { parse, readJson, setCors, type Ctx } from '../http';
 import { markWidgetSeen, requireWidgetProject } from '../projects';
 import { listPeople, mentionedPeople, notifyMentioned, personDto } from '../people';
 import { notifySlack } from '../slack';
+import { createInvite, loadTeam } from '../team';
 import { listViewers, markViewing } from '../viewers';
 
 /** A comment the caller may act on. */
@@ -169,6 +173,33 @@ widgetRoutes.get('/people', async (c) => {
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
   const viewer = authorOf(principal);
   return c.json<PeopleResponse>({ people: (await listPeople(c.env, project)).map((p) => personDto(p, viewer)) });
+});
+
+/** The team's emails and invites are for members only: a client must not see them. */
+async function teamMember(c: Ctx) {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  if (principal.kind !== 'member') throw new ApiFailure('forbidden', 'Only the team can do this');
+  return { project, userId: principal.userId };
+}
+
+/** For the staging site: invites by email only, and no links, which would let anyone holding them in. */
+const withoutLinks = ({ members, invites }: ProjectTeamResponse): ProjectTeamResponse => ({
+  members,
+  invites: invites.filter((i) => i.email).map((i) => ({ ...i, url: null })),
+});
+
+widgetRoutes.get('/team', async (c) => {
+  const { project, userId } = await teamMember(c);
+  return c.json<ProjectTeamResponse>(withoutLinks(await loadTeam(c.env, userId, project.id)));
+});
+
+widgetRoutes.post('/team/invites', async (c) => {
+  const { project, userId } = await teamMember(c);
+  const { email } = parse(CreateInviteSchema.required(), await readJson(c));
+  const { invite, team, emailed } = await createInvite(c.env, project, userId, email);
+  // The link comes back only when there is no other way to pass it on.
+  return c.json<CreateInviteResponse>({ invite: emailed ? { ...invite, url: null } : invite, team: withoutLinks(team), emailed }, 201);
 });
 
 widgetRoutes.get('/comments', async (c) => {
