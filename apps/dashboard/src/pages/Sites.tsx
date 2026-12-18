@@ -6,6 +6,7 @@ import { normalizeHost, type ProjectDTO, type ProjectResponse } from '@stagepin/
 import { api } from '../api';
 import { navigate } from '../router';
 import { AppLink } from '@/components/app-link';
+import { WebsiteWithPin } from '@/components/illustrations';
 import { CardsSkeleton, EmptyState, ErrorText, PageHeader } from '@/components/page';
 import { SITE_GRID, SiteCard, SiteMarks, SiteStatus } from '@/components/site-card';
 import { SitePreview } from '@/components/site-preview';
@@ -122,23 +123,35 @@ export function SitesPage() {
     .sort(COMPARE[prefs.sort]);
 
   const menu = (site: ProjectDTO) => <SiteMenu site={site} onRename={() => setDialog({ mode: 'rename', site })} onArchive={() => setToArchive(site)} />;
-  const newSite = (
-    <Button size="lg" onClick={() => setDialog({ mode: 'create' })}>
-      <PlusIcon data-icon="inline-start" />
-      New site
-    </Button>
-  );
 
   return (
     <section className="flex flex-col gap-6">
-      <PageHeader title="Sites" action={active.length > 0 && newSite} />
+      <PageHeader
+        title="Sites"
+        action={
+          active.length > 0 && (
+            <Button size="lg" onClick={() => setDialog({ mode: 'create' })}>
+              <PlusIcon data-icon="inline-start" />
+              New site
+            </Button>
+          )
+        }
+      />
       {(actionError ?? error) && <ErrorText>{actionError ?? error}</ErrorText>}
       {sites === null ? (
         !error && <CardsSkeleton />
       ) : active.length === 0 ? (
-        <EmptyState icon={<LayoutGridIcon />} title="Add your first site" action={newSite}>
-          Put one line of code on the staging site, send your client the link, and their comments land here, pinned to the page.
-        </EmptyState>
+        <div className="flex min-h-[calc(100svh-12rem)] flex-col items-center justify-center py-8 text-center">
+          <WebsiteWithPin className="w-56 sm:w-64" />
+          <h2 className="mt-6 text-xl font-semibold tracking-tight">Add your first website</h2>
+          <p className="mt-2 max-w-md text-balance text-muted-foreground">
+            Put one line of code on the staging site, send your client the link, and their comments land here, pinned to the page.
+          </p>
+          <Button size="lg" className="mt-6" onClick={() => setDialog({ mode: 'create' })}>
+            <PlusIcon data-icon="inline-start" />
+            Add new website
+          </Button>
+        </div>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">

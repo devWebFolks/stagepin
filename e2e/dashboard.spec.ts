@@ -66,7 +66,7 @@ async function addSite(name: string, host: string, look?: { title: string; colou
 }
 
 test.beforeAll(async ({ browser }) => {
-  member = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  member = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 });
   member.setDefaultTimeout(8000);
   await signInDashboard(member, EMAIL, IP);
   token = await dashboardSession(member);
@@ -77,9 +77,17 @@ test.afterAll(() => member.close());
 
 test('without sites the page offers the first one', async () => {
   await page.goto(`${DASHBOARD}/projects`);
-  await expect(page.getByText('Add your first site')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'New site' })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Add your first website' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New site' })).toHaveCount(0);
   await shot('sites-empty');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await noSidewaysScroll();
+  await shot('sites-empty-320');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: 'Add new website' }).click();
+  await expect(page.getByRole('dialog', { name: 'New site' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('a card shows the picture of the site and where it stands', async () => {
