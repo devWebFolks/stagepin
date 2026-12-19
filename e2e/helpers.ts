@@ -232,3 +232,22 @@ export async function openThread(page: Page, number: number): Promise<Locator> {
   await expect(thread).toBeVisible();
   return thread;
 }
+
+/** Clickable things on screen, the widget's included, that do not show a hand (or a zoom) under the mouse. */
+export const withoutHand = (page: Page) =>
+  page.evaluate(() => {
+    const clickable =
+      'a[href], button, summary, select, [role=button], [role=checkbox], [role=switch], [role=tab], [role=option], [role^=menuitem], label:has(+ [role=switch])';
+    const off = ':disabled, [aria-disabled=true], [data-disabled]';
+    const wrong: string[] = [];
+    const look = (root: Document | ShadowRoot) => {
+      for (const el of root.querySelectorAll<HTMLElement>('*')) {
+        if (el.shadowRoot) look(el.shadowRoot);
+        if (!el.matches(clickable) || el.matches(off) || !el.checkVisibility()) continue;
+        const { cursor } = getComputedStyle(el);
+        if (!/^(pointer|zoom-in|zoom-out)$/.test(cursor)) wrong.push(`${cursor}: ${el.outerHTML.slice(0, 120)}`);
+      }
+    };
+    look(document);
+    return wrong;
+  });

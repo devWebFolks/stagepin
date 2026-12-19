@@ -28,6 +28,8 @@ export const STYLES = `
 }
 *, *::before, *::after { box-sizing: border-box; }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:disabled { cursor: default; }
+select { cursor: pointer; }
 /* 16 px inputs stop iOS Safari from zooming the page on focus. */
 @media (pointer: coarse) {
   textarea, input { font-size: 16px; }

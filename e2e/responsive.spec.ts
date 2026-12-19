@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { browseMode, commentMode, commentOn, DEV_EMAIL, modeSwitch, showPanel, signInDashboard, STAGING, widgetSignIn } from './helpers';
+import { browseMode, commentMode, commentOn, DEV_EMAIL, modeSwitch, showPanel, signInDashboard, STAGING, widgetSignIn, withoutHand } from './helpers';
 
 // The responsive view: the page in a frame as wide as a phone or a tablet, with the bar and
 // the sidebar outside it, and the pins and threads inside.
@@ -39,6 +39,8 @@ test('the page opens in a frame at the width of a phone, and one bar and one sid
   await expect(inside().getByRole('complementary', { name: 'Comments' })).toHaveCount(0);
   await expect(page.locator(`[data-pin-number="${desktop}"]`)).toHaveCount(0);
   await expect(card(desktop)).toBeVisible();
+  // The bar, the sidebar and the list of devices.
+  expect(await withoutHand(page)).toEqual([]);
 });
 
 test('buttons, the list, the field, the keyboard and the edge change the width', async () => {

@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { API, DASHBOARD, dashboardSession, signInDashboard, STAGING } from './helpers';
+import { API, DASHBOARD, dashboardSession, signInDashboard, STAGING, withoutHand } from './helpers';
 
 // The dashboard's own pages: the sites as cards and as a list, the sidebar, the archive,
 // billing and the person's settings. Uses an account of its own, with sites made through the API.
@@ -99,6 +99,7 @@ test('a card shows the picture of the site and where it stands', async () => {
   await expect(card('Northwind Coffee').locator('img')).toBeVisible();
   await expect(card('Halden Architects')).toContainText('1 open comment');
   await expect(card('Lumen Health')).toContainText('Finish setup');
+  expect(await withoutHand(page)).toEqual([]);
   await card('Northwind Coffee').hover();
   await expect(card('Northwind Coffee').getByRole('link', { name: 'Open site' })).toHaveAttribute('href', 'https://northwind.webflow.io/?stagepin=signin');
   await shot('sites-grid');
@@ -130,6 +131,8 @@ test('search, order and the view', async () => {
   await show.getByRole('button', { name: 'All' }).click();
 
   await page.getByRole('combobox', { name: 'Sort by' }).click();
+  await expect(page.getByRole('option', { name: 'Name' })).toBeVisible();
+  expect(await withoutHand(page)).toEqual([]);
   await page.getByRole('option', { name: 'Name' }).click();
   await expect(page.getByRole('article').first()).toContainText('Halden Architects');
   const view = page.getByRole('group', { name: 'View' });
@@ -158,6 +161,7 @@ test('inside a site the sidebar holds its sections', async () => {
   const nav = page.getByRole('navigation', { name: 'Site' });
   await expect(nav.getByRole('link', { name: 'Comments' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('row', { name: 'Open comment 3' })).toBeVisible();
+  expect(await withoutHand(page)).toEqual([]);
   await shot('site-comments');
   // The count follows what is done on the page.
   await page.getByRole('button', { name: 'Resolve comment 3' }).click();
@@ -170,6 +174,7 @@ test('inside a site the sidebar holds its sections', async () => {
   ] as const) {
     await nav.getByRole('link', { name: link }).click();
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    expect(await withoutHand(page)).toEqual([]);
     await shot(`site-${link.toLowerCase()}`);
   }
   await page.getByLabel('Site name').fill('Northwind Roasters');
@@ -182,6 +187,8 @@ test('inside a site the sidebar holds its sections', async () => {
 
 test('a site goes to the archive and comes back', async () => {
   await page.getByRole('button', { name: 'Actions for Halden Architects' }).click();
+  await expect(page.getByRole('menuitem', { name: 'Archive' })).toBeVisible();
+  expect(await withoutHand(page)).toEqual([]);
   await page.getByRole('menuitem', { name: 'Archive' }).click();
   await page.getByRole('button', { name: 'Archive site' }).click();
   await expect(card('Halden Architects')).toHaveCount(0);

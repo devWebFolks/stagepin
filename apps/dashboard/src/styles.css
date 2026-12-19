@@ -136,4 +136,15 @@
   html {
     @apply font-sans;
     }
+  /* Whatever reacts to a click shows the hand; Tailwind leaves buttons with the arrow. */
+  button:not(:disabled),
+  summary,
+  [role='button']:not([aria-disabled='true']),
+  [role='checkbox']:not([aria-disabled='true']),
+  [role='switch']:not([aria-disabled='true']),
+  [role='tab']:not([aria-disabled='true']),
+  label:has(+ [role='switch']),
+  label:has(+ [role='checkbox']) {
+    cursor: pointer;
+    }
 }
