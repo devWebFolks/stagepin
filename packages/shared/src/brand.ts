@@ -17,6 +17,6 @@ export const CLIENT_BRAND = {
 // receive mail: people use it for privacy requests.
 export const LEGAL = {
   operator: 'WebFolks',
-  contact: 'stagepin@olexlebid.de',
+  contact: 'hi@webfolks.io',
   updated: '21 December 2026',
 } as const;
