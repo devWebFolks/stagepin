@@ -99,11 +99,11 @@ function Invites({
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>Invite a developer</h2>
+          <h2>Invite with a link</h2>
         </CardTitle>
         <CardDescription>
-          Create a link and send it to one person. It works once, for 7 days, and opens this site only. They sign in
-          with Google.
+          For one person: the link works once, for 7 days, and opens this site only. They sign in with Google or an email
+          code.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -204,7 +204,7 @@ function Members({
           ))}
         </ul>
         {owner && team.members.length === 1 && (
-          <p className="text-sm text-muted-foreground">Only you so far. Invite a developer by email from Share, or create a link above.</p>
+          <p className="text-sm text-muted-foreground">Only you so far. Invite people by email from Share, or create a link above.</p>
         )}
         {error && <ErrorText>{error}</ErrorText>}
       </CardContent>

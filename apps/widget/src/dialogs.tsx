@@ -92,7 +92,7 @@ export function ShareDialog({ onClose, ...props }: ShareProps & { onClose: () =>
 
 /** Asks before a comment or a reply is deleted for good. */
 export function DeleteDialog({ target, onDelete, onClose }: { target: CommentDTO | CommentReplyDTO; onDelete: () => Promise<void>; onClose: () => void }) {
-  const { busy, error, submit } = useSubmit(onDelete, 'Could not delete');
+  const { busy, error, submit } = useSubmit(onDelete, 'Could not delete. Try again.');
   const root = 'number' in target;
   return (
     <Modal title={root ? `Delete comment #${target.number}?` : 'Delete this reply?'} onClose={onClose}>
@@ -125,7 +125,7 @@ export function ProfileDialog({ joining, profile, onSave, onClose }: ProfileProp
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(profile?.name ?? '');
   const [email, setEmail] = useState(profile?.email ?? '');
-  const { busy, error, submit } = useSubmit(() => onSave({ name: name.trim(), email: email.trim() }), 'Could not save your details');
+  const { busy, error, submit } = useSubmit(() => onSave({ name: name.trim(), email: email.trim() }), 'Could not save. Try again.');
   useEffect(() => input.current?.focus({ preventScroll: true }), []);
   return (
     <Modal title={joining ? 'Continue as guest' : 'Your details'} branded={joining} onClose={onClose}>
@@ -150,7 +150,7 @@ export function ProfileDialog({ joining, profile, onSave, onClose }: ProfileProp
             </button>
           )}
         </div>
-        {joining && <p class="muted">Only the project's team sees your email.</p>}
+        {joining && <p class="muted">Only the team sees your email. We write only when someone mentions you.</p>}
       </form>
     </Modal>
   );

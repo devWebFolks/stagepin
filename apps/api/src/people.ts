@@ -1,4 +1,4 @@
-import { BRAND } from '@stagepin/shared/brand';
+import { BRAND, CLIENT_BRAND } from '@stagepin/shared/brand';
 import { mentionedNames } from '@stagepin/shared/mentions';
 import type { PersonDTO } from '@stagepin/shared/schemas';
 import type { Author } from './comments';
@@ -80,7 +80,8 @@ export function mentionMail(
     subject: `${author} mentioned you in ${oneLine(ping.projectName)}`,
     text:
       `${author} mentioned you in comment #${ping.number}:\n\n${excerpt}\n\nOpen it on the page:\n${links.page}\n` +
-      (links.dashboard ? `\nOpen in ${BRAND.name}:\n${links.dashboard}\n` : ''),
+      (links.dashboard ? `\nOpen in ${BRAND.name}:\n${links.dashboard}\n` : '') +
+      `\nYou get this email because ${author} mentioned you.\n`,
   };
 }
 
@@ -117,6 +118,8 @@ async function deliver(env: Env, ping: Ping): Promise<void> {
       const dashboard = person.isMember ? `${env.DASHBOARD_URL.replace(/\/$/, '')}/projects/${ping.project.id}` : null;
       await sendMail(env, {
         to: [person.email],
+        // A client knows the agency, not the product.
+        ...(person.isMember ? {} : { brand: CLIENT_BRAND.name }),
         ...mentionMail({ ...ping, projectName: ping.project.name }, { page: page.toString(), dashboard }),
       });
     } catch (error) {

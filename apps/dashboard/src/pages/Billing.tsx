@@ -18,7 +18,7 @@ export function BillingPage() {
       <div className="flex flex-col gap-1 rounded-xl bg-brand-fill p-6 text-primary-foreground">
         <h2 className="text-sm font-medium">Your plan</h2>
         <p className="text-3xl font-semibold tracking-tight">Free</p>
-        <p className="mt-2 max-w-md text-sm">{BRAND.name} has no paid plans yet. There is nothing to pay and no card to add.</p>
+        <p className="mt-2 max-w-md text-sm">{BRAND.name} has no paid plans yet, so there is nothing to pay.</p>
       </div>
       <Card>
         <CardHeader>

@@ -33,8 +33,12 @@ const paragraph = (html: string, muted = false) =>
   `<p style="margin:0 0 16px;font:400 15px/1.6 ${FONT};color:${muted ? C.muted : C.text}">${html}</p>`;
 
 /** The frame around every email: logo, card, and a short line under it. */
-export function layout(opts: { dashboardUrl: string; preheader: string; heading: string; body: string; footer: string }): string {
+export function layout(opts: { dashboardUrl: string; preheader: string; heading: string; body: string; footer: string; brand?: string | undefined }): string {
   const logo = `${opts.dashboardUrl.replace(/\/$/, '')}/apple-touch-icon.png`;
+  // The logo is the product's, so mail in another brand's name goes without it.
+  const mark = opts.brand
+    ? ''
+    : `<td style="vertical-align:middle;padding-right:10px"><img src="${escapeHtml(logo)}" width="32" height="32" alt="" style="display:block;border:0;border-radius:8px"></td>\n`;
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escapeHtml(opts.heading)}</title></head>
 <body style="margin:0;padding:0;background:${C.page}">
@@ -42,8 +46,7 @@ export function layout(opts: { dashboardUrl: string; preheader: string; heading:
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.page}"><tr><td align="center" style="padding:40px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px">
 <tr><td style="padding:0 4px 20px"><table role="presentation" cellpadding="0" cellspacing="0"><tr>
-<td style="vertical-align:middle"><img src="${escapeHtml(logo)}" width="32" height="32" alt="" style="display:block;border:0;border-radius:8px"></td>
-<td style="vertical-align:middle;padding-left:10px;font:700 18px/1 ${FONT};color:${C.text};letter-spacing:-0.2px">${BRAND.name}</td>
+${mark}<td style="vertical-align:middle;font:700 18px/1 ${FONT};color:${C.text};letter-spacing:-0.2px">${escapeHtml(opts.brand ?? BRAND.name)}</td>
 </tr></table></td></tr>
 <tr><td style="background:${C.card};border:1px solid ${C.border};border-radius:16px;padding:32px">
 <h1 style="margin:0 0 12px;font:700 22px/1.3 ${FONT};color:${C.text};letter-spacing:-0.3px">${escapeHtml(opts.heading)}</h1>
@@ -61,7 +64,7 @@ export function signInHtml(opts: { dashboardUrl: string; code: string; link: str
     `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:4px 0 20px"><tr>
 <td style="background:${C.tint};border:1px solid ${C.tintBorder};border-radius:12px;padding:14px 22px;font:700 32px/1 'SF Mono',Menlo,Consolas,monospace;letter-spacing:8px;color:${C.text}">${digits}</td>
 </tr></table>` +
-    paragraph('…or just click the button below:', true) +
+    paragraph('Or skip the code and use this button:', true) +
     button('Sign in', opts.link, true);
   return layout({
     dashboardUrl: opts.dashboardUrl,
@@ -79,7 +82,7 @@ const URL_LINE = /^https?:\/\/\S+$/;
  * button, labelled with the line before it ("Join the project:"). The first button is
  * blue, the others outlined. Everything else becomes paragraphs.
  */
-export function textToHtml(opts: { dashboardUrl: string; subject: string; text: string }): string {
+export function textToHtml(opts: { dashboardUrl: string; subject: string; text: string; brand?: string | undefined }): string {
   const blocks = opts.text.trim().split(/\n{2,}/);
   let buttons = 0;
   let footer = '';
@@ -92,8 +95,8 @@ export function textToHtml(opts: { dashboardUrl: string; subject: string; text: 
       parts.push(button(label, url, buttons++ === 0));
       return;
     }
-    // A closing "If you did not expect it…" line goes under the card.
-    if (index === blocks.length - 1 && /ignore this email/i.test(block)) {
+    // A closing line on why the email came, or what to do if it was not expected, goes under the card.
+    if (index === blocks.length - 1 && /ignore this email|^You get this email because/i.test(block)) {
       footer = block.replace(/\n/g, ' ');
       return;
     }
@@ -104,6 +107,7 @@ export function textToHtml(opts: { dashboardUrl: string; subject: string; text: 
     preheader: blocks[0]?.replace(/\n/g, ' ').slice(0, 140) ?? '',
     heading: opts.subject,
     body: parts.join('\n'),
-    footer: footer || `You get this email from ${BRAND.name}.`,
+    footer: footer || `You get this email from ${opts.brand ?? BRAND.name}.`,
+    brand: opts.brand,
   });
 }

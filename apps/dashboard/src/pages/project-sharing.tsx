@@ -156,7 +156,7 @@ function TeamAccess({ project, data: { team, teamError, setTeam } }: { project: 
       {(error ?? (team ? null : teamError)) && <ErrorText>{error ?? teamError}</ErrorText>}
       {unsent && (
         <div className="flex flex-col gap-2 rounded-lg border p-3" role="status">
-          <p>The email to {unsent.email} did not go out. Send them this link yourself, it works once.</p>
+          <p>The email to {unsent.email} did not go out. Send them this link yourself. It works once, for 7 days.</p>
           <div className="flex gap-2">
             <Input readOnly aria-label="Invite link" value={unsent.url} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
             <CopyButton text={unsent.url} label="Copy invite" size="default" />
@@ -216,8 +216,8 @@ export function Sharing({ project, data }: { project: ProjectDTO; data: ShareDat
       </DialogHeader>
       <TeamAccess project={project} data={data} />
       <div className="flex flex-col gap-1 border-t pt-4">
-        <h3 className="font-medium">General access</h3>
-        <DialogDescription>Anyone with the link can comment</DialogDescription>
+        <h3 className="font-medium">Link for your client</h3>
+        <DialogDescription>Anyone with the link can see the comments and add their own. No account needed.</DialogDescription>
       </div>
       {project.allowedHosts.length === 0 ? (
         <p className="text-muted-foreground">Add a staging address in Installation first, then the link appears here.</p>

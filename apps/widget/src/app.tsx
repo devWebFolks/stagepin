@@ -836,7 +836,7 @@ export function SignInPrompt({ onSignIn, member }: { onSignIn: () => Promise<voi
         class="signin-button"
         onClick={() => {
           setError(null);
-          onSignIn().catch(() => setError('Sign-in did not finish'));
+          onSignIn().catch((err) => setError(err.message));
         }}
       >
         {member && <Avatar name={member.name} src={member.avatarUrl} />}

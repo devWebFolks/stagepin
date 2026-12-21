@@ -78,7 +78,7 @@ authRoutes.post('/auth/magic-link', async (c) => {
     .bind(email, ip, hourAgo)
     .first<{ by_email: number; by_ip: number }>();
   if ((counts?.by_email ?? 0) >= PER_EMAIL_PER_HOUR || (counts?.by_ip ?? 0) >= PER_IP_PER_HOUR) {
-    throw new ApiFailure('rate_limited', 'Too many sign-in requests, try again later');
+    throw new ApiFailure('rate_limited', 'Too many codes requested. Try again in an hour.');
   }
 
   const token = randomToken();
@@ -173,7 +173,7 @@ authRoutes.post('/auth/password', async (c) => {
     .bind(ip, hourAgo)
     .first<{ by_ip: number }>();
   if ((counts?.by_ip ?? 0) >= PER_IP_PER_HOUR) {
-    throw new ApiFailure('rate_limited', 'Too many sign-in attempts, try again later');
+    throw new ApiFailure('rate_limited', 'Too many sign-in attempts. Try again in an hour.');
   }
 
   // Check the password even for a wrong email, so both fail in the same time.

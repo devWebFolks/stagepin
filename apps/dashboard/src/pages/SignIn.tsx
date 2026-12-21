@@ -14,9 +14,9 @@ import { Label } from '@/components/ui/label';
 type Step = { name: 'email' } | { name: 'code'; email: string } | { name: 'password' };
 
 const ERRORS: Record<string, string> = {
-  link_invalid: 'That sign-in link is invalid or expired. Request a new code.',
-  google_failed: 'Google sign-in did not finish. Try again.',
-  google_off: 'Google sign-in is not available yet.',
+  link_invalid: 'That sign-in link was already used or has expired. Enter your email to get a new code.',
+  google_failed: 'Google sign-in did not finish. Try again, or use your email.',
+  google_off: 'Google sign-in is not available right now. Use your email instead.',
 };
 
 /** Seconds before the same email can ask for another code. */
@@ -84,7 +84,7 @@ function EmailStep({
           type="email"
           required
           autoComplete="email"
-          placeholder="name@work-email.com"
+          placeholder="name@company.com"
           className="h-11 text-base md:text-base"
           value={email}
           aria-invalid={error ? true : undefined}
@@ -99,13 +99,13 @@ function EmailStep({
       <div className="flex gap-3 rounded-lg border bg-muted/50 p-4 text-sm text-pretty">
         <SparklesIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
         <p>
-          We'll send you a sign-in code to continue.
+          We'll email you a 6-digit code to sign in with.
           {passwordOn && (
             <>
               {' '}
-              Or you can{' '}
+              Have a password?{' '}
               <button type="button" className={`${linkClass} inline text-left`} onClick={onPassword}>
-                sign in with a password instead.
+                Sign in with it instead.
               </button>
             </>
           )}
@@ -201,8 +201,8 @@ function CodeStep({ email, next, onBack }: { email: string; next: string | undef
         Continue
       </Button>
       <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
-        <p>
-          Didn't get it?{' '}
+        <p className="text-center text-balance">
+          Didn't get it? Check your spam folder.{' '}
           {wait > 0 ? (
             <span className="tabular-nums">Send again in {wait}s</span>
           ) : (
@@ -238,7 +238,7 @@ function PasswordStep({ next, onBack }: { next: string | undefined; onBack: () =
       setError(
         err instanceof RequestError && (err.code === 'rate_limited' || err.code === 'unauthorized')
           ? err.message
-          : 'Could not sign in',
+          : 'Could not sign in. Try again.',
       );
       setSending(false);
     }
@@ -253,7 +253,7 @@ function PasswordStep({ next, onBack }: { next: string | undefined; onBack: () =
           type="email"
           required
           autoComplete="username"
-          placeholder="name@work-email.com"
+          placeholder="name@company.com"
           className="h-11 text-base md:text-base"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -283,11 +283,11 @@ function PasswordStep({ next, onBack }: { next: string | undefined; onBack: () =
   );
 }
 
-/** "By clicking continue…" under the card, with the legal pages. */
+/** "By signing in…" under the card, with the legal pages. */
 function Agreement() {
   return (
     <p>
-      By clicking continue, you agree to our{' '}
+      By signing in, you agree to our{' '}
       <AppLink to="/terms" className="underline underline-offset-4 hover:text-foreground">
         Terms of service
       </AppLink>{' '}
@@ -337,7 +337,7 @@ export function SignIn({ next }: { next?: string }) {
   }
 
   return (
-    <AuthShell title={`Start using ${BRAND.name}`} description="Choose from the options below to get started." note={<Agreement />}>
+    <AuthShell title={`Sign in to ${BRAND.name}`} description="New here? Signing in creates your account." note={<Agreement />}>
       {errorText && errorCode !== 'link_invalid' && <ErrorText>{errorText}</ErrorText>}
       {providers?.google && (
         <>

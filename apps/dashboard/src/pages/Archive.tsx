@@ -33,7 +33,7 @@ export function ArchivePage() {
 
   return (
     <section className="flex flex-col gap-6">
-      <PageHeader title="Archive" description="Finished sites. The widget is off there, the comments are kept." />
+      <PageHeader title="Archive" description="Finished sites. The widget is off on them, and their comments stay." />
       {(actionError ?? error) && <ErrorText>{actionError ?? error}</ErrorText>}
       {sites === null ? (
         !error && <CardsSkeleton />

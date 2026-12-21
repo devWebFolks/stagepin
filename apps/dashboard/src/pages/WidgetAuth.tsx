@@ -50,8 +50,8 @@ export function WidgetAuth({ email, onSignOut }: { email: string | null; onSignO
           kind: 'failed',
           text:
             err instanceof RequestError && err.code === 'host_not_allowed'
-              ? 'This address is not on the list of staging addresses of the site.'
-              : 'Sign-in did not finish. Try again.',
+              ? 'This address is not among the staging addresses of the site. The owner can add it in Installation.'
+              : 'We could not connect your account to the site. Try again.',
         });
       });
   }, [email, projectKey, origin, attempt]);
@@ -70,8 +70,8 @@ export function WidgetAuth({ email, onSignOut }: { email: string | null; onSignO
         title="No access to this site"
         description={
           <>
-            You are signed in as <span className="font-medium break-all text-foreground">{email}</span>, and this account is not on
-            the site's team. Ask the site's owner to invite it, or sign in with the account that has access.
+            <span className="font-medium break-all text-foreground">{email}</span> is not on the site's team. Ask someone on the
+            team to invite you, or use the account that has access.
           </>
         }
       >

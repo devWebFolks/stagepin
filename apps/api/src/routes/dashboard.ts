@@ -83,20 +83,20 @@ dashboardRoutes.post('/projects/:id/install-check', async (c) => {
   const { url } = parse(InstallCheckRequestSchema, await readJson(c));
   const target = new URL(url);
   if (!sitesMatchUrl(project.allowedHosts, target)) {
-    throw new ApiFailure('host_not_allowed', 'Add this site to the staging hosts first');
+    throw new ApiFailure('host_not_allowed', 'Add this address to the staging addresses first');
   }
   let html: string;
   try {
     const res = await fetch(target.toString(), { redirect: 'follow', headers: { Accept: 'text/html' } });
-    if (!res.ok) return c.json<InstallCheckResponse>({ installed: false, reason: `The page responded ${res.status}` });
+    if (!res.ok) return c.json<InstallCheckResponse>({ installed: false, reason: `The page answered with error ${res.status}, so we could not look inside.` });
     html = (await res.text()).slice(0, 2_000_000);
   } catch {
-    return c.json<InstallCheckResponse>({ installed: false, reason: 'The page could not be reached' });
+    return c.json<InstallCheckResponse>({ installed: false, reason: 'The page did not open. Check the address.' });
   }
   const hasKey = new RegExp(`data-project=["']${project.publicKey}["']`).test(html);
   if (hasKey) await markWidgetSeen(c.env, project.id);
   return c.json<InstallCheckResponse>(
-    hasKey ? { installed: true } : { installed: false, reason: 'The embed snippet was not found on that page' },
+    hasKey ? { installed: true } : { installed: false, reason: 'It is not on that page. Publish the site after you paste it, then check again.' },
   );
 });
 
@@ -178,7 +178,7 @@ dashboardRoutes.post('/widget/member-token', async (c) => {
   const user = await session(c);
   const input = parse(MemberTokenRequestSchema, await readJson(c));
   const project = await findProjectByKey(c.env, input.projectKey);
-  if (!project || !(await canUseProject(c.env, project, user.userId))) throw new ApiFailure('forbidden', 'No access to this project');
+  if (!project || !(await canUseProject(c.env, project, user.userId))) throw new ApiFailure('forbidden', 'You have no access to this site');
   // An origin has no path: a site listed with a path is matched on its host.
   if (!sitesIncludeHost(project.allowedHosts, new URL(input.origin).hostname)) {
     throw new ApiFailure('host_not_allowed', 'That site is not a staging host of the project');

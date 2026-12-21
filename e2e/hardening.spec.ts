@@ -52,11 +52,11 @@ test('after the section is deleted the comment is detached, keeps its screenshot
   await page.goto(`${PAGE}?remove=work`);
   await expect(page.locator('.w-dyn-item')).toHaveCount(0);
   const card = await openCard(cardPin);
-  await expect(card).toContainText('Location not found');
+  await expect(card).toContainText("Can't find this spot on the page");
   // Its thread still opens, without a pin to sit next to, and keeps the screenshot.
   await card.getByRole('button', { name: `Show comment ${cardPin} on the page` }).click();
   const thread = page.getByRole('dialog', { name: `Comment ${cardPin} thread` });
-  await expect(thread).toContainText('Location not found');
+  await expect(thread).toContainText("Can't find this spot on the page");
   await expect(thread.getByRole('img', { name: 'Image 1 attached to the comment' })).toBeVisible();
   await expect(page.locator(`[data-pin-number="${cardPin}"]`)).toHaveCount(0);
 });
@@ -69,7 +69,7 @@ test('two identical buttons with no distinguishing context resolve as detached',
   await page.goto(`${PAGE}?redesign=1`);
   await expect(page.locator('.button-primary')).toHaveCount(2);
   const card = await openCard(buttonPin);
-  await expect(card).toContainText('Location not found');
+  await expect(card).toContainText("Can't find this spot on the page");
   await expect(page.locator(`[data-pin-number="${buttonPin}"]`)).toHaveCount(0);
 });
 

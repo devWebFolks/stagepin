@@ -72,7 +72,7 @@ export function Toolbar(props: Props) {
             type="button"
             class="bar-btn wide-only"
             aria-pressed={props.responsive}
-            title={props.responsive ? 'Back to full width' : 'See the page as on a phone or a tablet'}
+            title={props.responsive ? 'Back to full width' : 'See the page at phone or tablet width'}
             onClick={props.onResponsive}
           >
             <PhoneIcon />
@@ -106,7 +106,7 @@ export function Toolbar(props: Props) {
             <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">
               <rect x="1.7" y="1.7" width="10.6" height="10.6" rx="1.6" transform="rotate(45 7 7)" fill="#f8cd46" />
             </svg>
-            <span>Turn on Comment</span>
+            <span>Turn on comments</span>
           </>
         )}
       </button>

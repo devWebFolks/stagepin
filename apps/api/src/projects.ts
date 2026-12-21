@@ -152,14 +152,14 @@ export async function requireProjectAccess(env: Env, user: SessionUser, projectI
   const row = await env.DB.prepare(`${DTO_SELECT} WHERE projects.id = ? AND ${ACCESS}`)
     .bind(user.workspaceId, projectId, user.workspaceId, user.userId)
     .first<DashboardRow>();
-  if (!row) throw new ApiFailure('forbidden', 'No access to this project');
+  if (!row) throw new ApiFailure('forbidden', 'You have no access to this site');
   return toDto(row);
 }
 
 /** Like requireProjectAccess, but only the owner (the project's workspace) passes: settings, team, archive. */
 export async function requireOwnerProject(env: Env, user: SessionUser, projectId: string): Promise<ProjectDTO> {
   const project = await requireProjectAccess(env, user, projectId);
-  if (project.role !== 'owner') throw new ApiFailure('forbidden', 'Only the project owner can do this');
+  if (project.role !== 'owner') throw new ApiFailure('forbidden', "Only the site's owner can do this");
   return project;
 }
 

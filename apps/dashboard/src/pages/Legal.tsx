@@ -48,11 +48,11 @@ export function TermsPage() {
       <h2>Your account</h2>
       <p>
         You sign in with Google or with a code we send to your email. Keep access to that email safe: anyone who can read it can
-        sign in as you. You are responsible for what happens in your workspace and for the people you invite to it.
+        sign in as you. You are responsible for the sites you add and for the people you invite to them.
       </p>
       <h2>Your content</h2>
       <p>
-        Comments, screenshots, files and site addresses you add stay yours. You give us the right to store, process and show them
+        Comments, screenshots, images and site addresses you add stay yours. You give us the right to store, process and show them
         only to run {BRAND.name} for you and the people you share a site with. Do not add content you have no right to share, and
         do not install the review script on sites you do not control.
       </p>
@@ -60,16 +60,16 @@ export function TermsPage() {
       <ul>
         <li>No attempts to break, overload or get around the limits of the service.</li>
         <li>No spam, malware or unlawful content in comments or uploads.</li>
-        <li>No access to workspaces or sites you were not invited to.</li>
+        <li>No access to sites you were not invited to.</li>
       </ul>
       <p>We may suspend an account that breaks these rules.</p>
       <h2>Availability</h2>
       <p>
-        {BRAND.name} is provided as it is, and it is still growing. We work to keep it running and your data safe, but we cannot
+        {BRAND.name} is provided as it is. We work to keep it running and your data safe, but we cannot
         promise it will always be available or free of errors. To the extent the law allows, we are not liable for indirect
         losses or for content that users add.
       </p>
-      <h2>Ending</h2>
+      <h2>Leaving, and changes to these terms</h2>
       <p>
         You can stop using {BRAND.name} at any time and ask us to delete your account at {mail}. We may change these terms; when
         a change matters, we will say so in the app or by email before it applies.
@@ -87,15 +87,20 @@ export function PrivacyPage() {
       </p>
       <h2>What we collect</h2>
       <ul>
-        <li>Account details: your email address, and the name and picture you add or that Google shares when you sign in with it.</li>
-        <li>Content: comments, replies, mentions, screenshots and files you add, with the page address and screen size they belong to.</li>
-        <li>Guests: the name and, if given, the email of people who comment through a share link. Only the project's team sees that email.</li>
+        <li>Account details: your email address, and the name and picture you add. From Google we take only your email address.</li>
+        <li>Content: comments, replies, mentions and images you add, with the page address, browser, device, language and screen size.</li>
+        <li>
+          Screenshots: each new comment comes with a picture of what its author saw on the page, unless the site's owner turned
+          this off.
+        </li>
+        <li>Guests: the name and email of people who comment through a share link. Only the site's team sees that email.</li>
+        <li>Visits: when you last had a site open with the widget. The team and the clients of that site see it next to your name.</li>
         <li>Security records: the IP address of sign-in requests, kept to limit abuse.</li>
       </ul>
       <h2>Why we use it</h2>
       <p>
-        To sign you in, show comments to the people you work with, send the sign-in, invite and mention emails you expect, and
-        keep the service safe. We do not use your data for advertising, and we run no analytics or tracking cookies.
+        To sign you in, show comments to the people you work with, send sign-in codes, invites, mentions and news of
+        comments by email, and keep the service safe. We do not use your data for advertising, and we run no analytics or tracking cookies.
       </p>
       <h2>Who processes it for us</h2>
       <ul>
@@ -103,16 +108,18 @@ export function PrivacyPage() {
         <li>Resend: delivery of our emails.</li>
         <li>Google: sign-in, only if you choose Continue with Google.</li>
         <li>GitHub Pages: hosting of this dashboard.</li>
+        <li>Slack: new comments and the name and email of the client who wrote them, only if the site's team connects a channel.</li>
       </ul>
       <h2>How long we keep it</h2>
       <p>
-        Account data stays while your account exists. Screenshots and images of resolved comments are deleted 365 days after they
-        were resolved. Sign-in codes and links expire after 15 minutes and work only once.
+        Account data stays while your account exists. Resolved comments, with their replies, screenshots and images, are deleted
+        365 days after they were resolved. Sign-in codes and links expire after 15 minutes and work only once.
       </p>
       <h2>Storage in your browser</h2>
       <p>
         The dashboard keeps your session in your browser's local storage and remembers whether the sidebar is folded in a
-        cookie. Both are needed for the app to work; nothing is shared with third parties.
+        cookie. On the sites you review, the widget keeps your session, name and email in local storage. All of this is there to
+        make the app work; nothing is shared with third parties.
       </p>
       <h2>Your rights</h2>
       <p>

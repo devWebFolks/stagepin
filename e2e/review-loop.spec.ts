@@ -275,7 +275,7 @@ test('a card from another page navigates there and focuses the pin', async () =>
   const page = await member.newPage();
   await page.goto('/plain/');
   await showPanel(page);
-  await pickFilter(page, 'Only current page');
+  await pickFilter(page, 'Only this page');
   const card = page.getByRole('article', { name: `Comment ${studioPin}` });
   await expect(card).toContainText('/plain/pricing.html');
   await card.getByRole('button', { name: `Show comment ${studioPin} on the page` }).click();

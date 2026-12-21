@@ -195,7 +195,7 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
               {row.status === 'open' && (
                 <Button variant="outline" disabled={busy} onClick={() => onUpdate({ inReview: !row.inReview })}>
                   {row.inReview ? <EyeOffIcon data-icon="inline-start" /> : <EyeIcon data-icon="inline-start" />}
-                  {row.inReview ? 'Back to open' : 'In review'}
+                  {row.inReview ? 'Back to open' : 'Mark as in review'}
                 </Button>
               )}
               <Button variant="ghost" disabled={busy} onClick={onDelete}>

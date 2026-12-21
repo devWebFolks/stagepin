@@ -39,6 +39,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { changeTo, STATUS_LABELS, statusOf, STATUSES, type Status } from '@/lib/comment-status';
 import { errorText } from '@/lib/errors';
 import { formatDateTime, formatRelative } from '@/lib/format';
+import { isInstalled } from '@/lib/install';
 import { useLive } from '@/lib/live';
 import { markSeen } from '@/lib/seen';
 import { PersonAvatar } from '@/components/person-avatar';
@@ -191,7 +192,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
             : 'reopened'
           : change.inReview
             ? 'in review'
-            : 'back to open';
+            : 'moved back to open';
     // Resolving again would not bring back who resolved it and when, so a reopen has no undo.
     const undo: UpdateProjectCommentInput | null =
       change.status === 'open'
@@ -222,8 +223,14 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
   if (rows.length === 0) {
     return (
       <EmptyState icon={<MessageSquareIcon />} title="No comments yet">
-        <p>The widget is on the site. Send the link to your client, or open the site and leave the first comment.</p>
-        {!project.archivedAt && (
+        <p>
+          {project.archivedAt
+            ? 'Nobody commented before this site was archived.'
+            : isInstalled(project)
+              ? 'The widget is on the site. Send the link to your client, or open the site and leave the first comment.'
+              : 'The widget is not on the site yet. The owner can add it in Installation.'}
+        </p>
+        {!project.archivedAt && isInstalled(project) && (
           <Button variant="outline" className="mt-4" onClick={onShare}>
             <Share2Icon data-icon="inline-start" />
             Get the link
@@ -349,8 +356,9 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
       ) : visible.length === 0 ? (
         <EmptyState
           icon={narrowed ? <SearchXIcon /> : filters.status === 'open' ? <CircleCheckIcon /> : filters.status === 'review' ? <EyeIcon /> : <MessageSquareIcon />}
-          title={narrowed ? 'No comments match these filters' : filters.status === 'review' ? 'No comments in review here' : `No ${filters.status} comments here`}
+          title={narrowed ? 'No comments match these filters' : filters.status === 'review' ? 'Nothing in review' : `No ${filters.status} comments`}
         >
+          {!narrowed && filters.status === 'review' && <p>When a fix is ready, mark its comment as in review, so the client knows to check it.</p>}
           {narrowed && (
             <Button variant="outline" className="mt-2" onClick={() => filter({ page: '', q: '' })}>
               Clear filters
@@ -483,7 +491,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
           {filters.status !== 'resolved' && (
             <Button size="sm" variant="outline" disabled={busy} onClick={() => act(chosen, { inReview: filters.status === 'open' })}>
               {filters.status === 'open' ? <EyeIcon data-icon="inline-start" /> : <EyeOffIcon data-icon="inline-start" />}
-              {filters.status === 'open' ? 'In review' : 'Back to open'}
+              {filters.status === 'open' ? 'Mark as in review' : 'Back to open'}
             </Button>
           )}
           <Button size="sm" variant="outline" disabled={busy} onClick={() => setToDelete(chosen)}>

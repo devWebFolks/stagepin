@@ -23,12 +23,12 @@ export function digestMail(digest: Digest, dashboardUrl: string): { subject: str
   const lines = items.slice(0, LISTED).map((i) => {
     const body = oneLine(i.body);
     const excerpt = body.length > EXCERPT ? `${body.slice(0, EXCERPT)}…` : body;
-    return `${oneLine(i.author)} ${i.isReply ? 'replied in' : 'left'} #${i.number} on ${pageLabel(i.pagePath)}\n${excerpt}`;
+    return `${oneLine(i.author)} ${i.isReply ? 'replied in' : 'left comment'} #${i.number} on ${pageLabel(i.pagePath)}\n${excerpt}`;
   });
   if (items.length > LISTED) lines.push(`And ${items.length - LISTED} more.`);
   return {
     subject: `${name}: ${what} from ${who}`,
-    text: `${lines.join('\n\n')}\n\nOpen in ${BRAND.name}:\n${dashboardUrl}/projects/${digest.projectId}\n`,
+    text: `${lines.join('\n\n')}\n\nOpen in ${BRAND.name}:\n${dashboardUrl}/projects/${digest.projectId}\n\nYou get this email because you own this site in ${BRAND.name}.\n`,
   };
 }
 

@@ -140,8 +140,8 @@ export function HostsField({ project, onChange }: ProjectProps) {
         </Button>
       </form>
       <p id="new-host-hint" className="text-sm text-muted-foreground">
-        A domain covers every page. Add a path, such as <span className="font-mono">user.github.io/site</span>, to keep the
-        widget to that path and the pages under it.
+        A domain covers all its pages. To cover only a part, add a path, such as{' '}
+        <span className="font-mono">user.github.io/site</span>.
       </p>
       {error && <ErrorText>{error}</ErrorText>}
     </div>
@@ -180,7 +180,7 @@ export function InstallCheck({ project, onChange }: ProjectProps) {
       setCheck(result);
       if (result.installed) onChange((await api<ProjectResponse>('GET', `/projects/${project.id}`)).project);
     } catch (err) {
-      setCheck({ installed: false, reason: errorText(err, 'Check failed') });
+      setCheck({ installed: false, reason: errorText(err, 'The check did not finish. Try again.') });
     } finally {
       setChecking(false);
     }
@@ -202,13 +202,13 @@ export function InstallCheck({ project, onChange }: ProjectProps) {
         (check.installed ? (
           <Alert>
             <CircleCheckIcon />
-            <AlertTitle>The snippet is installed.</AlertTitle>
+            <AlertTitle>The snippet is installed</AlertTitle>
             <AlertDescription>Open the site to comment, or share the link with your client.</AlertDescription>
           </Alert>
         ) : (
           <Alert variant="destructive">
             <CircleXIcon />
-            <AlertTitle>Not found</AlertTitle>
+            <AlertTitle>Could not find the snippet</AlertTitle>
             <AlertDescription>{check.reason}</AlertDescription>
           </Alert>
         ))}
@@ -247,14 +247,14 @@ export function FirstSteps({ project, onChange, onShare }: ProjectProps & { onSh
         <CardTitle>
           <h2>3 steps to the first comment</h2>
         </CardTitle>
-        <CardDescription>Your comments take this place once the widget is on the site.</CardDescription>
+        <CardDescription>Once the widget is on the site, its comments show up here.</CardDescription>
       </CardHeader>
       <CardContent>
         <ol className="flex flex-col gap-4">
-          <Step n={1} done={hasHost} title="Add the staging address" description="The widget runs only on the addresses you list, never on the live site.">
+          <Step n={1} done={hasHost} title="Add the staging address" description="The widget works only on the addresses you list. Leave the live one out, and its visitors never see it.">
             <HostsField project={project} onChange={onChange} />
           </Step>
-          <Step n={2} done={false} title="Paste the snippet" description="Into the site-wide head code. Then publish to staging.">
+          <Step n={2} done={false} title="Paste the snippet" description="Put it in the head code of the whole site, then publish to staging.">
             <SnippetField project={project} />
             {hasHost && (
               <>
@@ -266,7 +266,7 @@ export function FirstSteps({ project, onChange, onShare }: ProjectProps & { onSh
               </>
             )}
           </Step>
-          <Step n={3} done={false} title="Share the link" description="Your client comments without an account.">
+          <Step n={3} done={false} title="Share the link" description="Your client needs no account, only a name and an email.">
             <div>
               <Button type="button" variant="outline" disabled={!hasHost} onClick={onShare}>
                 <Share2Icon data-icon="inline-start" />

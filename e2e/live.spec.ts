@@ -55,7 +55,7 @@ test('a comment appears in the open dashboard, and what the team does there appe
 
   // In review in the dashboard: the client's open thread says so and keeps a half-written reply.
   await thread.getByRole('textbox', { name: 'Reply' }).fill('Half a thought');
-  await sheet.getByRole('button', { name: 'In review' }).click();
+  await sheet.getByRole('button', { name: 'Mark as in review' }).click();
   await expect(sheet.getByRole('button', { name: 'Back to open' })).toBeVisible();
   await expect(thread).toContainText('In review by', { timeout: 20_000 });
   await expect(thread.getByRole('textbox', { name: 'Reply' })).toHaveValue('Half a thought');

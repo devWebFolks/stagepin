@@ -59,7 +59,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
       body: body === undefined ? null : JSON.stringify(body),
     });
   } catch {
-    throw new RequestError('network', 'Could not reach the server', 0);
+    throw new RequestError('network', 'Could not reach the server. Check your connection and try again.', 0);
   }
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
@@ -76,7 +76,7 @@ export async function apiBlob(path: string): Promise<Blob> {
   try {
     res = await fetch(`${API_URL}/v1${path}`, { headers: session ? { Authorization: `Bearer ${session}` } : {} });
   } catch {
-    throw new RequestError('network', 'Could not reach the server', 0);
+    throw new RequestError('network', 'Could not reach the server. Check your connection and try again.', 0);
   }
   if (!res.ok) throw new RequestError('internal', `HTTP ${res.status}`, res.status);
   return res.blob();

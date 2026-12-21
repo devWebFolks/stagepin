@@ -143,11 +143,11 @@ export function SitesPage() {
       ) : active.length === 0 ? (
         <EmptyPage
           art={<WebsiteWithPin />}
-          title="Add your first website"
+          title="Add your first site"
           action={
             <Button size="lg" onClick={() => setDialog({ mode: 'create' })}>
               <PlusIcon data-icon="inline-start" />
-              Add new website
+              New site
             </Button>
           }
         >
@@ -235,7 +235,7 @@ export function SitesPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Archive {toArchive?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              The widget turns off on the staging site, for your client too. Comments are kept, and you can restore the site from Archive.
+              The widget turns off on the staging site, for your client too. Comments stay, and you can restore the site from Archive at any time.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -386,7 +386,7 @@ function SiteDialog({ state, onClose }: { state: SiteDialogState | null; onClose
           <DialogHeader>
             <DialogTitle>{renaming ? 'Rename site' : 'New site'}</DialogTitle>
             <DialogDescription>
-              {renaming ? 'Only the name changes. The link and the comments stay.' : 'One site in Stagepin for each website you review.'}
+              {renaming ? 'Only the name changes. The link and the comments stay.' : 'Next, you will get one line of code to paste into it.'}
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2">
@@ -409,7 +409,7 @@ function SiteDialog({ state, onClose }: { state: SiteDialogState | null; onClose
                 onChange={(e) => setHost(e.target.value)}
               />
               <p id="site-host-hint" className="text-sm text-muted-foreground">
-                Comments work only on this address, never on the live site.
+                The widget works only here, so visitors of the live site never see it. You can add the address later.
               </p>
             </div>
           )}

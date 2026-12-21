@@ -83,10 +83,10 @@ export function ListTools({ query, filters, onQuery, onFilters }: Props) {
               Show resolved comments
             </Pick>
             <Pick role="menuitemcheckbox" checked={filters.mine} onPick={set({ mine: !filters.mine })}>
-              Only your threads
+              Only comments with you
             </Pick>
             <Pick role="menuitemcheckbox" checked={filters.page} onPick={set({ page: !filters.page })}>
-              Only current page
+              Only this page
             </Pick>
           </Menu>
         )}

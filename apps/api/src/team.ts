@@ -81,8 +81,8 @@ export function inviteMail(invite: { projectName: string; inviterName: string; u
   return {
     subject: `${inviter} invited you to ${project}`,
     text:
-      `${inviter} invited you to work on ${project} in ${BRAND.name}: comments pinned right on the staging site.\n\n` +
-      `Join the project:\n${invite.url}\n\nThe link works once and expires in 7 days. If you did not expect it, ignore this email.\n`,
+      `${inviter} invited you to the team of ${project} in ${BRAND.name}. You will see the comments people leave on the site, reply and resolve them.\n\n` +
+      `Join the site:\n${invite.url}\n\nThe link works once and expires in 7 days. If you did not expect it, ignore this email.\n`,
   };
 }
 
@@ -99,14 +99,14 @@ export async function createInvite(
   const { members } = await loadTeam(env, userId, project.id);
   if (email) {
     if (members.some((m) => m.email.toLowerCase() === email)) {
-      throw new ApiFailure('validation', 'This person is already on the project');
+      throw new ApiFailure('validation', 'This person is already on the team');
     }
     const sent = await env.DB.prepare(
       'SELECT COUNT(*)::int AS n FROM project_invites WHERE created_by = ? AND email IS NOT NULL AND created_at > ?',
     )
       .bind(userId, isoIn(-60 * 60 * 1000))
       .first<{ n: number }>();
-    if ((sent?.n ?? 0) >= INVITE_MAILS_PER_HOUR) throw new ApiFailure('rate_limited', 'Too many invites, try again in an hour');
+    if ((sent?.n ?? 0) >= INVITE_MAILS_PER_HOUR) throw new ApiFailure('rate_limited', 'Too many invites. Try again in an hour.');
   }
   const pending = await env.DB.prepare(
     `SELECT COUNT(*)::int AS n FROM project_invites

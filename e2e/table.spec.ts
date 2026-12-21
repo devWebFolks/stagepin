@@ -62,7 +62,7 @@ test('the dashboard reads a comment in a sheet, changes several at once and link
   const total = await list.count();
   await dash.getByRole('checkbox', { name: 'Select all comments' }).check();
   await dash.getByRole('toolbar', { name: 'Selected comments' }).getByRole('button', { name: `Resolve ${total}` }).click();
-  await expect(dash.getByText('No open comments here')).toBeVisible();
+  await expect(dash.getByText('No open comments')).toBeVisible();
   await expect(dash.getByRole('toolbar', { name: 'Selected comments' })).toHaveCount(0);
   await dash.getByRole('button', { name: 'Undo' }).click();
   await expect(list).toHaveCount(total);

@@ -68,7 +68,7 @@ test('the logo opens into a button under the pointer, and a click turns it into 
 
   await modeSwitch(page).hover();
   await expect.poll(async () => (await size())[0]).toBeGreaterThan(120);
-  await expect(page.getByText('Turn on Comment')).toHaveCSS('opacity', '1');
+  await expect(page.getByText('Turn on comments')).toHaveCSS('opacity', '1');
   await expect(modeSwitch(page)).toHaveAttribute('title', 'Turn on to comment the page (C)');
   await page.mouse.move(10, 10);
   await expect.poll(size).toEqual([34, 34]);
@@ -132,7 +132,7 @@ test('people on the site see each other in the bar; Share copies a link that wor
   const share = page.getByRole('dialog', { name: 'Share' });
   await expect(share.getByRole('list', { name: 'Viewed by' })).toContainText('Boss');
   await expect(share).not.toContainText('boss@client.example');
-  await expect(share.getByText('Anyone with the link can comment', { exact: true })).toBeVisible();
+  await expect(share.getByText('Anyone with the link can see the comments and add their own. No account needed.', { exact: true })).toBeVisible();
   await share.getByRole('button', { name: 'Copy link' }).click();
   await expect(share.getByRole('button', { name: 'Copied' })).toBeVisible();
   const link = await page.evaluate(() => navigator.clipboard.readText());
@@ -209,7 +209,7 @@ test('in Share a member invites by email and sees the team; a client gets only t
 
   await share.getByLabel('Invite to the team').fill(DEV_EMAIL);
   await share.getByRole('button', { name: 'Invite', exact: true }).click();
-  await expect(share.getByRole('alert')).toHaveText('This person is already on the project');
+  await expect(share.getByRole('alert')).toHaveText('This person is already on the team');
 
   // No mail went out: the link is there to send by hand.
   await page.route('**/v1/team/invites**', async (route) => {
@@ -235,7 +235,7 @@ test('in Share a member invites by email and sees the team; a client gets only t
   await joinAsGuest(theirs, 'Client', 'client@client.example');
   await theirs.getByRole('button', { name: 'Share' }).click();
   const simple = theirs.getByRole('dialog', { name: 'Share' });
-  await expect(simple.getByText('Anyone with the link can comment', { exact: true })).toBeVisible();
+  await expect(simple.getByText('Anyone with the link can see the comments and add their own. No account needed.', { exact: true })).toBeVisible();
   await expect(simple.getByRole('button', { name: 'Copy link' })).toBeEnabled();
   await expect(simple.getByLabel('Invite to the team')).toHaveCount(0);
   await expect(simple).not.toContainText('@');

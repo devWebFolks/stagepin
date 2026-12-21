@@ -108,7 +108,7 @@ describe('invites by email', () => {
     expect(notices('new.dev@example.com')[0]).toContain('Dana Dev invited you to Team');
     expect((await invite(stranger, 'x@example.com')).status).toBe(403);
     expect((await invite(dev, 'not-an-email')).status).toBe(400);
-    expect((await invite(dev, 'team-owner@example.com')).body.error.message).toBe('This person is already on the project');
+    expect((await invite(dev, 'team-owner@example.com')).body.error.message).toBe('This person is already on the team');
   });
 
   it('a second invite replaces the first; a member sees and revokes only their own', async () => {

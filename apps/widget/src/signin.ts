@@ -20,7 +20,7 @@ export function openMemberSignIn(projectKey: string): Promise<MemberSignIn> {
   return new Promise((resolve, reject) => {
     const popup = window.open(url.toString(), `${BRAND.slug}-signin`, POPUP_FEATURES);
     if (!popup) {
-      reject(new Error('Popup blocked'));
+      reject(new Error('Allow pop-ups for this site to sign in.'));
       return;
     }
     const cleanup = () => {
@@ -43,7 +43,7 @@ export function openMemberSignIn(projectKey: string): Promise<MemberSignIn> {
       // The popup closes right after posting; give a queued message a moment to arrive.
       setTimeout(() => {
         cleanup();
-        reject(new Error('Sign-in closed'));
+        reject(new Error('Sign-in did not finish. Try again.'));
       }, 500);
     }, 500);
     window.addEventListener('message', onMessage);

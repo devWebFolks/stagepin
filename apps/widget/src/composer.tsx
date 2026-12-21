@@ -151,7 +151,7 @@ export function Composer({ draft, host, leftEdge, needsProfile, profile, loadPeo
         textRef={textRef}
         images={images}
         loadPeople={loadPeople}
-        failed="Could not save the comment"
+        failed="Could not post. Try again."
         onSend={(written) => onSubmit({ ...written, ...(editing ? { profile: { name: name.trim(), email: email.trim() } } : {}) })}
         tools={
           __SCREENSHOT_SPIKE__ &&

@@ -34,7 +34,7 @@ export function InstallSection({ project, onChange }: SectionProps) {
           <CardTitle>
             <h2>Staging addresses</h2>
           </CardTitle>
-          <CardDescription>The widget runs only on these. Anywhere else, the live site included, it does nothing.</CardDescription>
+          <CardDescription>The widget works only on these addresses. Leave the live one out, and its visitors never see it.</CardDescription>
         </CardHeader>
         <CardContent>
           <HostsField project={project} onChange={onChange} />
@@ -152,8 +152,8 @@ function ScreenshotsCard({ project, onChange }: { project: ProjectDTO; onChange:
           <h2>Screenshots</h2>
         </CardTitle>
         <CardDescription>
-          Each new comment keeps a picture of the page as its author saw it. The comment form does not mention it, so tell your
-          client if they should know.
+          Each new comment comes with a picture of what its author saw on the page. The comment form does not say so, so let
+          your client know.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -195,8 +195,8 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
         </CardTitle>
         <CardDescription>
           {archived
-            ? 'This site is archived. The widget is off, the comments are kept.'
-            : 'For a site that is done. The widget turns off on staging, the comments are kept, and you can restore the site any time.'}
+            ? 'This site is archived. The widget is off, and the comments stay.'
+            : 'For a finished site. The widget turns off, the comments stay, and you can restore the site at any time.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-start gap-3">
@@ -217,7 +217,7 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Archive {project.name}?</AlertDialogTitle>
-            <AlertDialogDescription>The widget turns off on the staging site, for your client too. Comments are kept.</AlertDialogDescription>
+            <AlertDialogDescription>The widget turns off on the staging site, for your client too. Comments stay, and you can restore the site from Archive at any time.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

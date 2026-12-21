@@ -77,14 +77,14 @@ test.afterAll(() => member.close());
 
 test('without sites the page offers the first one', async () => {
   await page.goto(`${DASHBOARD}/projects`);
-  await expect(page.getByRole('heading', { name: 'Add your first website' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'New site' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Add your first site' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New site' })).toHaveCount(1);
   await shot('sites-empty');
   await page.setViewportSize({ width: 320, height: 640 });
   await noSidewaysScroll();
   await shot('sites-empty-320');
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.getByRole('button', { name: 'Add new website' }).click();
+  await page.getByRole('button', { name: 'New site' }).click();
   await expect(page.getByRole('dialog', { name: 'New site' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);

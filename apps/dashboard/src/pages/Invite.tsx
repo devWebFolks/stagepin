@@ -48,7 +48,7 @@ export function InvitePage({ token, signedIn }: { token: string; signedIn: boole
 
   if (!preview) {
     return (
-      <AuthShell title="Invite" description={`An invitation to review a site in ${BRAND.name}.`}>
+      <AuthShell title="Invite" description={`An invite to a site's team in ${BRAND.name}.`}>
         {error ? <ErrorText>{error}</ErrorText> : <Skeleton className="h-10 w-full" />}
       </AuthShell>
     );
@@ -58,7 +58,7 @@ export function InvitePage({ token, signedIn }: { token: string; signedIn: boole
   return (
     <AuthShell
       title={`Join ${preview.projectName}`}
-      description={`${preview.inviterName} invited you to review this site in ${BRAND.name}: comments pinned right to the staging page.`}
+      description={`${preview.inviterName} invited you to this site's team in ${BRAND.name}. You will see the comments on it, reply and resolve them.`}
     >
       <div className="flex items-center gap-3 rounded-lg border p-3">
         <PersonAvatar name={preview.inviterName} src={preview.inviterAvatar} className="size-9" />
@@ -82,7 +82,7 @@ export function InvitePage({ token, signedIn }: { token: string; signedIn: boole
         <>
           {providers?.google && <GoogleButton next={self} />}
           <p className="text-center text-sm text-muted-foreground">
-            Already have a password or email login?{' '}
+            {providers?.google && 'No Google account? '}
             <a
               href={href(`/sign-in?next=${encodeURIComponent(self)}`)}
               className="font-medium text-foreground underline-offset-4 hover:underline"
@@ -91,7 +91,7 @@ export function InvitePage({ token, signedIn }: { token: string; signedIn: boole
                 navigate(`/sign-in?next=${encodeURIComponent(self)}`);
               }}
             >
-              Sign in
+              Sign in with email
             </a>
           </p>
         </>

@@ -47,7 +47,7 @@ export async function authenticateWidget(env: Env, authorization: string | undef
   if (claims.pid !== project.id) throw new ApiFailure('forbidden', 'Token is for another project');
 
   if (claims.kind === 'member') {
-    if (!(await canUseProject(env, project, claims.sub))) throw new ApiFailure('forbidden', 'No access to this project');
+    if (!(await canUseProject(env, project, claims.sub))) throw new ApiFailure('forbidden', 'You have no access to this site');
     return { kind: 'member', userId: claims.sub, projectId: project.id };
   }
 
@@ -86,7 +86,7 @@ export async function authorIdentity(env: Env, principal: WidgetPrincipal): Prom
   )
     .bind(principal.guestId)
     .first<{ display_name: string | null; email: string | null }>();
-  if (!row?.display_name) throw new ApiFailure('validation', 'Set a display name before commenting');
+  if (!row?.display_name) throw new ApiFailure('validation', 'Add your name before you comment');
   return { name: row.display_name, email: row.email };
 }
 

@@ -123,16 +123,16 @@ test('the menu adds resolved comments, keeps your threads and opens up the whole
   await joinAsGuest(site, 'Quiet Guest', 'quiet@client.example');
   await showPanel(site);
   await expect(site.getByRole('article', { name: `Comment ${second}`, exact: true })).toBeVisible();
-  await pickFilter(site, 'Only your threads');
-  await expect(site.getByText('No threads with you on this page.')).toBeVisible();
-  await site.getByRole('button', { name: 'Look on all pages' }).click();
-  await expect(site.getByText('No threads with you.')).toBeVisible();
+  await pickFilter(site, 'Only comments with you');
+  await expect(site.getByText('No comments with you on this page.')).toBeVisible();
+  await site.getByRole('button', { name: 'Show all pages' }).click();
+  await expect(site.getByText('No comments with you.')).toBeVisible();
   await guest.close();
 
   await page.goto('/plain/pricing.html');
   await showPanel(page);
   await expect(card(second)).toHaveCount(0);
-  await pickFilter(page, 'Only current page');
+  await pickFilter(page, 'Only this page');
   await expect(card(second)).toBeVisible();
   await hidePanel(page);
 });

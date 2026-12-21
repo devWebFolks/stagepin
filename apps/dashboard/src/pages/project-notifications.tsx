@@ -50,13 +50,13 @@ export function NotificationsCard({ project }: { project: ProjectDTO }) {
         <CardTitle>
           <h2>Notifications</h2>
         </CardTitle>
-        <CardDescription>Get an alert as soon as someone leaves a comment or a reply on this site.</CardDescription>
+        <CardDescription>Find out about new comments and replies on this site without opening it.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {error && <ErrorText>{error}</ErrorText>}
         {!state && !error && <Skeleton className="h-14 w-full" />}
         {state && <SlackRow project={project} state={state} onChange={setState} />}
-        <p className="text-sm text-muted-foreground">Slack only for now.</p>
+        <p className="text-sm text-muted-foreground">The site's owner also gets an email when clients comment. It can arrive about an hour later.</p>
       </CardContent>
     </Card>
   );
@@ -113,10 +113,10 @@ function SlackRow({ project, state, onChange }: RowProps) {
           <p className="text-sm text-muted-foreground">
             {slack.connected ? (
               <span title={slack.connectedAt ? `Connected ${formatDateTime(slack.connectedAt)}` : undefined}>
-                Posting to the channel of webhook {slack.hint}
+                Alerts go to the channel of the webhook {slack.hint}
               </span>
             ) : (
-              'Post new comments to a Slack channel.'
+              'Every new comment and reply, right away, in one channel.'
             )}
           </p>
         </div>

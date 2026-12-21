@@ -118,7 +118,7 @@ describe('email digest', () => {
     const item = { author: 'Eve\nBcc: x', body: 'Hi\n\nSubject: y', pagePath: '/', number: 4, isReply: false };
     const mail = digestMail({ projectId: 'p1', projectName: 'Acme', items: Array.from({ length: 12 }, () => item) }, 'https://dash.test');
     expect(mail.subject).toBe('Acme: 12 new comments from Eve Bcc: x');
-    expect(mail.text).toContain('Eve Bcc: x left #4 on home\nHi Subject: y');
+    expect(mail.text).toContain('Eve Bcc: x left comment #4 on home\nHi Subject: y');
     expect(mail.text).toContain('And 2 more.');
     expect(mail.text).toContain('https://dash.test/projects/p1');
   });

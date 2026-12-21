@@ -4,10 +4,10 @@ import { DASHBOARD, DEV_EMAIL, loginCodeFor, PROJECT_KEY, signInDashboard, STAGI
 // One page for signing in and up: an email, then the six-digit code from the email.
 test('a new account signs in with the emailed code', async ({ page }) => {
   await page.goto(`${DASHBOARD}/sign-up`);
-  await expect(page.getByRole('heading', { name: 'Start using Stagepin' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in to Stagepin' })).toBeVisible();
   // The local API has a (fake) Google client and the test password configured.
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'sign in with a password instead.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in with it instead.' })).toBeVisible();
   expect(await withoutHand(page)).toEqual([]);
 
   const email = `new-${Date.now()}@example.com`;
@@ -48,7 +48,7 @@ test('terms and privacy open from the sign-in page and need no account', async (
   await page.getByRole('link', { name: 'Privacy policy' }).click();
   await expect(page.getByRole('heading', { name: 'Privacy policy', level: 1 })).toBeVisible();
   await page.getByRole('link', { name: 'Back to Stagepin' }).click();
-  await expect(page.getByRole('heading', { name: 'Start using Stagepin' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in to Stagepin' })).toBeVisible();
 });
 
 test('an unknown address shows Page not found inside the app', async ({ browser }) => {
@@ -73,6 +73,6 @@ test('the widget popup tells an account without access what to do, and can switc
   await expect(popup.getByText('outsider@example.com')).toBeVisible();
   await expect(popup).toHaveTitle('Stagepin');
   await popup.getByRole('button', { name: 'Use another account' }).click();
-  await expect(popup.getByRole('heading', { name: 'Start using Stagepin' })).toBeVisible();
+  await expect(popup.getByRole('heading', { name: 'Sign in to Stagepin' })).toBeVisible();
   await context.close();
 });

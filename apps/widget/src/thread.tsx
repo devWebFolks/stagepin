@@ -176,7 +176,7 @@ function EditableBody({ body, onSave, onCancel }: { body: string; onSave: (b: st
         try {
           await onSave(value.trim());
         } catch (err) {
-          setError(errorMessage(err, 'Could not save'));
+          setError(errorMessage(err, 'Could not save. Try again.'));
         }
       }}
     >
@@ -360,9 +360,9 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
               class={`tool${c.inReview ? ' on' : ''}`}
               aria-label="In review"
               aria-pressed={c.inReview !== null}
-              title={c.inReview ? 'Take out of review' : 'Mark as in review'}
+              title={c.inReview ? 'Back to open' : 'Mark as in review'}
               disabled={busy}
-              onClick={() => run(() => actions.setInReview(c, !c.inReview), 'Could not update')}
+              onClick={() => run(() => actions.setInReview(c, !c.inReview), 'Could not save. Try again.')}
             >
               <EyeIcon />
             </button>
@@ -373,7 +373,7 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
             aria-label={c.status === 'open' ? 'Resolve' : 'Reopen'}
             title={c.status === 'open' ? 'Mark as resolved' : 'Reopen'}
             disabled={busy}
-            onClick={() => run(() => actions.setStatus(c, c.status === 'open' ? 'resolved' : 'open'), 'Could not update')}
+            onClick={() => run(() => actions.setStatus(c, c.status === 'open' ? 'resolved' : 'open'), 'Could not save. Try again.')}
           >
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
               <circle cx="8" cy="8" r="6.3" />
@@ -453,7 +453,7 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
               ) : (
                 <BodyText text={c.body} mentions={c.mentions} />
               )}
-              {status === 'detached' && <span class="badge">Location not found</span>}
+              {status === 'detached' && <span class="badge">Can't find this spot on the page</span>}
               {c.inReview && <InReviewLine mark={c.inReview} />}
               {c.status === 'resolved' && c.resolvedBy && (
                 <span class="resolved-by" title={c.resolvedAt ? exactTime(c.resolvedAt) : undefined}>
@@ -506,7 +506,7 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
             textRef={textRef}
             images={images}
             loadPeople={loadPeople}
-            failed="Could not send the reply"
+            failed="Could not post. Try again."
             onSend={(written) => actions.reply(c, written, needsProfile ? { name: name.trim(), email: email.trim() } : undefined)}
           />
         </div>

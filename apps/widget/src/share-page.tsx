@@ -163,7 +163,7 @@ function Team({ ask, who }: { ask: Ask; who: string }) {
       <div role="status">
         {sent && (
           <p class="sent">
-            {sent.url ? `The email to ${sent.email} did not go out. Send them this link yourself, it works once.` : `Invite sent to ${sent.email}`}
+            {sent.url ? `The email to ${sent.email} did not go out. Send them this link yourself. It works once, for 7 days.` : `Invite sent to ${sent.email}`}
           </p>
         )}
       </div>
@@ -208,10 +208,10 @@ function Share({ ask, who, link, failed, viewers }: ShareProps) {
       {ask && (
         <>
           <Team ask={ask} who={who} />
-          <h3>General access</h3>
+          <h3>Link for your client</h3>
         </>
       )}
-      <p class="access">Anyone with the link can comment</p>
+      <p class="access">Anyone with the link can see the comments and add their own. No account needed.</p>
       <CopyRow label="Review link" value={link} action="Copy link" primary={!ask} placeholder={failed ? '' : 'Loading…'} />
       {failed && (
         <p class="error" role="alert">

@@ -80,7 +80,7 @@ export function Panel(props: PanelProps) {
           <p>{emptyText(query, filters)}</p>
           {filters.page && (
             <button type="button" class="btn small" onClick={() => props.onFilters({ ...filters, page: false })}>
-              Look on all pages
+              Show all pages
             </button>
           )}
         </div>
@@ -103,7 +103,7 @@ export function Panel(props: PanelProps) {
 }
 
 function emptyText(query: string, { mine, resolved, page }: CommentFilters): string {
-  const what = query.trim() ? `Nothing found for “${query.trim()}”` : mine ? 'No threads with you' : resolved ? 'No comments' : 'No open comments';
+  const what = query.trim() ? `Nothing found for “${query.trim()}”` : mine ? 'No comments with you' : resolved ? 'No comments' : 'No open comments';
   return `${what}${page ? ' on this page' : ''}.`;
 }
 
@@ -203,7 +203,7 @@ function CommentCard({ comment: c, selected, status, actions }: CardProps) {
         </span>
         <span class="excerpt">{c.body}</span>
         <Extras comment={c} />
-        {status === 'detached' && <span class="badge">Location not found</span>}
+        {status === 'detached' && <span class="badge">Can't find this spot on the page</span>}
         <StatusMark comment={c} />
       </button>
       {c.status === 'open' && (

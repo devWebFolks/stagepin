@@ -34,8 +34,8 @@ teamRoutes.post('/projects/:id/invites', async (c) => {
   const project = await requireProjectAccess(c.env, user, param(c, 'id'));
   const hasBody = c.req.header('Content-Type')?.includes('json');
   const { email } = hasBody ? parse(CreateInviteSchema, await readJson(c)) : {};
-  if (!email && project.role !== 'owner') throw new ApiFailure('forbidden', 'Only the project owner can make invite links');
-  if (project.archivedAt) throw new ApiFailure('validation', 'Restore the project before inviting people');
+  if (!email && project.role !== 'owner') throw new ApiFailure('forbidden', "Only the site's owner can make invite links");
+  if (project.archivedAt) throw new ApiFailure('validation', 'Restore the site before you invite people');
   return c.json<CreateInviteResponse>(await createInvite(c.env, project, user.userId, email ?? null), 201);
 });
 
@@ -58,12 +58,12 @@ teamRoutes.delete('/projects/:id/members/:userId', async (c) => {
   const project = await requireProjectAccess(c.env, user, param(c, 'id'));
   const target = param(c, 'userId');
   if (project.role !== 'owner' && target !== user.userId) {
-    throw new ApiFailure('forbidden', 'Only the project owner can remove people');
+    throw new ApiFailure('forbidden', "Only the site's owner can remove people");
   }
   const res = await c.env.DB.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?')
     .bind(project.id, target)
     .run();
-  if (!res.meta.changes) throw new ApiFailure('validation', 'That person is not an invited member of this project');
+  if (!res.meta.changes) throw new ApiFailure('validation', 'This person is no longer on the team');
   // Their open invites go too, or a link they kept would let them back in.
   await c.env.DB.prepare(
     'UPDATE project_invites SET revoked_at = ? WHERE project_id = ? AND created_by = ? AND accepted_at IS NULL AND revoked_at IS NULL',
@@ -139,7 +139,7 @@ teamRoutes.post('/invites/:token/accept', async (c) => {
     const reason = {
       used: 'This invite link was already used. Ask for a new one.',
       expired: 'This invite link has expired. Ask for a new one.',
-      revoked: 'This invite link was revoked.',
+      revoked: 'This invite link is no longer active. Ask for a new one.',
     }[status];
     throw new ApiFailure('validation', reason);
   }

@@ -322,7 +322,7 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
       {listed && (
         <Popup class="people-pop">
           {found.length === 0 ? (
-            <p class="muted">Nobody else is in this project yet</p>
+            <p class="muted">Nobody else is here yet</p>
           ) : (
             <ul id="people-list" role="listbox" aria-label="People">
               {found.map((p, i) => (

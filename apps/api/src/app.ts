@@ -116,7 +116,7 @@ app.onError((err, c) => {
     return c.json(errorBody('quota_exceeded', 'Comments are temporarily unavailable'), 503, headers);
   }
   console.error(err);
-  return c.json({ error: { code: 'internal', message: 'Internal error' } }, 500, headers);
+  return c.json({ error: { code: 'internal', message: 'Something went wrong on our side. Try again in a minute.' } }, 500, headers);
 });
 
 export { app };
