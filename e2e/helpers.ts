@@ -21,6 +21,17 @@ export async function magicLinkFor(email: string): Promise<string> {
   throw new Error(`No magic link for ${email}`);
 }
 
+/** Latest six-digit sign-in code sent to an email, from the development mail log. */
+export async function loginCodeFor(email: string): Promise<string> {
+  for (let i = 0; i < 50; i++) {
+    const lines = readFileSync(MAIL_LOG, 'utf8').split('\n').filter((l) => l.includes(`to=${email} `));
+    const code = lines.at(-1)?.match(/code=(\d{6})/)?.[1];
+    if (code) return code;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`No sign-in code for ${email}`);
+}
+
 export async function center(locator: Locator) {
   const box = await locator.boundingBox();
   if (!box) throw new Error('element has no box');

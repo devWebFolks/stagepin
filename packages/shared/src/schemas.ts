@@ -279,6 +279,11 @@ export const MagicLinkRequestSchema = z.object({
   next: NextPathSchema.optional(),
 });
 
+export const LoginCodeSchema = z.object({
+  email: z.email().max(320),
+  code: z.string().regex(/^\d{6}$/),
+});
+
 export const PasswordLoginSchema = z.object({
   email: z.email().max(320),
   password: z.string().min(1).max(200),

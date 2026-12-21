@@ -27,10 +27,9 @@ test.afterAll(async () => {
 test('member signs in, sees the setup and creates a review link', async () => {
   const page = await member.newPage();
   await page.goto(DASHBOARD);
-  await page.getByRole('tab', { name: 'Email link' }).click();
-  await page.getByRole('tabpanel', { name: 'Email link' }).getByLabel('Email').fill(DEV_EMAIL);
-  await page.getByRole('button', { name: 'Send sign-in link' }).click();
-  await expect(page.getByText('Check your email')).toBeVisible();
+  await page.getByLabel('Email').fill(DEV_EMAIL);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
 
   await page.goto(await magicLinkFor(DEV_EMAIL));
   await expect(page.getByRole('heading', { name: 'Sites', exact: true })).toBeVisible();

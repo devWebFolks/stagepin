@@ -26,14 +26,17 @@ export async function sendMail(env: Env, mail: Mail): Promise<void> {
 }
 
 /** Sends the magic link. In development without a key, logs it instead. */
-export async function sendMagicLink(env: Env, email: string, link: string): Promise<void> {
+export async function sendMagicLink(env: Env, email: string, link: string, code: string): Promise<void> {
   if (logOnly(env)) {
-    console.log(`[mail] to=${email} link=${link}`);
+    console.log(`[mail] to=${email} link=${link} code=${code}`);
     return;
   }
   await viaResend(env, {
     to: [email],
-    subject: `Sign in to ${BRAND.name}`,
-    text: `Sign in to ${BRAND.name}:\n\n${link}\n\nThe link works once and expires in 15 minutes. If you did not ask for it, ignore this email.`,
+    subject: `Your ${BRAND.name} code: ${code}`,
+    text:
+      `Your ${BRAND.name} sign-in code:\n\n${code}\n\n` +
+      `Or open this link to sign in:\n${link}\n\n` +
+      `The code and the link work once and expire in 15 minutes. If you did not ask for them, ignore this email.`,
   });
 }

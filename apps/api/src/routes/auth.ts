@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import {
+  LoginCodeSchema,
   MagicLinkRequestSchema,
   NextPathSchema,
   PasswordLoginSchema,
@@ -18,6 +19,18 @@ import { sendMagicLink } from '../mail';
 const LOGIN_TOKEN_TTL_MS = 15 * 60 * 1000;
 const PER_EMAIL_PER_HOUR = 5;
 const PER_IP_PER_HOUR = 20;
+/** Wrong tries one emailed code allows. With 5 codes an hour, guessing stays out of reach. */
+const CODE_ATTEMPTS = 5;
+
+/** Six digits, every value equally likely. */
+function loginCode(): string {
+  const limit = 4_294_000_000; // a multiple of 1e6 below 2^32, so there is no bias
+  for (;;) {
+    const [n] = crypto.getRandomValues(new Uint32Array(1));
+    if (n! < limit) return String(n! % 1_000_000).padStart(6, '0');
+  }
+}
+const codeHash = (email: string, code: string) => sha256Hex(`${email}:${code}`);
 
 export const authRoutes = new Hono<AppEnv>();
 
@@ -69,18 +82,50 @@ authRoutes.post('/auth/magic-link', async (c) => {
   }
 
   const token = randomToken();
+  const code = loginCode();
   await c.env.DB.prepare(
-    'INSERT INTO login_tokens (id, email, token_hash, expires_at, request_ip) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO login_tokens (id, email, token_hash, code_hash, expires_at, request_ip) VALUES (?, ?, ?, ?, ?, ?)',
   )
-    .bind(crypto.randomUUID(), email, await sha256Hex(token), isoIn(LOGIN_TOKEN_TTL_MS), ip)
+    .bind(crypto.randomUUID(), email, await sha256Hex(token), await codeHash(email, code), isoIn(LOGIN_TOKEN_TTL_MS), ip)
     .run();
 
   const link = new URL(joinUrl(c.env.API_URL, '/v1/auth/verify'));
   link.searchParams.set('token', token);
   if (input.next) link.searchParams.set('next', input.next);
-  await sendMagicLink(c.env, email, link.toString());
+  await sendMagicLink(c.env, email, link.toString(), code);
   // Same answer whether or not the email is known.
   return c.json({ ok: true });
+});
+
+/**
+ * The six-digit code from the same email: for when the email is read on another device.
+ * Any of the email's live codes works and is then used up, like its link. A wrong code
+ * counts against every live code of that email.
+ */
+authRoutes.post('/auth/code', async (c) => {
+  const input = parse(LoginCodeSchema, await readJson(c));
+  const email = input.email.toLowerCase();
+  const now = nowIso();
+  const login = await c.env.DB.prepare(
+    `UPDATE login_tokens SET used_at = ?1
+      WHERE id = (
+        SELECT id FROM login_tokens
+         WHERE email = ?2 AND code_hash = ?3 AND used_at IS NULL AND expires_at > ?1 AND code_attempts < ?4
+         ORDER BY created_at DESC LIMIT 1)
+        AND used_at IS NULL
+      RETURNING email`,
+  )
+    .bind(now, email, await codeHash(email, input.code), CODE_ATTEMPTS)
+    .first<{ email: string }>();
+  if (!login) {
+    await c.env.DB.prepare(
+      'UPDATE login_tokens SET code_attempts = code_attempts + 1 WHERE email = ?1 AND used_at IS NULL AND expires_at > ?2',
+    )
+      .bind(email, now)
+      .run();
+    throw new ApiFailure('unauthorized', 'That code is wrong or has expired');
+  }
+  return c.json<PasswordLoginResponse>({ session: await openSession(c.env, login.email) });
 });
 
 authRoutes.get('/auth/verify', async (c) => {

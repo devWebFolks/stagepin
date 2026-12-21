@@ -40,7 +40,7 @@ import { hasNews } from '@/lib/seen';
 import { useSites } from '@/lib/sites';
 
 export type SiteTab = 'comments' | 'team' | 'install' | 'notifications' | 'settings';
-export type Place = { page: 'sites' | 'archive' | 'billing' | 'settings' } | { page: 'site'; id: string; tab: SiteTab };
+export type Place = { page: 'sites' | 'archive' | 'billing' | 'settings' | 'missing' } | { page: 'site'; id: string; tab: SiteTab };
 
 /** The address of a section of a site. Comments are the site's own address, as links in mails and Slack have it. */
 export const sitePath = (id: string, tab: SiteTab = 'comments') => (tab === 'comments' ? `/projects/${id}` : `/projects/${id}/${tab}`);

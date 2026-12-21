@@ -6,7 +6,7 @@ import { api, RequestError, setSession } from './api';
 import { navigate, usePath } from './router';
 import { AuthCallback, takeSessionFromFragment } from './pages/AuthCallback';
 import { SignIn } from './pages/SignIn';
-import { SignUp } from './pages/SignUp';
+import { NotFoundPage, PrivacyPage, TermsPage } from './pages/Legal';
 import { SettingsPage } from './pages/Account';
 import { ArchivePage } from './pages/Archive';
 import { BillingPage } from './pages/Billing';
@@ -28,13 +28,16 @@ type MeState = { status: 'loading' } | { status: 'signed-out' } | { status: 'sig
 
 const SITE_PATH = /^\/projects\/([^/]+)(?:\/(comments|team|install|notifications|settings|links))?$/;
 const MAIN_PAGES = ['archive', 'billing', 'settings'] as const;
-const PAGE_TITLES = { sites: 'Sites', archive: 'Archive', billing: 'Billing', settings: 'Settings' };
+const PAGE_TITLES = { sites: 'Sites', archive: 'Archive', billing: 'Billing', settings: 'Settings', missing: 'Page not found' };
+/** Addresses that open the sites. The sign-in pages land there once signed in. */
+const SITES_PATHS = ['/', '/projects', '/sign-in', '/sign-up'];
 
-/** Which page an address opens. Unknown ones open the sites. `/links` is the comments with Share open. */
+/** Which page an address opens. `/links` is the comments with Share open. */
 function placeOf(path: string): Place {
   const site = path.match(SITE_PATH);
   if (site?.[1]) return { page: 'site', id: site[1], tab: !site[2] || site[2] === 'links' ? 'comments' : (site[2] as SiteTab) };
-  return { page: MAIN_PAGES.find((page) => path === `/${page}`) ?? 'sites' };
+  if (SITES_PATHS.includes(path.replace(/\/$/, '') || '/')) return { page: 'sites' };
+  return { page: MAIN_PAGES.find((page) => path === `/${page}`) ?? 'missing' };
 }
 
 /** The sidebar remembers in its cookie whether it was folded. */
@@ -68,13 +71,16 @@ function App() {
 
   if (me.status === 'loading' || path === '/auth/callback') return <AuthCallback loading={me.status === 'loading'} />;
 
+  // The legal pages are open to everyone, signed in or not.
+  if (path === '/terms') return <TermsPage />;
+  if (path === '/privacy') return <PrivacyPage />;
   if (path === '/widget-auth') return <WidgetAuth signedIn={me.status === 'signed-in'} />;
   const invite = path.match(/^\/invite\/([A-Za-z0-9_-]+)$/)?.[1];
   if (invite) return <InvitePage token={invite} signedIn={me.status === 'signed-in'} />;
   if (me.status === 'signed-out') {
     // `?next=` brings people back where they came from, such as an invite link.
     const next = NextPathSchema.safeParse(new URLSearchParams(location.search).get('next'));
-    return path === '/sign-up' ? <SignUp /> : <SignIn {...(next.success ? { next: next.data } : {})} />;
+    return <SignIn {...(next.success ? { next: next.data } : {})} />;
   }
 
   const signOut = async () => {
@@ -110,6 +116,8 @@ function App() {
                 <BillingPage />
               ) : place.page === 'settings' ? (
                 <SettingsPage me={me.me} onSaved={(updated) => setMe({ status: 'signed-in', me: updated })} onSignOut={signOut} />
+              ) : place.page === 'missing' ? (
+                <NotFoundPage />
               ) : (
                 <SitesPage />
               )}

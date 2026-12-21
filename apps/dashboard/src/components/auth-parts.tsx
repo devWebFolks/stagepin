@@ -40,7 +40,7 @@ export function GoogleButton({ next }: { next?: string | undefined }) {
     location.assign(url.toString());
   };
   return (
-    <Button type="button" variant="outline" size="lg" className="w-full" disabled={busy} onClick={start}>
+    <Button type="button" variant="outline" size="lg" className="h-10 w-full text-sm" disabled={busy} onClick={start}>
       <GoogleIcon />
       Continue with Google
     </Button>
@@ -58,50 +58,51 @@ export function OrDivider() {
   );
 }
 
-/** In-app link between the sign-in and sign-up pages. */
-export function AuthSwitch({ question, label, to }: { question: string; label: string; to: string }) {
+/** A link to another page of the dashboard, without reloading it. */
+export function AppLink({ to, className, children }: { to: string; className?: string; children: ReactNode }) {
   return (
-    <p className="w-full text-center text-sm text-muted-foreground">
-      {question}{' '}
-      <a
-        href={href(to)}
-        className="font-medium text-foreground underline-offset-4 hover:underline"
-        onClick={(e) => {
-          e.preventDefault();
-          navigate(to);
-        }}
-      >
-        {label}
-      </a>
-    </p>
+    <a
+      href={href(to)}
+      className={className ?? 'font-medium text-foreground underline underline-offset-4 hover:text-primary'}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        navigate(to);
+      }}
+    >
+      {children}
+    </a>
   );
 }
 
-/** Centered card shared by the sign-in and sign-up pages. */
+/** Centered card shared by the sign-in and invite pages. `note` sits under the card. */
 export function AuthShell({
   title,
   description,
   footer,
+  note,
   children,
 }: {
   title: string;
-  description: string;
+  description: ReactNode;
   footer?: ReactNode;
+  note?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-muted/40 p-4">
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-8 bg-muted/40 px-4 py-10">
       <Logo />
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>
+      <Card className="w-full max-w-[400px] gap-6 py-8">
+        <CardHeader className="px-6 text-center sm:px-8">
+          <CardTitle className="text-2xl font-semibold tracking-tight">
             <h1>{title}</h1>
           </CardTitle>
-          <CardDescription>{description}</CardDescription>
+          <CardDescription className="text-base text-pretty">{description}</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4">{children}</CardContent>
-        {footer && <CardFooter>{footer}</CardFooter>}
+        <CardContent className="flex flex-col gap-4 px-6 sm:px-8">{children}</CardContent>
+        {footer && <CardFooter className="px-6 sm:px-8">{footer}</CardFooter>}
       </Card>
+      {note && <div className="max-w-[400px] text-center text-sm text-pretty text-muted-foreground">{note}</div>}
     </div>
   );
 }

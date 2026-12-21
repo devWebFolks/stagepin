@@ -63,6 +63,20 @@ export async function requestMagicLink(email: string, next?: string, ip?: string
   throw new Error(`no magic link for ${email}`);
 }
 
+/** Requests a sign-in email and returns the six-digit code from the dev mail log. */
+export async function requestLoginCode(email: string, ip: string): Promise<string> {
+  const before = mailLines(email).length;
+  const res = await call('POST', '/auth/magic-link', { origin: DASHBOARD, body: { email }, ip });
+  if (res.status !== 200) throw new Error(`magic-link ${res.status}`);
+  for (let i = 0; i < 40; i++) {
+    const lines = mailLines(email);
+    const code = lines.length > before ? lines.at(-1)?.match(/code=(\d{6})/)?.[1] : undefined;
+    if (code) return code;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`no code for ${email}`);
+}
+
 /** Reads the session token from the dashboard redirect fragment. */
 export function sessionFromLocation(location: string | null): { session: string; next: string } | null {
   if (!location) return null;
