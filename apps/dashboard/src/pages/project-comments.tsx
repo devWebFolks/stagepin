@@ -7,6 +7,7 @@ import {
   ListIcon,
   MessageSquareIcon,
   RotateCcwIcon,
+  SearchIcon,
   SearchXIcon,
   Share2Icon,
   Trash2Icon,
@@ -22,7 +23,7 @@ import type {
   UpdateProjectCommentInput,
 } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { EnvironmentLine, InReviewLine, ResolvedLine, Thumbnail } from './comment-parts';
+import { EnvironmentLine, InReviewLine, PageFilterLink, ResolvedLine, Thumbnail } from './comment-parts';
 import { CommentBoard } from './comment-board';
 import { CommentSheet } from './comment-sheet';
 import { DeleteComments } from './delete-comments';
@@ -31,7 +32,8 @@ import { RowAction } from '@/components/row-action';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { changeTo, STATUS_LABELS, statusOf, STATUSES, type Status } from '@/lib/comment-status';
@@ -42,9 +44,17 @@ import { markSeen } from '@/lib/seen';
 import { PersonAvatar } from '@/components/person-avatar';
 
 type View = 'list' | 'board';
-/** Empty page and author mean all of them. The board shows every status, so `status` is for the list. */
-type Filters = { view: View; status: Status; page: string; author: string };
-const DEFAULTS: Filters = { view: 'list', status: 'open', page: '', author: '' };
+/** An empty page or search means all comments. The board shows every status, so `status` is for the list. */
+type Filters = { view: View; status: Status; page: string; q: string };
+const DEFAULTS: Filters = { view: 'list', status: 'open', page: '', q: '' };
+
+/** Whether a comment has the search words in its text, author, email, page or number. */
+function found(r: ProjectCommentRow, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const text = [r.body, r.authorName, r.authorEmail ?? '', r.pagePath, pageLabel(r.pagePath), `#${r.number}`].join(' ').toLowerCase();
+  return words.every((w) => text.includes(w));
+}
 
 /** The view this person used last, for projects opened without one in the address. */
 const VIEW_KEY = `${BRAND.slug}:comments-view`;
@@ -75,7 +85,7 @@ function readFilters(): Filters {
     view: view === 'board' || view === 'list' ? view : lastView(),
     status: STATUSES.includes(status) ? status : DEFAULTS.status,
     page: params.get('page') ?? '',
-    author: params.get('author') ?? '',
+    q: params.get('q') ?? '',
   };
 }
 
@@ -223,13 +233,12 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
     );
   }
 
-  const matches = rows.filter(
-    (r) => (!filters.page || r.pagePath === filters.page) && (!filters.author || r.authorName === filters.author),
-  );
+  const matches = rows.filter((r) => (!filters.page || r.pagePath === filters.page) && found(r, filters.q));
   const visible = matches.filter((r) => statusOf(r) === filters.status);
   const chosen = visible.filter((r) => selected.has(r.id));
   const board = filters.view === 'board';
-  const narrowed = filters.page !== '' || filters.author !== '';
+  const narrowed = filters.page !== '' || filters.q.trim() !== '';
+  const pickPage = (page: string) => filter({ page });
 
   const openRow = rows.find((r) => r.id === openId) ?? null;
   // Stepping through the open comment's neighbours: the list, or its column of the board.
@@ -267,8 +276,42 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
             ))}
           </ToggleGroup>
         )}
-        <FilterSelect label="Page" all="All pages" values={rows.map((r) => r.pagePath)} value={filters.page} labelOf={pageLabel} onChange={(page) => filter({ page })} />
-        <FilterSelect label="Author" all="All authors" values={rows.map((r) => r.authorName)} value={filters.author} onChange={(author) => filter({ author })} />
+        <div className="relative w-full sm:w-72">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input
+            type="search"
+            aria-label="Search comments"
+            placeholder="Search comments, people, pages"
+            className="pr-8 pl-8 [&::-webkit-search-cancel-button]:hidden"
+            value={filters.q}
+            onChange={(e) => filter({ q: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && filters.q) {
+                e.stopPropagation();
+                filter({ q: '' });
+              }
+            }}
+          />
+          {filters.q && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Clear search"
+              className="absolute top-1/2 right-1.5 -translate-y-1/2"
+              onClick={() => filter({ q: '' })}
+            >
+              <XIcon />
+            </Button>
+          )}
+        </div>
+        {filters.page && (
+          <Badge variant="secondary" className="h-8 gap-1 rounded-lg pr-1 pl-2.5 text-sm font-normal">
+            Page: <span className="max-w-48 truncate font-mono">{pageLabel(filters.page)}</span>
+            <Button variant="ghost" size="icon-xs" aria-label={`Show all pages, not only ${pageLabel(filters.page)}`} onClick={() => filter({ page: '' })}>
+              <XIcon />
+            </Button>
+          </Badge>
+        )}
         <ToggleGroup
           aria-label="View"
           variant="outline"
@@ -301,6 +344,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
           onOpen={setOpenId}
           onMove={(row, to) => act([row], changeTo(row, to))}
           onDelete={(row) => setToDelete([row])}
+          onPage={pickPage}
         />
       ) : visible.length === 0 ? (
         <EmptyState
@@ -308,7 +352,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
           title={narrowed ? 'No comments match these filters' : filters.status === 'review' ? 'No comments in review here' : `No ${filters.status} comments here`}
         >
           {narrowed && (
-            <Button variant="outline" className="mt-2" onClick={() => filter({ page: '', author: '' })}>
+            <Button variant="outline" className="mt-2" onClick={() => filter({ page: '', q: '' })}>
               Clear filters
             </Button>
           )}
@@ -364,7 +408,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
                       <div className="min-w-0 flex-1">
                         <p className="line-clamp-2 break-words">{r.body}</p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-                          <span className="truncate font-mono">{pageLabel(r.pagePath)}</span>
+                          <PageFilterLink path={r.pagePath} onPick={pickPage} />
                           <EnvironmentLine row={r} />
                           <InReviewLine row={r} />
                           <ResolvedLine row={r} />
@@ -466,29 +510,5 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
       />
       <DeleteComments rows={toDelete} onDelete={remove} onClose={() => setToDelete(null)} />
     </div>
-  );
-}
-
-type FilterSelectProps = { label: string; all: string; values: string[]; value: string; labelOf?: (value: string) => string; onChange: (value: string) => void };
-
-/** One value or all of them. Left out while there is nothing to choose between. */
-function FilterSelect({ label, all, values, value, labelOf = (v) => v, onChange }: FilterSelectProps) {
-  const options = [...new Set(value ? [...values, value] : values)].sort((a, b) => a.localeCompare(b));
-  if (options.length < 2 && !value) return null;
-  // Names come from people, so the "all" item is told apart by its position, not its text.
-  const items = [{ value: '', label: all }, ...options.map((o) => ({ value: o, label: labelOf(o) }))];
-  return (
-    <Select items={items} value={value} onValueChange={(next) => onChange(next ?? '')}>
-      <SelectTrigger aria-label={label} className="max-w-56">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {items.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
   );
 }

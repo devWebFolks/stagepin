@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleCheckIcon, EyeIcon, ImageIcon, LaptopIcon, SmartphoneIcon } from 'lucide-react';
 import { imagesOf, SCREENSHOT } from '@stagepin/shared/attachments';
+import { pageLabel } from '@stagepin/shared/page';
 import type { ProjectCommentRow } from '@stagepin/shared/schemas';
 import { apiBlob } from '../api';
 import { PersonAvatar } from '@/components/person-avatar';
@@ -115,5 +116,25 @@ export function Thumbnail({ projectId, row }: { projectId: string; row: ProjectC
         <span className="absolute right-0.5 bottom-0.5 rounded-sm bg-foreground/80 px-1 text-xs leading-4 text-background">+{list.length - 1}</span>
       )}
     </span>
+  );
+}
+
+/** The comment's page, which narrows the list to that page when clicked. */
+export function PageFilterLink({ path, onPick }: { path: string; onPick?: ((path: string) => void) | undefined }) {
+  const label = pageLabel(path);
+  if (!onPick) return <span className="truncate font-mono">{label}</span>;
+  return (
+    <button
+      type="button"
+      title="Show only comments on this page"
+      className="truncate rounded-sm font-mono underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+      onClick={(e) => {
+        e.stopPropagation();
+        onPick(path);
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {label}
+    </button>
   );
 }

@@ -1,9 +1,8 @@
 import { useState, type DragEvent, type KeyboardEvent } from 'react';
 import { ArrowRightIcon, EllipsisIcon, Trash2Icon } from 'lucide-react';
-import { pageLabel } from '@stagepin/shared/page';
 import type { ProjectCommentRow } from '@stagepin/shared/schemas';
 import { cn } from 'cn';
-import { InReviewLine, ResolvedLine, Thumbnail } from './comment-parts';
+import { InReviewLine, PageFilterLink, ResolvedLine, Thumbnail } from './comment-parts';
 import { PersonAvatar } from '@/components/person-avatar';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -25,13 +24,15 @@ type BoardProps = {
   onOpen: (id: string) => void;
   onMove: (row: ProjectCommentRow, to: Status) => Promise<void>;
   onDelete: (row: ProjectCommentRow) => void;
+  /** Narrows the list to one page. */
+  onPage?: (path: string) => void;
 };
 
 /**
  * The comments as a board, one column per status. A card is dragged to another column, or
  * moved from its menu, which also works by keyboard and on touch screens.
  */
-export function CommentBoard({ projectId, rows, openId, busy, onOpen, onMove, onDelete }: BoardProps) {
+export function CommentBoard({ projectId, rows, openId, busy, onOpen, onMove, onDelete, onPage }: BoardProps) {
   const [dragged, setDragged] = useState<ProjectCommentRow | null>(null);
   const [over, setOver] = useState<Status | null>(null);
   // A moved card stands in its new column at once, while the change is being saved.
@@ -106,6 +107,7 @@ export function CommentBoard({ projectId, rows, openId, busy, onOpen, onMove, on
                         onOpen={() => onOpen(r.id)}
                         onMove={(to) => void move(r, to)}
                         onDelete={() => onDelete(r)}
+                        onPage={onPage}
                         onDragStart={() => setDragged(r)}
                         onDragEnd={endDrag}
                       />
@@ -130,11 +132,12 @@ type CardProps = {
   onOpen: () => void;
   onMove: (to: Status) => void;
   onDelete: () => void;
+  onPage?: ((path: string) => void) | undefined;
   onDragStart: () => void;
   onDragEnd: () => void;
 };
 
-function BoardCard({ projectId, row: r, selected, dragged, busy, onOpen, onMove, onDelete, onDragStart, onDragEnd }: CardProps) {
+function BoardCard({ projectId, row: r, selected, dragged, busy, onOpen, onMove, onDelete, onPage, onDragStart, onDragEnd }: CardProps) {
   return (
     <Card
       size="sm"
@@ -190,8 +193,9 @@ function BoardCard({ projectId, row: r, selected, dragged, busy, onOpen, onMove,
           </DropdownMenu>
         </span>
       </div>
-      <p className="truncate text-xs text-muted-foreground">
-        #{r.number} · {pageLabel(r.pagePath)}
+      <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+        <span className="shrink-0">#{r.number} ·</span>
+        <PageFilterLink path={r.pagePath} onPick={onPage} />
       </p>
       <div className="flex items-start gap-3">
         <p className="line-clamp-3 min-w-0 flex-1 break-words">{r.body}</p>

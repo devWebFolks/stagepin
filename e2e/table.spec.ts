@@ -111,3 +111,32 @@ test('a guest sees the open pins, and resolved comments when the list shows them
   await expect(page.locator(`[data-comment-number="${done}"]`)).toBeVisible();
   await guest.close();
 });
+
+test('search finds comments by text, person or page, and a page name narrows the list to that page', async () => {
+  const dash = await member.newPage();
+  await dash.goto(`${DASHBOARD}/projects`);
+  await dash.getByRole('link', { name: 'Plain fixture' }).click();
+  await dash.getByRole('group', { name: 'View' }).getByRole('button', { name: 'List' }).click();
+  await expect(dash.getByRole('row', { name: `Open comment ${kept}` })).toBeVisible();
+  // The old dropdowns are gone.
+  await expect(dash.getByRole('combobox', { name: 'Author' })).toHaveCount(0);
+
+  const search = dash.getByRole('searchbox', { name: 'Search comments' });
+  await search.fill('still open');
+  await expect(dash.getByRole('row', { name: `Open comment ${kept}` })).toBeVisible();
+  await expect(dash).toHaveURL(/q=still\+open/);
+  await search.fill('no such words anywhere');
+  await expect(dash.getByText('No comments match these filters')).toBeVisible();
+  await dash.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(search).toHaveValue('');
+
+  // Clicking a page name keeps only that page, until its chip is closed.
+  const row = dash.getByRole('row', { name: `Open comment ${kept}` });
+  await row.getByRole('button', { name: '/plain/' }).click();
+  await expect(dash.getByRole('dialog')).toHaveCount(0);
+  await expect(dash.getByText('Page:')).toBeVisible();
+  await expect(dash).toHaveURL(/page=%2Fplain%2F/);
+  await dash.getByRole('button', { name: /^Show all pages/ }).click();
+  await expect(dash.getByText('Page:')).toHaveCount(0);
+  await dash.close();
+});
