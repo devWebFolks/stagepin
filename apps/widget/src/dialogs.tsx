@@ -150,7 +150,7 @@ export function ProfileDialog({ joining, profile, onSave, onClose }: ProfileProp
             </button>
           )}
         </div>
-        {joining && <p class="muted">Your name is shown next to your comments. Only the project's team sees your email.</p>}
+        {joining && <p class="muted">Only the project's team sees your email.</p>}
       </form>
     </Modal>
   );
