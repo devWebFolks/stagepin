@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { DASHBOARD, DEV_EMAIL, loginCodeFor, signInDashboard, withoutHand } from './helpers';
+import { DASHBOARD, DEV_EMAIL, loginCodeFor, PROJECT_KEY, signInDashboard, STAGING, withoutHand } from './helpers';
 
 // One page for signing in and up: an email, then the six-digit code from the email.
 test('a new account signs in with the emailed code', async ({ page }) => {
@@ -59,5 +59,20 @@ test('an unknown address shows Page not found inside the app', async ({ browser 
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   await page.getByRole('link', { name: 'Back to sites' }).click();
   await expect(page.getByRole('heading', { name: 'Sites', exact: true })).toBeVisible();
+  await context.close();
+});
+
+test('the widget popup tells an account without access what to do, and can switch accounts', async ({ browser }) => {
+  const context = await browser.newContext();
+  await signInDashboard(context, 'outsider@example.com');
+  const page = await context.newPage();
+  await page.goto(`${DASHBOARD}/sign-in`);
+  const url = `${DASHBOARD}/widget-auth?project=${PROJECT_KEY}&origin=${encodeURIComponent(STAGING)}`;
+  const [popup] = await Promise.all([page.waitForEvent('popup'), page.evaluate((u) => window.open(u, 'auth'), url)]);
+  await expect(popup.getByRole('heading', { name: 'No access to this site' })).toBeVisible();
+  await expect(popup.getByText('outsider@example.com')).toBeVisible();
+  await expect(popup).toHaveTitle('Stagepin');
+  await popup.getByRole('button', { name: 'Use another account' }).click();
+  await expect(popup.getByRole('heading', { name: 'Start using Stagepin' })).toBeVisible();
   await context.close();
 });

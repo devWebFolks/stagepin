@@ -29,6 +29,8 @@ type MeState = { status: 'loading' } | { status: 'signed-out' } | { status: 'sig
 const SITE_PATH = /^\/projects\/([^/]+)(?:\/(comments|team|install|notifications|settings|links))?$/;
 const MAIN_PAGES = ['archive', 'billing', 'settings'] as const;
 const PAGE_TITLES = { sites: 'Sites', archive: 'Archive', billing: 'Billing', settings: 'Settings', missing: 'Page not found' };
+/** Pages outside the app shell that have a title of their own. */
+const OWN_TITLES: Record<string, string> = { '/terms': 'Terms of service', '/privacy': 'Privacy policy' };
 /** Addresses that open the sites. The sign-in pages land there once signed in. */
 const SITES_PATHS = ['/', '/projects', '/sign-in', '/sign-up'];
 
@@ -61,8 +63,14 @@ function App() {
   const place = placeOf(path);
   // An open site puts its own name there.
   useEffect(() => {
-    document.title = me.status !== 'signed-in' || place.page === 'site' ? BRAND.name : `${PAGE_TITLES[place.page]} · ${BRAND.name}`;
-  }, [me.status, place.page]);
+    const own = OWN_TITLES[path];
+    const inApp = !own && path !== '/widget-auth' && !path.startsWith('/invite/');
+    document.title = own
+      ? `${own} · ${BRAND.name}`
+      : me.status !== 'signed-in' || !inApp || place.page === 'site'
+        ? BRAND.name
+        : `${PAGE_TITLES[place.page]} · ${BRAND.name}`;
+  }, [me.status, place.page, path]);
 
   // Signed-in users who open the sign-in or sign-up page go to their sites.
   useEffect(() => {
@@ -74,7 +82,18 @@ function App() {
   // The legal pages are open to everyone, signed in or not.
   if (path === '/terms') return <TermsPage />;
   if (path === '/privacy') return <PrivacyPage />;
-  if (path === '/widget-auth') return <WidgetAuth signedIn={me.status === 'signed-in'} />;
+  if (path === '/widget-auth') {
+    return (
+      <WidgetAuth
+        email={me.status === 'signed-in' ? me.me.user.email : null}
+        onSignOut={async () => {
+          await api('POST', '/auth/logout').catch(() => {});
+          setSession(null);
+          setMe({ status: 'signed-out' });
+        }}
+      />
+    );
+  }
   const invite = path.match(/^\/invite\/([A-Za-z0-9_-]+)$/)?.[1];
   if (invite) return <InvitePage token={invite} signedIn={me.status === 'signed-in'} />;
   if (me.status === 'signed-out') {
