@@ -1,7 +1,8 @@
 import { BRAND } from '@stagepin/shared/brand';
 import type { Env } from './env';
+import { signInHtml, textToHtml } from './mail-html';
 
-type Mail = { to: string[]; subject: string; text: string };
+type Mail = { to: string[]; subject: string; text: string; html?: string };
 
 /** Sends one email with Resend. Throws when there is no key or Resend refuses it. */
 async function viaResend(env: Env, mail: Mail): Promise<void> {
@@ -22,7 +23,7 @@ export async function sendMail(env: Env, mail: Mail): Promise<void> {
     console.log(`[mail] notice to=${mail.to.join(',')} subject=${mail.subject}`);
     return;
   }
-  await viaResend(env, mail);
+  await viaResend(env, { ...mail, html: mail.html ?? textToHtml({ dashboardUrl: env.DASHBOARD_URL, subject: mail.subject, text: mail.text }) });
 }
 
 /** Sends the magic link. In development without a key, logs it instead. */
@@ -38,5 +39,6 @@ export async function sendMagicLink(env: Env, email: string, link: string, code:
       `Your ${BRAND.name} sign-in code:\n\n${code}\n\n` +
       `Or open this link to sign in:\n${link}\n\n` +
       `The code and the link work once and expire in 15 minutes. If you did not ask for them, ignore this email.`,
+    html: signInHtml({ dashboardUrl: env.DASHBOARD_URL, code, link }),
   });
 }
