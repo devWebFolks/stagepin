@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArchiveIcon, ExternalLinkIcon, ImageIcon, LayoutGridIcon, ListIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, SearchIcon, SearchXIcon, Share2Icon } from 'lucide-react';
+import { ArchiveIcon, ExternalLinkIcon, ImageIcon, LayoutGridIcon, ListIcon, MoreHorizontalIcon, PencilIcon, SearchIcon, SearchXIcon, Share2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { BRAND } from '@stagepin/shared/brand';
 import { normalizeHost, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { navigate } from '../router';
+import { AddIcon } from '@/components/add-icon';
 import { AppLink } from '@/components/app-link';
 import { CardsSkeleton, EmptyState, ErrorText, PageHeader } from '@/components/page';
 import { SITE_GRID, SiteCard, SiteMarks, SiteStatus } from '@/components/site-card';
@@ -130,7 +131,7 @@ export function SitesPage() {
         action={
           active.length > 0 && (
             <Button size="lg" onClick={() => setDialog({ mode: 'create' })}>
-              <PlusIcon data-icon="inline-start" />
+              <AddIcon />
               New site
             </Button>
           )
@@ -466,14 +467,14 @@ function FirstSite({ onCreate }: { onCreate: () => void }) {
         </div>
       </div>
       <div className="flex flex-1 flex-col items-center text-center md:max-w-xl md:pl-12 lg:pl-16">
-        <h2 className="text-xl font-semibold tracking-tight text-balance">Add your first site</h2>
+        <h2 className="text-xl font-semibold tracking-tight text-balance">Start by adding your first site</h2>
         <p className="mt-2 max-w-md text-balance text-muted-foreground">
-          Put one line of code on the staging site, share the link with whoever should review it, and their comments land here, pinned to the page.
+          Add a site to collect comments on its pages.
         </p>
         <div className="relative mt-6">
           <DrawnArrow className="absolute top-1/2 right-full mr-4 hidden w-28 text-primary md:block lg:w-36" />
           <Button size="lg" onClick={onCreate}>
-            <PlusIcon data-icon="inline-start" />
+            <AddIcon />
             New site
           </Button>
         </div>

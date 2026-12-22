@@ -77,7 +77,7 @@ test.afterAll(() => member.close());
 
 test('without sites the page offers the first one', async () => {
   await page.goto(`${DASHBOARD}/projects`);
-  await expect(page.getByRole('heading', { name: 'Add your first site' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Start by adding your first site' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'New site' })).toHaveCount(1);
   await shot('sites-empty');
   await page.setViewportSize({ width: 320, height: 640 });
