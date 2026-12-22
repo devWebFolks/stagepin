@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArchiveIcon, ExternalLinkIcon, ImageIcon, LayoutGridIcon, ListIcon, MoreHorizontalIcon, PencilIcon, SearchIcon, SearchXIcon, Share2Icon } from 'lucide-react';
+import { ArchiveIcon, ExternalLinkIcon, LayoutGridIcon, ListIcon, MoreHorizontalIcon, PencilIcon, SearchIcon, SearchXIcon, Share2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { BRAND } from '@stagepin/shared/brand';
 import { normalizeHost, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
@@ -425,28 +425,16 @@ function FirstSite({ onCreate }: { onCreate: () => void }) {
   return (
     <div className="flex flex-col items-center gap-10 py-2 md:flex-row md:gap-0">
       <div className="w-full max-w-xs shrink-0 overflow-hidden rounded-2xl border-2 border-dashed bg-muted/40 md:w-80 md:max-w-none" aria-hidden="true">
-        <div className="aspect-[16/10] overflow-hidden border-b bg-accent">
+        <div className="relative aspect-[16/10] overflow-hidden border-b bg-accent">
           <DrawnPage />
-        </div>
-        <div className="flex items-center gap-3 px-4 py-4 text-muted-foreground/80">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/5">
-            <span className="size-4 rotate-45 rounded-[3px] bg-primary/15" />
-          </span>
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate font-medium">Marketing website</span>
-            <span className="truncate text-sm text-muted-foreground/70">staging.your-site.com</span>
+          <span className="absolute bottom-3 left-3 flex h-7 min-w-7 items-center justify-center rounded-full rounded-bl-sm bg-primary/50 px-2 text-xs font-semibold text-primary-foreground tabular-nums ring-2 ring-background">
+            3
           </span>
         </div>
-        <div className="mx-4 flex items-center justify-center gap-3 border-t py-3 text-sm text-muted-foreground/80 tabular-nums">
-          <span className="flex items-center gap-1.5">
-            <ImageIcon className="size-4 opacity-60" />
-            46
-          </span>
-          <span>·</span>
-          <span className="flex items-center gap-1.5">
-            <span className="flex size-4 items-center justify-center rounded-full rounded-bl-[3px] bg-primary/40 text-[10px] font-bold text-primary-foreground">!</span>
-            22 open
-          </span>
+        <div className="flex flex-col gap-0.5 px-4 py-3.5 text-muted-foreground">
+          <p className="font-medium">Marketing website</p>
+          <p className="text-sm">staging.your-site.com</p>
+          <p className="text-sm">3 open comments · 2 hours ago</p>
         </div>
       </div>
       <div className="flex flex-1 flex-col items-center text-center md:max-w-xl md:pl-12 lg:pl-16">
