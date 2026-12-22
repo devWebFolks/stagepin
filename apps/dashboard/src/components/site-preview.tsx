@@ -14,12 +14,15 @@ export function forgetPreviews(): void {
 
 /**
  * How the site looks: the newest screenshot that came with a comment, loaded when the card
- * scrolls into view. Without one, the site's sharing picture, and without that a drawn page
+ * scrolls into view. Without one, the site's sharing picture (og:image); without that, the
+ * screenshot the widget took when it first started there; and without that a drawn page
  * with a pin on it.
  */
 export function SitePreview({ site, className }: { site: ProjectDTO; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const id = site.previewCommentId ?? null;
+  // The newest comment screenshot first; else, when the site has no og:image, the widget's own shot.
+  const useShot = !site.previewCommentId && !site.previewImageUrl && site.hasPreviewShot;
+  const id = site.previewCommentId ?? (useShot ? `site:${site.id}` : null);
   const [loaded, setLoaded] = useState<{ id: string; url: string } | null>(null);
   const [broken, setBroken] = useState(false);
   const url = id ? (pictures.get(id) ?? (loaded?.id === id ? loaded.url : null)) : null;
@@ -32,7 +35,7 @@ export function SitePreview({ site, className }: { site: ProjectDTO; className?:
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         observer.disconnect();
-        apiBlob(`/projects/${site.id}/comments/${id}/screenshot`)
+        apiBlob(useShot ? `/projects/${site.id}/preview` : `/projects/${site.id}/comments/${id}/screenshot`)
           .then((blob) => {
             if (!alive) return;
             const next = URL.createObjectURL(blob);
@@ -48,7 +51,7 @@ export function SitePreview({ site, className }: { site: ProjectDTO; className?:
       alive = false;
       observer.disconnect();
     };
-  }, [site.id, id]);
+  }, [site.id, id, useShot]);
 
   return (
     <div ref={ref} className={cn('overflow-hidden bg-accent', className)} aria-hidden="true">

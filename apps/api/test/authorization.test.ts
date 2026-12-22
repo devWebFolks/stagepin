@@ -153,7 +153,7 @@ describe('widget host check', () => {
 
   it('allows a staging host and echoes only that origin', async () => {
     const res = await widget('POST', '/widget/boot', undefined, { projectKey: projectA.publicKey });
-    expect(res.body).toEqual({ enabled: true, projectName: 'Alpha', autoScreenshot: true });
+    expect(res.body).toMatchObject({ enabled: true, projectName: 'Alpha', autoScreenshot: true });
     expect(res.headers.get('access-control-allow-origin')).toBe(STAGING);
   });
 

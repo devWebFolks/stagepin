@@ -145,6 +145,11 @@ export class WidgetApi {
     return this.change('DELETE', this.withKey(`/comments/${encodeURIComponent(id)}`));
   }
 
+  /** Hands the uploaded screenshot to the site card. */
+  sitePreview(screenshotPath: string): Promise<{ ok: true }> {
+    return this.request('POST', this.withKey('/site-preview'), { screenshotPath });
+  }
+
   async upload(image: Blob): Promise<UploadResponse> {
     const res = await this.send('POST', this.withKey('/uploads'), image, image.type);
     return (await res.json()) as UploadResponse;

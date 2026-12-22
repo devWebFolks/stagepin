@@ -2,6 +2,8 @@ import { render } from 'preact';
 import { BRAND } from '@stagepin/shared/brand';
 import type { CommentDTO } from '@stagepin/shared/schemas';
 import { WidgetApi, WidgetApiError } from './api';
+import { captureViewport } from './auto-capture';
+import { prepareScreenshot } from './image';
 import { App, SignInPrompt, storeMode } from './app';
 import { warmUpContext } from './context';
 import { clearSession, loadKnownMember, loadSession, saveKnownMember, saveSession, tokenKind, type KnownMember, type Session } from './session';
@@ -59,6 +61,8 @@ class Widget {
   private views = 0;
   /** From the project's settings in the dashboard. */
   autoScreenshot = true;
+  /** The site card has no picture yet: take one screenshot once someone is signed in. */
+  needsPreview = false;
   /** Who the sign-in button greets: "Continue as <name>". */
   knownMember: KnownMember | null = null;
 
@@ -123,6 +127,23 @@ class Widget {
       />,
       mount,
     );
+    if (this.needsPreview) {
+      this.needsPreview = false;
+      this.takeSitePreview(host).catch(() => {
+        // Only the site card misses it; the next visit tries again.
+      });
+    }
+  }
+
+  /** Once the page has settled, a screenshot of what is on screen goes to the site card. */
+  private async takeSitePreview(host: HTMLElement) {
+    if (document.readyState !== 'complete') await new Promise((r) => addEventListener('load', r, { once: true }));
+    await new Promise((r) => setTimeout(r, 1500));
+    // A page opened to one comment is scrolled somewhere in the middle; the top shows the site.
+    if (scrollY > 0 || document.visibilityState !== 'visible') return;
+    const shot = await prepareScreenshot(await captureViewport(host, null, { left: 0, bottom: 0 }));
+    const { screenshotPath } = await this.api.upload(shot);
+    await this.api.sitePreview(screenshotPath);
   }
 
   /** Single-page navigation: fetch the new path's comments. A later navigation wins. */
@@ -169,6 +190,7 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
   warmUpContext();
   const widget = new Widget(api);
   widget.autoScreenshot = status.autoScreenshot !== false;
+  widget.needsPreview = status.needsPreview === true;
   window.__stagepin = {
     version: VERSION,
     signIn: () => {

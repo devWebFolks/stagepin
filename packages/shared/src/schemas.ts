@@ -102,6 +102,8 @@ export type BootResponse = {
   projectName?: string;
   /** False when the project owner turned the automatic screenshot off. Absent from an older API, where it is on. */
   autoScreenshot?: boolean;
+  /** The site has no picture yet: a signed-in widget takes a screenshot for the site card. */
+  needsPreview?: boolean;
 };
 
 export const ListCommentsQuerySchema = z.object({
@@ -425,6 +427,8 @@ export type ProjectDTO = {
   previewCommentId?: string | null;
   /** The site's own sharing picture (og:image), read when the install is checked. */
   previewImageUrl?: string | null;
+  /** A screenshot the widget took when it first started on the site; load it from /projects/:id/preview. */
+  hasPreviewShot?: boolean;
   createdAt: string;
   /** 'owner': a project of the caller's workspace. 'member': the caller was invited into it. */
   role: ProjectRole;

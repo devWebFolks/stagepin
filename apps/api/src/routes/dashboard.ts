@@ -243,6 +243,16 @@ dashboardRoutes.get('/projects/:id/comments/:commentId', async (c) => {
   return c.json<ProjectThreadResponse>({ comment });
 });
 
+// The screenshot the widget took for the site card.
+dashboardRoutes.get('/projects/:id/preview', async (c) => {
+  const user = await session(c);
+  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
+  const row = await c.env.DB.prepare('SELECT preview_shot_path FROM projects WHERE id = ?')
+    .bind(project.id)
+    .first<{ preview_shot_path: string | null }>();
+  return sendImage(c, row?.preview_shot_path);
+});
+
 dashboardRoutes.get('/projects/:id/comments/:commentId/screenshot', async (c) => {
   const user = await session(c);
   const project = await requireProjectAccess(c.env, user, param(c, 'id'));

@@ -86,7 +86,35 @@ widgetRoutes.post('/widget/boot', async (c) => {
   }
   // The dashboard shows this as "Installed"; the widget must start even if the write fails.
   await markWidgetSeen(c.env, project.id).catch((err) => console.error('[boot] last seen', err));
-  return c.json<BootResponse>({ enabled: true, projectName: project.name, autoScreenshot: project.autoScreenshot });
+  const needsPreview = await siteNeedsPreview(c, project.id).catch(() => false);
+  return c.json<BootResponse>({ enabled: true, projectName: project.name, autoScreenshot: project.autoScreenshot, needsPreview });
+});
+
+/** No og:image, no screenshot of its own and no comment with one: the site card has nothing to show. */
+async function siteNeedsPreview(c: Ctx, projectId: string): Promise<boolean> {
+  const row = await c.env.DB.prepare(
+    `SELECT 1 AS yes FROM projects
+      WHERE id = ? AND preview_image_url IS NULL AND preview_shot_path IS NULL
+        AND NOT EXISTS (SELECT 1 FROM comments WHERE comments.project_id = projects.id AND comments.screenshot_path IS NOT NULL)`,
+  )
+    .bind(projectId)
+    .first<{ yes: number }>();
+  return !!row;
+}
+
+/**
+ * The screenshot the widget took for the site card, after uploading it. Only the first one
+ * counts, and only from someone signed in: a member or a guest with a review link.
+ */
+widgetRoutes.post('/site-preview', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const author = authorOf(await authenticateWidget(c.env, c.req.header('Authorization'), project));
+  const { screenshotPath } = parse(z.object({ screenshotPath: z.string().min(1).max(300) }), await readJson(c));
+  await requireOwnUpload(c.env, project.id, author, screenshotPath);
+  await c.env.DB.prepare('UPDATE projects SET preview_shot_path = ? WHERE id = ? AND preview_shot_path IS NULL')
+    .bind(screenshotPath, project.id)
+    .run();
+  return c.json({ ok: true });
 });
 
 widgetRoutes.post('/guest/session', async (c) => {

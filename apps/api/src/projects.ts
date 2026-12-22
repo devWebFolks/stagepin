@@ -15,6 +15,7 @@ type ProjectRow = {
   widget_seen_at: string | null;
   auto_screenshot: boolean;
   preview_image_url?: string | null;
+  preview_shot_path?: string | null;
   created_at: string;
 };
 
@@ -128,6 +129,7 @@ function toDto(row: DashboardRow): ProjectDTO {
     lastGuestCommentAt: row.last_guest_comment_at,
     previewCommentId: row.preview_comment_id,
     previewImageUrl: row.preview_image_url ?? null,
+    hasPreviewShot: !!row.preview_shot_path,
     createdAt: row.created_at,
     role: row.role,
     ownerName: row.owner_name ?? '',

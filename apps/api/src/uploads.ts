@@ -5,9 +5,10 @@ import type { Env } from './env';
 import { ApiFailure } from './errors';
 import type { Ctx } from './http';
 
-/** An upload no comment uses, neither as its screenshot nor among its images. */
+/** An upload no comment uses, neither as its screenshot nor among its images, and no site card. */
 export const UNATTACHED = `NOT EXISTS (SELECT 1 FROM comments WHERE screenshot_path = uploads.object_key)
-  AND NOT EXISTS (SELECT 1 FROM comment_images WHERE comment_images.object_key = uploads.object_key)`;
+  AND NOT EXISTS (SELECT 1 FROM comment_images WHERE comment_images.object_key = uploads.object_key)
+  AND NOT EXISTS (SELECT 1 FROM projects WHERE projects.preview_shot_path = uploads.object_key)`;
 
 // A comment may take six: five images and the automatic screenshot.
 export const UPLOADS_PER_MINUTE = 30;
