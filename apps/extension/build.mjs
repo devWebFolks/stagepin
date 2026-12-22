@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const apiUrl = process.env.STAGEPIN_API_URL ?? 'http://localhost:8787';
+// Where the database is; empty lets Supabase pick the region.
+const apiRegion = process.env.STAGEPIN_API_REGION ?? '';
 const dashboardUrl = (process.env.STAGEPIN_DASHBOARD_URL ?? 'http://localhost:5173').replace(/\/$/, '');
 const shadowMode = process.env.STAGEPIN_SHADOW_MODE === 'open' ? 'open' : 'closed';
 const grant = (process.env.STAGEPIN_EXT_GRANT ?? '').split(',').filter(Boolean);
@@ -38,6 +40,7 @@ await esbuild.build({
   legalComments: 'none',
   define: {
     __API_URL__: JSON.stringify(apiUrl),
+    __API_REGION__: JSON.stringify(apiRegion),
     __DASHBOARD_URL__: JSON.stringify(dashboardUrl),
     __SHADOW_MODE__: JSON.stringify(shadowMode),
     __SCREENSHOT_SPIKE__: 'false',

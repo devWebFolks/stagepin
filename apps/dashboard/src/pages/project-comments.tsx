@@ -15,7 +15,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BRAND } from '@stagepin/shared/brand';
-import { pageLabel } from '@stagepin/shared/page';
+import { isWebUrl, siteLink } from '@stagepin/shared/links';
+import { pageLabel, pagePathOf } from '@stagepin/shared/page';
 import type {
   ProjectCommentRow,
   ProjectCommentsResponse,
@@ -23,11 +24,13 @@ import type {
   UpdateProjectCommentInput,
 } from '@stagepin/shared/schemas';
 import { api } from '../api';
+import { BASE } from '../router';
 import { EnvironmentLine, InReviewLine, PageFilterLink, ResolvedLine, Thumbnail } from './comment-parts';
 import { CommentBoard } from './comment-board';
 import { CommentSheet } from './comment-sheet';
 import { DeleteComments } from './delete-comments';
 import { EmptyState, ErrorText, TableSkeleton } from '@/components/page';
+import { useChunks } from '@/components/show-more';
 import { RowAction } from '@/components/row-action';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -82,10 +85,11 @@ function readFilters(): Filters {
   const params = new URLSearchParams(location.search);
   const status = params.get('status') as Status;
   const view = params.get('view');
+  const page = params.get('page');
   return {
     view: view === 'board' || view === 'list' ? view : lastView(),
     status: STATUSES.includes(status) ? status : DEFAULTS.status,
-    page: params.get('page') ?? '',
+    page: page ? pagePathOf(page) : DEFAULTS.page,
     q: params.get('q') ?? '',
   };
 }
@@ -102,11 +106,15 @@ function writeFilters(filters: Filters) {
 
 const plural = (n: number) => `${n} ${n === 1 ? 'comment' : 'comments'}`;
 
-/** The staging page at the comment's pin. */
-function pinUrl(r: ProjectCommentRow): string {
+/**
+ * The staging page at the comment's pin, through the site's link, so the widget knows who
+ * comes. Null for an address that is not a web page.
+ */
+function pinUrl(project: ProjectDTO, r: ProjectCommentRow): string | null {
+  if (!isWebUrl(r.pageUrl)) return null;
   const url = new URL(r.pageUrl);
   url.hash = `${BRAND.slug}-${r.number}`;
-  return url.toString();
+  return project.linkToken ? siteLink(location.origin + BASE, project.linkToken, url.href) : url.href;
 }
 
 type CommentsProps = {
@@ -219,6 +227,10 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
     toast.success(targets.length === 1 ? `Comment #${targets[0]?.number} deleted` : `${plural(targets.length)} deleted`);
   };
 
+  const matches = (rows ?? []).filter((r) => (!filters.page || r.pagePath === filters.page) && found(r, filters.q));
+  const visible = matches.filter((r) => statusOf(r) === filters.status);
+  const { limit, more } = useChunks(visible.length, JSON.stringify(filters));
+
   if (rows === null) return error ? <ErrorText>{error}</ErrorText> : <TableSkeleton />;
   if (rows.length === 0) {
     return (
@@ -240,8 +252,6 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
     );
   }
 
-  const matches = rows.filter((r) => (!filters.page || r.pagePath === filters.page) && found(r, filters.q));
-  const visible = matches.filter((r) => statusOf(r) === filters.status);
   const chosen = visible.filter((r) => selected.has(r.id));
   const board = filters.view === 'board';
   const narrowed = filters.page !== '' || filters.q.trim() !== '';
@@ -346,6 +356,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
         <CommentBoard
           projectId={project.id}
           rows={matches}
+          listKey={`${filters.page} ${filters.q}`}
           openId={openId}
           busy={busy}
           onOpen={setOpenId}
@@ -388,7 +399,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {visible.map((r) => (
+              {visible.slice(0, limit).map((r) => (
                 <TableRow
                   key={r.id}
                   tabIndex={0}
@@ -473,6 +484,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
           </Table>
         </Card>
       )}
+      {!board && more}
 
       {chosen.length > 0 && (
         // Over the page rather than in it, so the list does not move under the pointer.
@@ -507,7 +519,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
       <CommentSheet
         projectId={project.id}
         row={openRow}
-        url={openRow ? pinUrl(openRow) : ''}
+        url={openRow && pinUrl(project, openRow)}
         previous={previous}
         next={next}
         busy={busy}

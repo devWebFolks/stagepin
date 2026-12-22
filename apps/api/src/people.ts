@@ -4,6 +4,7 @@ import type { PersonDTO } from '@stagepin/shared/schemas';
 import type { Author } from './comments';
 import { decryptText } from './crypto';
 import type { Env, Project } from './env';
+import { teamPageLink } from './links';
 import { sendMail } from './mail';
 import { avatarPath, memberName } from './profile';
 
@@ -120,7 +121,7 @@ async function deliver(env: Env, ping: Ping): Promise<void> {
         to: [person.email],
         // A client knows the agency, not the product.
         ...(person.isMember ? {} : { brand: CLIENT_BRAND.name }),
-        ...mentionMail({ ...ping, projectName: ping.project.name }, { page: page.toString(), dashboard }),
+        ...mentionMail({ ...ping, projectName: ping.project.name }, { page: person.isMember ? await teamPageLink(env, ping.project.id, page.toString()) : page.toString(), dashboard }),
       });
     } catch (error) {
       console.error('[mention] email failed', error);

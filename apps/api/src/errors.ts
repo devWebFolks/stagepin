@@ -8,6 +8,8 @@ const STATUS: Record<ErrorCode, number> = {
   validation: 400,
   rate_limited: 429,
   quota_exceeded: 503,
+  team_email: 409,
+  email_code: 409,
 };
 
 export class ApiFailure extends Error {

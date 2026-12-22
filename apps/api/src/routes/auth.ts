@@ -5,32 +5,18 @@ import {
   NextPathSchema,
   PasswordLoginSchema,
   UpdateProfileSchema,
+  VerifyLinkSchema,
   type MeResponse,
   type PasswordLoginResponse,
 } from '@stagepin/shared/schemas';
 import { loadProfile, memberName } from '../profile';
 import { bearerToken, requireSession, SESSION_TTL_MS } from '../auth';
 import { isoIn, nowIso, passwordMatches, randomToken, sha256Hex } from '../crypto';
+import { issueCode, PER_IP_PER_HOUR, takeCode } from '../email-codes';
 import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
 import { clientIp, joinUrl, parse, readJson } from '../http';
 import { sendMagicLink } from '../mail';
-
-const LOGIN_TOKEN_TTL_MS = 15 * 60 * 1000;
-const PER_EMAIL_PER_HOUR = 5;
-const PER_IP_PER_HOUR = 20;
-/** Wrong tries one emailed code allows. With 5 codes an hour, guessing stays out of reach. */
-const CODE_ATTEMPTS = 5;
-
-/** Six digits, every value equally likely. */
-function loginCode(): string {
-  const limit = 4_294_000_000; // a multiple of 1e6 below 2^32, so there is no bias
-  for (;;) {
-    const [n] = crypto.getRandomValues(new Uint32Array(1));
-    if (n! < limit) return String(n! % 1_000_000).padStart(6, '0');
-  }
-}
-const codeHash = (email: string, code: string) => sha256Hex(`${email}:${code}`);
 
 export const authRoutes = new Hono<AppEnv>();
 
@@ -67,27 +53,7 @@ export async function openSession(env: Env, email: string): Promise<string> {
 authRoutes.post('/auth/magic-link', async (c) => {
   const input = parse(MagicLinkRequestSchema, await readJson(c));
   const email = input.email.toLowerCase();
-  const ip = clientIp(c);
-  const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-
-  const counts = await c.env.DB.prepare(
-    `SELECT
-       (SELECT COUNT(*) FROM login_tokens WHERE email = ?1 AND created_at > ?3) AS by_email,
-       (SELECT COUNT(*) FROM login_tokens WHERE request_ip = ?2 AND created_at > ?3) AS by_ip`,
-  )
-    .bind(email, ip, hourAgo)
-    .first<{ by_email: number; by_ip: number }>();
-  if ((counts?.by_email ?? 0) >= PER_EMAIL_PER_HOUR || (counts?.by_ip ?? 0) >= PER_IP_PER_HOUR) {
-    throw new ApiFailure('rate_limited', 'Too many codes requested. Try again in an hour.');
-  }
-
-  const token = randomToken();
-  const code = loginCode();
-  await c.env.DB.prepare(
-    'INSERT INTO login_tokens (id, email, token_hash, code_hash, expires_at, request_ip) VALUES (?, ?, ?, ?, ?, ?)',
-  )
-    .bind(crypto.randomUUID(), email, await sha256Hex(token), await codeHash(email, code), isoIn(LOGIN_TOKEN_TTL_MS), ip)
-    .run();
+  const { token, code } = await issueCode(c.env, email, clientIp(c));
 
   const link = new URL(joinUrl(c.env.API_URL, '/v1/auth/verify'));
   link.searchParams.set('token', token);
@@ -97,60 +63,41 @@ authRoutes.post('/auth/magic-link', async (c) => {
   return c.json({ ok: true });
 });
 
-/**
- * The six-digit code from the same email: for when the email is read on another device.
- * Any of the email's live codes works and is then used up, like its link. A wrong code
- * counts against every live code of that email.
- */
+/** The six-digit code from the same email: for when the email is read on another device. */
 authRoutes.post('/auth/code', async (c) => {
   const input = parse(LoginCodeSchema, await readJson(c));
   const email = input.email.toLowerCase();
-  const now = nowIso();
-  const login = await c.env.DB.prepare(
-    `UPDATE login_tokens SET used_at = ?1
-      WHERE id = (
-        SELECT id FROM login_tokens
-         WHERE email = ?2 AND code_hash = ?3 AND used_at IS NULL AND expires_at > ?1 AND code_attempts < ?4
-         ORDER BY created_at DESC LIMIT 1)
-        AND used_at IS NULL
-      RETURNING email`,
-  )
-    .bind(now, email, await codeHash(email, input.code), CODE_ATTEMPTS)
-    .first<{ email: string }>();
-  if (!login) {
-    await c.env.DB.prepare(
-      'UPDATE login_tokens SET code_attempts = code_attempts + 1 WHERE email = ?1 AND used_at IS NULL AND expires_at > ?2',
-    )
-      .bind(email, now)
-      .run();
-    throw new ApiFailure('unauthorized', 'That code is wrong or has expired');
-  }
-  return c.json<PasswordLoginResponse>({ session: await openSession(c.env, login.email) });
+  if (!(await takeCode(c.env, email, input.code))) throw new ApiFailure('unauthorized', 'That code is wrong or has expired');
+  return c.json<PasswordLoginResponse>({ session: await openSession(c.env, email) });
 });
 
-authRoutes.get('/auth/verify', async (c) => {
+/**
+ * The link in the email. Opening it changes nothing: mail scanners open every link before the
+ * person does, and would use it up. The dashboard's page signs in with the POST below. The
+ * token travels in the fragment, which browsers never send to a server.
+ */
+authRoutes.get('/auth/verify', (c) => {
   const dashboard = c.env.DASHBOARD_URL.replace(/\/$/, '');
-  const fail = () => c.redirect(`${dashboard}/sign-in?error=link_invalid`, 302);
   const token = c.req.query('token');
-  if (!token) return fail();
-  const nextParsed = NextPathSchema.safeParse(c.req.query('next'));
-  const next = nextParsed.success ? nextParsed.data : '/';
+  if (!token) return c.redirect(`${dashboard}/sign-in?error=link_invalid`, 302);
+  const next = NextPathSchema.safeParse(c.req.query('next'));
+  const fragment = new URLSearchParams({ token, ...(next.success ? { next: next.data } : {}) });
+  return c.redirect(`${dashboard}/auth/confirm#${fragment.toString()}`, 302);
+});
 
-  // Single use: the UPDATE only succeeds once.
+/** Signs in with the link's token, once. */
+authRoutes.post('/auth/verify', async (c) => {
+  const { token } = parse(VerifyLinkSchema, await readJson(c));
+  // Single use: the UPDATE only succeeds once. A guest's token (see email-codes.ts) is not a sign-in.
   const login = await c.env.DB.prepare(
     `UPDATE login_tokens SET used_at = ?1
-      WHERE token_hash = ?2 AND used_at IS NULL AND expires_at > ?1
+      WHERE token_hash = ?2 AND used_at IS NULL AND expires_at > ?1 AND email NOT LIKE 'client:%'
       RETURNING email`,
   )
     .bind(nowIso(), await sha256Hex(token))
     .first<{ email: string }>();
-  if (!login) return fail();
-
-  const sessionToken = await openSession(c.env, login.email);
-  // The token travels in the fragment, which browsers never send to a server. The
-  // dashboard stores it and removes it from the address bar.
-  const fragment = new URLSearchParams({ session: sessionToken, next });
-  return c.redirect(`${dashboard}/auth/callback#${fragment.toString()}`, 302);
+  if (!login) throw new ApiFailure('unauthorized', 'That link was already used or has expired');
+  return c.json<PasswordLoginResponse>({ session: await openSession(c.env, login.email) });
 });
 
 /**

@@ -1,3 +1,4 @@
+import { inRegion } from '@stagepin/shared/region';
 import type {
   ApiError,
   CreateReplyResponse,
@@ -10,6 +11,7 @@ import type {
   ErrorCode,
   GuestMeResponse,
   GuestSessionResponse,
+  MemberTokenResponse,
   ListCommentsResponse,
   PeopleResponse,
   ViewersResponse,
@@ -59,7 +61,7 @@ export class WidgetApi {
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
     let res: Response;
     try {
-      res = await fetch(`${this.baseUrl}/v1${path}`, { method, headers, body, credentials: 'omit' });
+      res = await fetch(inRegion(`${this.baseUrl}/v1${path}`, __API_REGION__), { method, headers, body, credentials: 'omit' });
     } catch {
       throw new WidgetApiError('network', 'Network error');
     }
@@ -104,14 +106,20 @@ export class WidgetApi {
     return this.request('POST', '/guest/session', { projectKey: this.projectKey, reviewToken });
   }
 
+  /** Swaps the code the site's link brought for the member's session. */
+  siteCode(code: string): Promise<MemberTokenResponse> {
+    return this.request('POST', '/widget/site-code', { projectKey: this.projectKey, code });
+  }
+
   /** Review token for shareable comment links; null when the API cannot give one. */
   async shareToken(): Promise<string | null> {
     const res = await this.request<{ reviewToken: string | null }>('POST', this.withKey('/share-token'));
     return res.reviewToken;
   }
 
-  updateGuest(displayName: string, email: string): Promise<GuestMeResponse> {
-    return this.change('PATCH', '/guest/me', { projectKey: this.projectKey, displayName, email });
+  /** `code` is from the email the API sends when someone already comments under this address. */
+  updateGuest(displayName: string, email: string, code?: string): Promise<GuestMeResponse> {
+    return this.change('PATCH', '/guest/me', { projectKey: this.projectKey, displayName, email, ...(code ? { code } : {}) });
   }
 
   listComments(path: string): Promise<ListCommentsResponse> {
@@ -143,6 +151,11 @@ export class WidgetApi {
 
   deleteComment(id: string): Promise<{ ok: true }> {
     return this.change('DELETE', this.withKey(`/comments/${encodeURIComponent(id)}`));
+  }
+
+  /** Hands the uploaded screenshot to the site card. */
+  sitePreview(screenshotPath: string): Promise<{ ok: true }> {
+    return this.request('POST', this.withKey('/site-preview'), { screenshotPath });
   }
 
   async upload(image: Blob): Promise<UploadResponse> {

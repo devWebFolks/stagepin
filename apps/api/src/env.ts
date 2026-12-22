@@ -1,3 +1,4 @@
+import type { SiteOrigins } from '@stagepin/shared/schemas';
 import type { Db } from './db';
 import type { ScreenshotStore } from './storage';
 
@@ -33,6 +34,14 @@ export type Env = {
   /** Test-only overrides of Google's endpoints (a fake Google in the API tests). */
   GOOGLE_AUTH_URL?: string;
   GOOGLE_TOKEN_URL?: string;
+  /** The Stagepin Slack app ("Connect Slack"). Both must be set, otherwise people paste a webhook. */
+  SLACK_CLIENT_ID?: string;
+  /** Kept only in Supabase secrets, never in the repo. */
+  SLACK_CLIENT_SECRET?: string;
+  /** Test-only overrides of Slack's endpoints (a fake Slack in the tests). */
+  SLACK_AUTH_URL?: string;
+  SLACK_TOKEN_URL?: string;
+  SLACK_HOOKS_ORIGIN?: string;
   /** Shared secret the database cron sends to run the daily retention job. */
   CRON_SECRET?: string;
   /** Keeps background work (Slack alerts) alive after the response is sent, where the runtime allows it. */
@@ -48,6 +57,8 @@ export type WidgetPrincipal =
       reviewLinkId: string;
       /** The client profile (by email) this browser session belongs to; null until an email is given. */
       clientId: string | null;
+      /** They have shown that the email is theirs, so the client's other sessions are theirs too. */
+      verified: boolean;
     };
 
 export type SessionUser = { userId: string; email: string; workspaceId: string; sessionId: string };
@@ -58,6 +69,7 @@ export type Project = {
   name: string;
   publicKey: string;
   allowedHosts: string[];
+  origins: SiteOrigins;
   autoScreenshot: boolean;
 };
 

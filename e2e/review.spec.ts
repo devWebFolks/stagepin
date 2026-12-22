@@ -38,18 +38,20 @@ test('member signs in, sees the setup and creates a review link', async () => {
   await page.getByRole('link', { name: 'Installation' }).click();
   await expect(page.getByTestId('snippet')).toContainText(`data-project="${PROJECT_KEY}"`);
   await expect(page.getByTestId('hosts')).toContainText('localhost');
-  await page.getByLabel('Staging page URL').fill(`${STAGING}/plain/`);
-  await page.getByRole('button', { name: 'Check' }).click();
-  await expect(page.getByText(/^Installed, last seen/)).toBeVisible();
+  // The check opens https://<address>/; the fixture is served on a port and a path, so it is sent there.
+  await page.route('**/install-check', (route) => route.continue({ postData: JSON.stringify({ url: `${STAGING}/plain/` }) }));
+  await page.getByRole('button', { name: /^Check (installation|again)$/ }).click();
+  await expect(page.getByText(/^The code is on /)).toBeVisible();
+  await expect(page.getByText(/^Installed/)).toBeVisible();
+  await page.unroute('**/install-check');
 
-  // Open site goes to staging with the team's sign-in.
+  // Open site is the same link as in Share, with the address picked in the menu.
   await page.getByRole('button', { name: 'Open site' }).click();
-  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', 'https://localhost/?stagepin=signin');
+  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', /^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}&to=https:\/\/localhost\/$/);
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Share' }).click();
-  // The project's link is made on first visit.
-  await expect(page.getByTestId('main-link')).toHaveValue(/[?&]review=[A-Za-z0-9_-]{43}/);
+  await expect(page.getByTestId('main-link')).toHaveValue(/^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}$/);
   // The link opens the first staging host's home page; the fixture is served on a port and path.
   const token = new URL(await page.getByTestId('main-link').inputValue()).searchParams.get('review');
   reviewUrl = `${STAGING}/plain/?review=${token}`;
@@ -62,15 +64,16 @@ test('a new project shows the steps until the widget starts on its staging host'
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('button', { name: 'New site' }).click();
   await page.getByLabel('Site name').fill('Fresh site');
-  await page.getByRole('button', { name: 'Create site' }).click();
+  await page.getByLabel('URL address').fill('https://localhost/');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'I’ll do it later' }).click();
 
   await expect(page.getByRole('heading', { name: '3 steps to the first comment' })).toBeVisible();
   await expect(page.getByText('Not installed yet')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Get the link' })).toBeDisabled();
-  await page.getByLabel('Add a staging address').fill('https://localhost/');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByTestId('hosts')).toContainText('localhost');
   await expect(page.getByText(/Waiting for the widget/)).toBeVisible();
+  // The only address cannot be removed, only joined by another.
+  await expect(page.getByRole('button', { name: 'Remove localhost' })).toHaveCount(0);
 
   // The widget's own start is enough; nobody presses Check.
   const key = /data-project="([^"]+)"/.exec(await page.getByTestId('snippet').innerText())?.[1];
@@ -260,16 +263,13 @@ test('a member sets a profile; the site greets them by name and shows their avat
   await site.close();
 });
 
-test('Share opens ready: one link, asked for once, with nothing to reset', async () => {
+test('Share opens ready: one link, there with the site, with nothing to reset', async () => {
   const page = await member.newPage();
   const asked: string[] = [];
   page.on('request', (r) => {
     if (r.url().includes('/review-links') && r.method() !== 'OPTIONS') asked.push(r.method());
   });
-  const loaded = Promise.all([
-    page.waitForResponse((r) => r.url().endsWith('/review-links') && r.request().method() === 'GET'),
-    page.waitForResponse((r) => r.url().endsWith('/team') && r.request().method() === 'GET'),
-  ]);
+  const loaded = page.waitForResponse((r) => r.url().endsWith('/team') && r.request().method() === 'GET');
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
   await loaded;
@@ -286,7 +286,7 @@ test('Share opens ready: one link, asked for once, with nothing to reset', async
     await page.keyboard.press('Escape');
     await expect(share).toHaveCount(0);
   }
-  expect(asked).toEqual(['GET']);
+  expect(asked).toEqual([]);
   await page.close();
 });
 

@@ -21,7 +21,13 @@ export async function magicLinkFor(email: string): Promise<string> {
   throw new Error(`No magic link for ${email}`);
 }
 
-/** Latest six-digit sign-in code sent to an email, from the development mail log. */
+/** Opens the link from the latest sign-in email. A browser that did not ask for it has to click. */
+export async function openMagicLink(page: Page, email: string): Promise<void> {
+  await page.goto(await magicLinkFor(email));
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+}
+
+/** Latest six-digit code sent to an email, for signing in or for commenting as a guest, from the development mail log. */
 export async function loginCodeFor(email: string): Promise<string> {
   for (let i = 0; i < 50; i++) {
     const lines = readFileSync(MAIL_LOG, 'utf8').split('\n').filter((l) => l.includes(`to=${email} `));
@@ -89,7 +95,7 @@ export async function signInDashboard(context: BrowserContext, email: string, ip
   const headers: Record<string, string> = { Origin: DASHBOARD, ...(ip ? { 'CF-Connecting-IP': ip } : {}) };
   const res = await page.request.post(`${API}/v1/auth/magic-link`, { headers, data: { email } });
   expect(res.status()).toBe(200);
-  await page.goto(await magicLinkFor(email));
+  await openMagicLink(page, email);
   await expect(page.getByRole('heading', { name: 'Sites', exact: true })).toBeVisible();
   const token = await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY);
   if (token) writeFileSync(sessionFile(email), token);
@@ -151,7 +157,10 @@ export async function commentMode(page: Page): Promise<void> {
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
 }
 
-/** A client's first time in Comment mode: the switch asks for a name and an email. */
+/**
+ * A client's first time in Comment mode: the switch asks for a name and an email, and for the
+ * emailed code when the email was already used in another browser.
+ */
 export async function joinAsGuest(page: Page, name: string, email: string): Promise<void> {
   await modeSwitch(page).click();
   const join = page.getByRole('dialog', { name: 'Continue as guest' });
@@ -159,6 +168,12 @@ export async function joinAsGuest(page: Page, name: string, email: string): Prom
   await join.getByLabel('Email').fill(email);
   await join.getByRole('button', { name: 'Continue' }).click();
   await expect(join).toHaveCount(0);
+  const check = page.getByRole('dialog', { name: 'Check your email' });
+  await expect(check.or(page.locator('[role=switch][aria-checked=true]'))).toBeVisible();
+  if (await check.isVisible()) {
+    await check.getByLabel('Code').fill(await loginCodeFor(email));
+    await check.getByRole('button', { name: 'Continue' }).click();
+  }
   await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'true');
 }
 

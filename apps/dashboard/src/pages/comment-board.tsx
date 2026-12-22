@@ -4,6 +4,7 @@ import type { ProjectCommentRow } from '@stagepin/shared/schemas';
 import { cn } from 'cn';
 import { InReviewLine, PageFilterLink, ResolvedLine, Thumbnail } from './comment-parts';
 import { PersonAvatar } from '@/components/person-avatar';
+import { useChunks } from '@/components/show-more';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -19,6 +20,8 @@ import { formatDateTime, formatRelative } from '@/lib/format';
 type BoardProps = {
   projectId: string;
   rows: ProjectCommentRow[];
+  /** Says which list this is: another one is drawn from its start. */
+  listKey: string;
   openId: string | null;
   busy: boolean;
   onOpen: (id: string) => void;
@@ -32,7 +35,7 @@ type BoardProps = {
  * The comments as a board, one column per status. A card is dragged to another column, or
  * moved from its menu, which also works by keyboard and on touch screens.
  */
-export function CommentBoard({ projectId, rows, openId, busy, onOpen, onMove, onDelete, onPage }: BoardProps) {
+export function CommentBoard({ projectId, rows, listKey, openId, busy, onOpen, onMove, onDelete, onPage }: BoardProps) {
   const [dragged, setDragged] = useState<ProjectCommentRow | null>(null);
   const [over, setOver] = useState<Status | null>(null);
   // A moved card stands in its new column at once, while the change is being saved.
@@ -72,13 +75,15 @@ export function CommentBoard({ projectId, rows, openId, busy, onOpen, onMove, on
     },
   });
 
+  const columns = STATUSES.map((status) => ({ status, cards: rows.filter((r) => columnOf(r) === status) }));
+  const { limit, more } = useChunks(Math.max(...columns.map((c) => c.cards.length)), listKey);
+
   return (
-    // Narrower than three columns, the board scrolls sideways.
-    <div className="-m-1 overflow-x-auto p-1">
-      <div className="grid min-w-3xl grid-cols-3 gap-4">
-        {STATUSES.map((status) => {
-          const cards = rows.filter((r) => columnOf(r) === status);
-          return (
+    <>
+      {/* Narrower than three columns, the board scrolls sideways. */}
+      <div className="-m-1 overflow-x-auto p-1">
+        <div className="grid min-w-3xl grid-cols-3 gap-4">
+          {columns.map(({ status, cards }) => (
             <section
               key={status}
               aria-label={STATUS_LABELS[status]}
@@ -96,7 +101,7 @@ export function CommentBoard({ projectId, rows, openId, busy, onOpen, onMove, on
                 <p className="px-1 text-sm text-muted-foreground">No comments</p>
               ) : (
                 <ul className="flex flex-col gap-3">
-                  {cards.map((r) => (
+                  {cards.slice(0, limit).map((r) => (
                     <li key={r.id}>
                       <BoardCard
                         projectId={projectId}
@@ -116,10 +121,11 @@ export function CommentBoard({ projectId, rows, openId, busy, onOpen, onMove, on
                 </ul>
               )}
             </section>
-          );
-        })}
+          ))}
+        </div>
       </div>
-    </div>
+      {more}
+    </>
   );
 }
 

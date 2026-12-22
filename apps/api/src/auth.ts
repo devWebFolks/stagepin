@@ -1,5 +1,6 @@
 import { ApiFailure } from './errors';
-import { memberName } from './profile';
+import type { MemberTokenResponse } from '@stagepin/shared/schemas';
+import { loadProfile, memberName } from './profile';
 import { canUseProject } from './projects';
 import { sha256Hex, signJwt, verifyJwt } from './crypto';
 import type { Env, Project, SessionUser, WidgetPrincipal } from './env';
@@ -24,6 +25,17 @@ export async function issueMemberToken(env: Env, userId: string, projectId: stri
   const iat = Math.floor(Date.now() / 1000);
   const exp = iat + MEMBER_TOKEN_TTL_MS / 1000;
   return { token: await signJwt({ kind: 'member', sub: userId, pid: projectId, iat, exp }, secret(env)), exp };
+}
+
+/** What the widget keeps after a member signs in: the token, and the profile to greet them with. */
+export async function memberSession(env: Env, userId: string, projectId: string): Promise<MemberTokenResponse> {
+  const { token, exp } = await issueMemberToken(env, userId, projectId);
+  const profile = await loadProfile(env, userId);
+  return {
+    token,
+    expiresAt: new Date(exp * 1000).toISOString(),
+    ...(profile ? { displayName: memberName(profile.email, profile.displayName), avatarUrl: profile.avatarUrl } : {}),
+  };
 }
 
 export async function issueGuestToken(env: Env, guestId: string, projectId: string, reviewLinkId: string): Promise<string> {
@@ -53,15 +65,15 @@ export async function authenticateWidget(env: Env, authorization: string | undef
 
   if (claims.kind === 'guest' && typeof claims.rlid === 'string') {
     const row = await env.DB.prepare(
-      `SELECT review_links.revoked_at AS revoked_at, guests.client_id AS client_id FROM guests
+      `SELECT review_links.revoked_at AS revoked_at, guests.client_id AS client_id, guests.email_verified AS email_verified FROM guests
          JOIN review_links ON review_links.id = guests.review_link_id
         WHERE guests.id = ? AND guests.review_link_id = ? AND guests.project_id = ?`,
     )
       .bind(claims.sub, claims.rlid, project.id)
-      .first<{ revoked_at: string | null; client_id: string | null }>();
+      .first<{ revoked_at: string | null; client_id: string | null; email_verified: boolean }>();
     if (!row) throw new ApiFailure('unauthorized', 'Unknown guest');
     if (row.revoked_at) throw new ApiFailure('link_revoked', 'This review link was revoked');
-    return { kind: 'guest', guestId: claims.sub, projectId: project.id, reviewLinkId: claims.rlid, clientId: row.client_id };
+    return { kind: 'guest', guestId: claims.sub, projectId: project.id, reviewLinkId: claims.rlid, clientId: row.client_id, verified: row.email_verified };
   }
 
   throw new ApiFailure('unauthorized', 'Invalid token');
@@ -113,6 +125,31 @@ export async function findSession(env: Env, authorization: string | undefined): 
     .bind(await sha256Hex(token), new Date().toISOString())
     .first<{ session_id: string; user_id: string; email: string; workspace_id: string }>();
   if (!row) return null;
+  return { sessionId: row.session_id, userId: row.user_id, email: row.email, workspaceId: row.workspace_id };
+}
+
+/**
+ * The signed-in person, checked to be on the team of the site: their own workspace's or one
+ * they were invited into. One query, for routes that need nothing else about the site.
+ */
+export async function requireSiteSession(env: Env, authorization: string | undefined, projectId: string): Promise<SessionUser> {
+  const token = bearer(authorization);
+  const row =
+    token &&
+    (await env.DB.prepare(
+      `SELECT sessions.id AS session_id, users.id AS user_id, users.email AS email, wm.workspace_id AS workspace_id,
+              EXISTS (SELECT 1 FROM projects
+                       WHERE projects.id = ? AND (projects.workspace_id = wm.workspace_id
+                          OR projects.id IN (SELECT project_id FROM project_members WHERE user_id = users.id))) AS allowed
+         FROM sessions
+         JOIN users ON users.id = sessions.user_id
+         JOIN workspace_members wm ON wm.user_id = users.id AND wm.role = 'owner'
+        WHERE sessions.token_hash = ? AND sessions.expires_at > ?`,
+    )
+      .bind(projectId, await sha256Hex(token), new Date().toISOString())
+      .first<{ session_id: string; user_id: string; email: string; workspace_id: string; allowed: boolean }>());
+  if (!row) throw new ApiFailure('unauthorized', 'Sign in required');
+  if (!row.allowed) throw new ApiFailure('forbidden', 'You have no access to this site');
   return { sessionId: row.session_id, userId: row.user_id, email: row.email, workspaceId: row.workspace_id };
 }
 

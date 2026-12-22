@@ -71,6 +71,19 @@ function bySelector(doc: Document, anchor: Anchor): Element | null {
   return textMatches(el, anchor) && attrScore(el, anchor.attrs) === 1 && listItemAgrees(el, anchor) ? el : null;
 }
 
+/**
+ * Whether an element shows what was commented on, for a page that is the same but for its
+ * query (?product=1 and ?product=2). Stricter than finding the element: its text, its picture
+ * and the heading over it must be the same.
+ */
+export function showsSameContent(el: Element, anchor: Anchor): boolean {
+  const same = (a: string, b: string) => textSimilarity(a, b) >= LIST_TEXT_MATCH;
+  if (!same(elementText(el), anchor.text) || (el.getAttribute('src') ?? undefined) !== anchor.attrs.src) return false;
+  if (!anchor.section?.heading) return true;
+  const heading = el.parentElement?.closest(SECTION_SELECTOR)?.querySelector('h1, h2, h3, h4, h5, h6');
+  return !!heading && same(elementText(heading), anchor.section.heading);
+}
+
 // ---- Candidate search ----
 
 /** Classes named in the last segment of the stored selector. */

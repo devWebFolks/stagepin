@@ -4,6 +4,7 @@ import type { PersonDTO } from '@stagepin/shared/schemas';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Avatar } from './avatar';
+import { loadDraft, saveDraft } from './draft';
 import { EMOJI } from './emoji';
 import { onEscapeFirst } from './escape';
 import { ACCEPTED_TYPES } from './image';
@@ -25,6 +26,8 @@ type Props = {
   textRef: RefObject<HTMLTextAreaElement | null>;
   images: Images;
   loadPeople: LoadPeople;
+  /** Where unsent text is kept, see draft.ts. */
+  draftFor: string;
   onSend: (written: Written) => Promise<void>;
   /** Shown when sending fails without a reason of its own. */
   failed: string;
@@ -48,8 +51,8 @@ const icon = { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': true,
  * The field of a new comment and of a reply. One line at first; once there is something in
  * it, a row of tools appears under the text: emoji, @ and images, as in Figma.
  */
-export function WriteField({ label, placeholder, sendLabel, enterSends, ready, textRef, images, loadPeople, onSend, failed, tools }: Props) {
-  const [body, setBody] = useState('');
+export function WriteField({ label, placeholder, sendLabel, enterSends, ready, textRef, images, loadPeople, draftFor, onSend, failed, tools }: Props) {
+  const [body, setBody] = useState(() => loadDraft(draftFor));
   const [caret, setCaret] = useState(0);
   const [emoji, setEmoji] = useState(false);
   const [people, setPeople] = useState<PersonDTO[] | null>(null);
@@ -65,11 +68,15 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
   const alive = useRef(true);
   useEffect(() => () => void (alive.current = false), []);
 
+  // Before anything else can close the form.
+  useLayoutEffect(() => saveDraft(draftFor, body), [body]);
+
   const open = body.length > 0 || images.list.length > 0 || images.adding;
   const typed = TYPING.exec(body.slice(0, caret));
   const at = typed ? caret - typed[1]!.length - 1 : -1;
   const asking = typed !== null && at !== dismissed;
-  const others = (people ?? []).filter((p) => !p.isYou);
+  const withoutMe = (list: PersonDTO[]) => list.filter((p) => !p.isYou);
+  const others = withoutMe(people ?? []);
   const found = asking ? matching(others, typed[1]!) : [];
   // With nothing to offer it only speaks up right after the "@".
   const listed = asking && !emoji && people !== null && (found.length > 0 || typed[1] === '');
@@ -144,17 +151,22 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
   }, [popup, at]);
 
   const busy = sending || images.adding;
-  const canSend = ready && !busy && body.trim().length > 0;
+  const canSend = ready && !busy && (body.trim().length > 0 || images.list.length > 0);
   const send = async () => {
     if (!canSend) return;
     setSending(true);
     setError(null);
     images.setError(null);
     try {
+      // Text brought back from before may mention people the list was not loaded for yet.
+      const others = withoutMe(people ?? (body.includes('@') ? await loadPeople().catch(() => []) : []));
       const names = mentionedNames(body, others.map((p) => p.name));
       const picked = new Set([...chosen.current.values()]);
       const mentions = others.filter((p) => names.has(p.name) && (!picked.has(p.name) || chosen.current.has(p.id))).map((p) => p.id);
-      await onSend({ body: body.trim(), images: images.list.map((i) => i.blob), mentions: mentions.slice(0, MAX_MENTIONS) });
+      // An image can go alone: this stands for it in lists, mails and Slack.
+      const text = body.trim() || (images.list.length > 1 ? 'See the images' : 'See the image');
+      await onSend({ body: text, images: images.list.map((i) => i.blob), mentions: mentions.slice(0, MAX_MENTIONS) });
+      saveDraft(draftFor, '');
       if (!alive.current) return;
       setBody('');
       setCaret(0);

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { anchor, call, context, dash, DASHBOARD, requestMagicLink, signIn, STAGING, widget, sessionFromLocation } from './helpers';
+import { anchor, call, context, dash, DASHBOARD, requestMagicLink, signIn, STAGING, widget, linkToken } from './helpers';
 
 // Covers the authorization rules of spec section 5.
 
@@ -59,22 +59,29 @@ describe('member sign-in', () => {
     expect(res.status).toBe(200);
   });
 
-  it('magic links are single use', async () => {
+  it('opening the emailed link uses nothing up; the page it leads to signs in once', async () => {
     const link = await requestMagicLink('carol@example.com');
-    const first = await fetch(link, { redirect: 'manual' });
-    expect(first.status).toBe(302);
-    // The session token goes in the fragment, never in the query or a cookie.
-    const location = first.headers.get('location')!;
-    expect(location.startsWith(`${DASHBOARD}/auth/callback#`)).toBe(true);
-    expect(sessionFromLocation(location)?.session).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(first.headers.get('set-cookie')).toBeNull();
-    const second = await fetch(link, { redirect: 'manual' });
-    expect(second.headers.get('location')).toBe(`${DASHBOARD}/sign-in?error=link_invalid`);
+    // A mail scanner opens it first, more than once.
+    for (let i = 0; i < 3; i++) {
+      const opened = await fetch(link, { redirect: 'manual' });
+      expect(opened.status).toBe(302);
+      // The token goes in the fragment, never in the query or a cookie.
+      expect(opened.headers.get('location')).toBe(`${DASHBOARD}/auth/confirm#token=${linkToken(link)}`);
+      expect(opened.headers.get('set-cookie')).toBeNull();
+    }
+    const verify = () => call('POST', '/auth/verify', { origin: DASHBOARD, body: { token: linkToken(link) } });
+    const first = await verify();
+    expect(first.status).toBe(200);
+    expect(first.body.session).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect((await verify()).status).toBe(401);
+    const empty = await fetch(link.split('?')[0]!, { redirect: 'manual' });
+    expect(empty.headers.get('location')).toBe(`${DASHBOARD}/sign-in?error=link_invalid`);
   });
 
-  it('redirects to the requested relative path only', async () => {
-    const ok = await fetch(await requestMagicLink('dave@example.com', '/projects'), { redirect: 'manual' });
-    expect(sessionFromLocation(ok.headers.get('location'))?.next).toBe('/projects');
+  it('passes on the requested relative path only', async () => {
+    const link = await requestMagicLink('dave@example.com', '/projects');
+    const ok = await fetch(link, { redirect: 'manual' });
+    expect(new URLSearchParams(new URL(ok.headers.get('location')!).hash.slice(1)).get('next')).toBe('/projects');
     const bad = await dash('POST', '/auth/magic-link', undefined, { email: 'dave@example.com', next: '//evil.com' });
     expect(bad.status).toBe(400);
   });
@@ -153,7 +160,7 @@ describe('widget host check', () => {
 
   it('allows a staging host and echoes only that origin', async () => {
     const res = await widget('POST', '/widget/boot', undefined, { projectKey: projectA.publicKey });
-    expect(res.body).toEqual({ enabled: true, projectName: 'Alpha', autoScreenshot: true });
+    expect(res.body).toMatchObject({ enabled: true, projectName: 'Alpha', autoScreenshot: true });
     expect(res.headers.get('access-control-allow-origin')).toBe(STAGING);
   });
 

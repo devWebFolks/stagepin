@@ -2,7 +2,7 @@ import { z } from 'zod';
 // By package name: the test server runs this file as it is, and Node needs a full path otherwise.
 import { MAX_IMAGES } from '@stagepin/shared/attachments';
 import { MAX_MENTIONS } from '@stagepin/shared/mentions';
-import { normalizeHost, splitSite } from '@stagepin/shared/site';
+import { normalizeHost, splitSite, type SiteOrigins } from '@stagepin/shared/site';
 import type { Anchor } from './anchor/types';
 import type { Context } from './context';
 
@@ -84,6 +84,10 @@ export const ERROR_CODES = [
   'validation',
   'rate_limited',
   'quota_exceeded',
+  /** A guest gave the email of someone on the team: they sign in instead. */
+  'team_email',
+  /** A guest gave an email someone already comments under: a code was sent to it, to be sent along. */
+  'email_code',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 export type ApiError = { error: { code: ErrorCode; message: string } };
@@ -103,6 +107,8 @@ export type BootResponse = {
   projectName?: string;
   /** False when the project owner turned the automatic screenshot off. Absent from an older API, where it is on. */
   autoScreenshot?: boolean;
+  /** The site has no picture yet: a signed-in widget takes a screenshot for the site card. */
+  needsPreview?: boolean;
 };
 
 export const ListCommentsQuerySchema = z.object({
@@ -252,6 +258,8 @@ export const COMMENT_LINKS_LABEL = 'Comment links';
 export const GuestMeRequestSchema = z.object({
   displayName: z.string().trim().min(1).max(60),
   email: z.string().trim().toLowerCase().max(320).pipe(z.email()).optional(),
+  /** From the email, after an `email_code` answer. */
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6 digits from the email').optional(),
 });
 export type GuestMeResponse = { guestId: string; displayName: string; email: string | null };
 
@@ -266,6 +274,21 @@ export type MemberTokenResponse = {
   displayName?: string;
   avatarUrl?: string | null;
 };
+
+/** The site's link, opened in the dashboard by anyone, signed in or not. `to` is the page to open. */
+export const OpenLinkRequestSchema = z.object({
+  reviewToken: ReviewTokenSchema,
+  // As long as a comment's pageUrl can be, with room for its #hash.
+  to: z.string().max(4100).optional(),
+});
+/** Where to go next: the site, with what the widget needs to let this person in. */
+export type OpenLinkResponse = { url: string };
+
+/** The widget swaps the code from the address for the member's session. */
+export const SiteCodeRequestSchema = z.object({
+  projectKey: ProjectKeySchema,
+  code: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+});
 
 // ---- Dashboard auth ----
 
@@ -284,6 +307,9 @@ export const LoginCodeSchema = z.object({
   email: z.email().max(320),
   code: z.string().regex(/^\d{6}$/),
 });
+
+/** The token from the link in the sign-in email. */
+export const VerifyLinkSchema = z.object({ token: z.string().min(1).max(200) });
 
 export const PasswordLoginSchema = z.object({
   email: z.email().max(320),
@@ -317,7 +343,7 @@ export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>;
 // ---- Projects and review links ----
 
 // Site addresses live in site.ts, which the extension uses without zod.
-export { normalizeHost, siteMatchesUrl, sitesIncludeHost, sitesMatchUrl, splitSite } from '@stagepin/shared/site';
+export { normalizeHost, siteAddress, siteMatchesUrl, siteOrigins, sitesIncludeHost, sitesMatchUrl, splitSite, type SiteOrigins } from '@stagepin/shared/site';
 
 const HOST_PATTERN = '(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*';
 // Path segments: URL-safe characters except *, so a wildcard is never read as a literal path.
@@ -336,7 +362,8 @@ export const HostnameSchema = z
       .regex(
         new RegExp(`^${HOST_PATTERN}${PATH_PATTERN}$`),
         'Enter a site address such as acme.webflow.io or user.github.io/site (no wildcards)',
-      ),
+      )
+      .refine((v) => splitSite(v).host.includes('.') || splitSite(v).host === 'localhost', 'Enter the whole address, such as acme.webflow.io'),
   );
 
 export const AllowedHostsSchema = z.array(HostnameSchema).max(50);
@@ -360,6 +387,8 @@ export type ProjectDTO = {
   name: string;
   publicKey: string;
   allowedHosts: string[];
+  /** Where a host opens when that is not https on the usual port, for siteAddress(). Absent from an older API. */
+  origins?: SiteOrigins;
   archivedAt: string | null;
   /** Comments get a screenshot of the reviewer's screen. Absent from an older API, where it is on. */
   autoScreenshot?: boolean;
@@ -374,6 +403,12 @@ export type ProjectDTO = {
    * first. Null when no comment has one, absent from an older API.
    */
   previewCommentId?: string | null;
+  /** The site's own sharing picture (og:image), read when the install is checked. */
+  previewImageUrl?: string | null;
+  /** A screenshot the widget took when it first started on the site; load it from /projects/:id/preview. */
+  hasPreviewShot?: boolean;
+  /** The review token of the site's one link, for siteLink(). Null while archived or without an address. */
+  linkToken?: string | null;
   createdAt: string;
   /** 'owner': a project of the caller's workspace. 'member': the caller was invited into it. */
   role: ProjectRole;
@@ -501,10 +536,22 @@ export const SlackWebhookUrlSchema = z
   .max(500)
   .regex(/^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]+$/, 'Paste a Slack Incoming Webhook URL (https://hooks.slack.com/services/…)');
 export const ConnectSlackSchema = z.object({ webhookUrl: SlackWebhookUrlSchema });
+/** What Slack sends back after "Connect Slack": a one-time code and our own signed state. */
+export const ConnectSlackOAuthSchema = z.object({ code: z.string().min(1).max(500), state: z.string().min(1).max(2000) });
+/** Where the browser goes to pick a Slack workspace and channel. */
+export type SlackAuthorizeResponse = { url: string };
 /** One connected notification channel; the secret itself never leaves the API. */
 export type NotificationChannelDTO = { connected: boolean; hint: string | null; connectedAt: string | null };
+export type SlackChannelDTO = NotificationChannelDTO & {
+  /** The Slack channel, e.g. `#design`. Null for a webhook pasted by hand: Slack does not say where it posts. */
+  channel: string | null;
+  /** The Slack workspace's name, when Slack told us. */
+  team: string | null;
+  /** True when the server has the Slack app's keys; otherwise people paste a webhook. */
+  oneClick: boolean;
+};
 /** Dashboard: notification settings of a project. More channels (email, ...) are added here later. */
-export type ProjectNotificationsResponse = { slack: NotificationChannelDTO };
+export type ProjectNotificationsResponse = { slack: SlackChannelDTO };
 
 // ---- Team: project members and invite links ----
 

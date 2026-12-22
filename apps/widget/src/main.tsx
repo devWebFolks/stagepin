@@ -1,11 +1,14 @@
 import { render } from 'preact';
 import { BRAND } from '@stagepin/shared/brand';
+import { pagePathOf } from '@stagepin/shared/page';
 import type { CommentDTO } from '@stagepin/shared/schemas';
 import { WidgetApi, WidgetApiError } from './api';
-import { App, SignInPrompt, storeMode } from './app';
+import { captureViewport } from './auto-capture';
+import { prepareScreenshot } from './image';
+import { App, SignInPrompt, storeMode, type Mode } from './app';
 import { warmUpContext } from './context';
 import { clearSession, loadKnownMember, loadSession, saveKnownMember, saveSession, tokenKind, type KnownMember, type Session } from './session';
-import { openMemberSignIn } from './signin';
+import { openMemberSignIn, type MemberSignIn } from './signin';
 import { STYLES } from './styles';
 import { forgetViewers } from './viewers';
 
@@ -34,10 +37,11 @@ function stripParam(name: string): string | null {
  * replaceState, plus popstate (spec section 6.1, step 5).
  */
 function watchNavigation(onChange: () => void): void {
-  let last = location.pathname;
+  let last = pagePathOf(location.pathname);
   const check = () => {
-    if (location.pathname === last) return;
-    last = location.pathname;
+    const now = pagePathOf(location.pathname);
+    if (now === last) return;
+    last = now;
     onChange();
   };
   for (const method of ['pushState', 'replaceState'] as const) {
@@ -61,6 +65,8 @@ class Widget {
   private views = 0;
   /** From the project's settings in the dashboard. */
   autoScreenshot = true;
+  /** The site card has no picture yet: take one screenshot once someone is signed in. */
+  needsPreview = false;
   /** Who the sign-in button greets: "Continue as <name>". */
   knownMember: KnownMember | null = null;
 
@@ -84,7 +90,7 @@ class Widget {
   async loadComments(session: Session): Promise<CommentDTO[] | null> {
     this.api.setToken(session.token);
     try {
-      return (await this.api.listComments(location.pathname)).comments;
+      return (await this.api.listComments(pagePathOf(location.pathname))).comments;
     } catch (err) {
       if (err instanceof WidgetApiError && SESSION_ENDED.has(err.code)) {
         clearSession(this.api.projectKey);
@@ -116,6 +122,7 @@ class Widget {
         host={host}
         session={session}
         onSignOut={() => this.signOut()}
+        onSignIn={() => this.signIn('comment')}
         initialComments={comments}
         autoScreenshot={this.autoScreenshot}
         onSessionChange={(next) => {
@@ -125,6 +132,23 @@ class Widget {
       />,
       mount,
     );
+    if (this.needsPreview) {
+      this.needsPreview = false;
+      this.takeSitePreview(host).catch(() => {
+        // Only the site card misses it; the next visit tries again.
+      });
+    }
+  }
+
+  /** Once the page has settled, a screenshot of what is on screen goes to the site card. */
+  private async takeSitePreview(host: HTMLElement) {
+    if (document.readyState !== 'complete') await new Promise((r) => addEventListener('load', r, { once: true }));
+    await new Promise((r) => setTimeout(r, 1500));
+    // A page opened to one comment is scrolled somewhere in the middle; the top shows the site.
+    if (scrollY > 0 || document.visibilityState !== 'visible') return;
+    const shot = await prepareScreenshot(await captureViewport(host, null, { left: 0, bottom: 0 }));
+    const { screenshotPath } = await this.api.upload(shot);
+    await this.api.sitePreview(screenshotPath);
   }
 
   /** Single-page navigation: fetch the new path's comments. A later navigation wins. */
@@ -143,9 +167,18 @@ class Widget {
     render(<SignInPrompt onSignIn={() => this.signIn()} member={this.knownMember} />, mount);
   }
 
-  async signIn(): Promise<void> {
-    const { token, displayName, avatarUrl } = await openMemberSignIn(this.api.projectKey);
-    if (tokenKind(token) !== 'member') return;
+  /** `mode` is what comes next: a guest who turns out to be on the team was about to comment. */
+  async signIn(mode?: Mode): Promise<void> {
+    const session = this.keepMember(await openMemberSignIn(this.api.projectKey));
+    if (!session) return;
+    if (mode) storeMode(mode);
+    const comments = await this.loadComments(session);
+    if (comments) this.showApp(session, comments);
+  }
+
+  /** Remembers a member who has just signed in, in place of a guest who may have been here before. */
+  keepMember({ token, displayName, avatarUrl }: MemberSignIn): Session | null {
+    if (tokenKind(token) !== 'member') return null;
     const session: Session = { token, kind: 'member' };
     if (displayName) {
       session.displayName = displayName;
@@ -153,8 +186,7 @@ class Widget {
     }
     if (avatarUrl) session.avatarUrl = avatarUrl;
     saveSession(this.api.projectKey, session);
-    const comments = await this.loadComments(session);
-    if (comments) this.showApp(session, comments);
+    return session;
   }
 }
 
@@ -170,6 +202,7 @@ async function boot(projectKey: string | undefined): Promise<void> {
   warmUpContext();
   const widget = new Widget(api);
   widget.autoScreenshot = status.autoScreenshot !== false;
+  widget.needsPreview = status.needsPreview === true;
   window.__stagepin = {
     version: VERSION,
     signIn: () => {
@@ -183,7 +216,9 @@ async function boot(projectKey: string | undefined): Promise<void> {
   const reviewToken = stripParam('review');
   // The link shows the site first; a link to one comment opens that comment by its #hash.
   if (reviewToken) storeMode('browse');
-  const wantsSignIn = stripParam(BRAND.slug) === 'signin';
+  // The site's link brings a member here with a code for their session. "signin" is from links
+  // made before that, and asks for the button.
+  const code = stripParam(BRAND.slug);
   // "Continue as <name>" only for a member who has signed in on this site in this browser
   // before; anyone else (a fresh or private window) sees "Sign in to Stagepin".
   widget.knownMember = loadKnownMember();
@@ -192,7 +227,8 @@ async function boot(projectKey: string | undefined): Promise<void> {
     widget.onNavigate().catch(() => {});
   });
 
-  let session = loadSession(projectKey);
+  // The code wins over whoever was here before. Late or used, it leaves the button to sign in.
+  let session = (code && code !== 'signin' && widget.keepMember(await api.siteCode(code).catch(() => ({ token: '' })))) || loadSession(projectKey);
   let comments = session ? await widget.loadComments(session) : null;
   if (!comments && reviewToken) {
     try {
@@ -205,14 +241,11 @@ async function boot(projectKey: string | undefined): Promise<void> {
       // Revoked or unknown link: nothing to show.
     }
   }
-  // "Open site" in the dashboard asks for the team's own session, also where the review
-  // link was tried before; a reload brings the guest session back.
-  if (wantsSignIn && session?.kind !== 'member') {
-    widget.showSignIn();
-  } else if (session && comments) {
+  // The team is asked to sign in also where they were a guest before; a reload brings that back.
+  if (session && comments && (!code || session.kind === 'member')) {
     widget.showApp(session, comments);
-  } else if (wantsSignIn || __EXTENSION__) {
-    // Whoever turned the extension on here wants to comment: no need for ?stagepin=signin.
+  } else if (code || __EXTENSION__) {
+    // Whoever turned the extension on here wants to comment: no code or link needed.
     widget.showSignIn();
   }
   // Otherwise: no session, render nothing.

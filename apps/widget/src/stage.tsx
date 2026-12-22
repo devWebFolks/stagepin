@@ -1,3 +1,4 @@
+import { pagePathOf } from '@stagepin/shared/page';
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { clampWidth, FRAME_NAME, MAX_WIDTH, MIN_WIDTH, type FramedPage } from './frame';
@@ -52,7 +53,7 @@ export function Stage({ frameRef, host, src, width, framed, left, bar, onWidth, 
   /** The path in the frame, or null when it is another site or a page that refuses to be framed. */
   const pathInside = () => {
     try {
-      return frameRef.current?.contentDocument ? frameRef.current.contentWindow!.location.pathname : null;
+      return frameRef.current?.contentDocument ? pagePathOf(frameRef.current.contentWindow!.location.pathname) : null;
     } catch {
       return null;
     }

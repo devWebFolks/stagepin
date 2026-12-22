@@ -19,17 +19,20 @@ import {
   type GuestSessionResponse,
   type ListCommentsResponse,
   type ListPagesResponse,
+  type MemberTokenResponse,
   type PeopleResponse,
   type ProjectTeamResponse,
-  COMMENT_LINKS_LABEL,
-  PROJECT_LINK_LABEL,
   type ShareTokenResponse,
   type ViewersResponse,
+  SiteCodeRequestSchema,
   sitesMatchUrl,
 } from '@stagepin/shared/schemas';
+import { pagePathOf } from '@stagepin/shared/page';
 import { z } from 'zod';
-import { authenticateWidget, authorIdentity, issueGuestToken } from '../auth';
-import { saveClientProfile } from '../clients';
+import { authenticateWidget, authorIdentity, issueGuestToken, memberSession } from '../auth';
+import { needsEmailCode, saveClientProfile } from '../clients';
+import { clientSubject, issueCode, takeCode } from '../email-codes';
+import { sendGuestCode } from '../mail';
 import {
   authorOf,
   findComment,
@@ -40,18 +43,20 @@ import {
   listPageComments,
   listPages,
   loadThread,
+  recentGuestWrites,
   recentWrites,
   reopenStatement,
   replyDto,
   reviewStatement,
 } from '../comments';
-import { decryptText, encryptText, nowIso, randomToken, sha256Hex } from '../crypto';
+import { nowIso, sha256Hex } from '../crypto';
 import { deleteComments } from '../deletion';
 import { imagePosition, recentUploads, requireOwnUpload, sendImage, storeUpload, UPLOADS_PER_MINUTE } from '../uploads';
 import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
-import { parse, readJson, setCors, type Ctx } from '../http';
-import { markWidgetSeen, requireWidgetProject } from '../projects';
+import { clientIp, parse, readJson, setCors, type Ctx } from '../http';
+import { projectLinkToken, takeSiteCode, tokenOfLink } from '../links';
+import { canUseProject, isTeamEmail, markWidgetSeen, originHost, requireWidgetProject } from '../projects';
 import { listPeople, mentionedPeople, notifyMentioned, personDto } from '../people';
 import { notifySlack } from '../slack';
 import { createInvite, loadTeam } from '../team';
@@ -65,6 +70,11 @@ async function commentFor(c: Ctx, projectId: string, id: string) {
 }
 
 export const COMMENT_WRITES_PER_MINUTE = 30;
+/** All guests of one site together. */
+export const GUEST_WRITES_PER_MINUTE = 120;
+/** New guest sessions in an hour: from one address (an office shares one), and by one link. */
+export const GUEST_SESSIONS_PER_IP = 40;
+export const GUEST_SESSIONS_PER_LINK = 400;
 
 /** Loads the project, verifies the Origin host, and opens CORS for that origin only. */
 async function widgetProject(c: Ctx, projectKey: string) {
@@ -85,8 +95,47 @@ widgetRoutes.post('/widget/boot', async (c) => {
     return c.json<BootResponse>({ enabled: false });
   }
   // The dashboard shows this as "Installed"; the widget must start even if the write fails.
-  await markWidgetSeen(c.env, project.id).catch((err) => console.error('[boot] last seen', err));
-  return c.json<BootResponse>({ enabled: true, projectName: project.name, autoScreenshot: project.autoScreenshot });
+  const [needsPreview] = await Promise.all([
+    siteNeedsPreview(c, project.id).catch(() => false),
+    markWidgetSeen(c.env, project.id).catch((err) => console.error('[boot] last seen', err)),
+  ]);
+  return c.json<BootResponse>({ enabled: true, projectName: project.name, autoScreenshot: project.autoScreenshot, needsPreview });
+});
+
+/** No og:image, no screenshot of its own and no comment with one: the site card has nothing to show. */
+async function siteNeedsPreview(c: Ctx, projectId: string): Promise<boolean> {
+  const row = await c.env.DB.prepare(
+    `SELECT 1 AS yes FROM projects
+      WHERE id = ? AND preview_image_url IS NULL AND preview_shot_path IS NULL
+        AND NOT EXISTS (SELECT 1 FROM comments WHERE comments.project_id = projects.id AND comments.screenshot_path IS NOT NULL)`,
+  )
+    .bind(projectId)
+    .first<{ yes: number }>();
+  return !!row;
+}
+
+/**
+ * The screenshot the widget took for the site card, after uploading it. Only the first one
+ * counts, and only from someone signed in: a member or a guest with a review link.
+ */
+widgetRoutes.post('/site-preview', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const author = authorOf(await authenticateWidget(c.env, c.req.header('Authorization'), project));
+  const { screenshotPath } = parse(z.object({ screenshotPath: z.string().min(1).max(300) }), await readJson(c));
+  await requireOwnUpload(c.env, project.id, author, screenshotPath);
+  await c.env.DB.prepare('UPDATE projects SET preview_shot_path = ? WHERE id = ? AND preview_shot_path IS NULL')
+    .bind(screenshotPath, project.id)
+    .run();
+  return c.json({ ok: true });
+});
+
+// A member who came through the site's link while signed in to the dashboard.
+widgetRoutes.post('/widget/site-code', async (c) => {
+  const { projectKey, code } = parse(SiteCodeRequestSchema, await readJson(c));
+  const project = await widgetProject(c, projectKey);
+  const userId = await takeSiteCode(c.env, code, project.id, originHost(c.req.header('Origin')) ?? '');
+  if (!userId || !(await canUseProject(c.env, project, userId))) throw new ApiFailure('unauthorized', 'Sign in again');
+  return c.json<MemberTokenResponse>(await memberSession(c.env, userId, project.id));
 });
 
 widgetRoutes.post('/guest/session', async (c) => {
@@ -98,9 +147,22 @@ widgetRoutes.post('/guest/session', async (c) => {
   if (!link) throw new ApiFailure('unauthorized', 'Unknown review link');
   if (link.revoked_at) throw new ApiFailure('link_revoked', 'This review link was revoked');
 
+  // Without an address (a local run) only the limit per link applies.
+  const ip = clientIp(c);
+  const ipHash = ip === 'unknown' ? null : await sha256Hex(`${c.env.JWT_SECRET}:${ip}`);
+  const recent = await c.env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM guests WHERE ip_hash = ?1 AND created_at > ?3) AS by_ip,
+            (SELECT COUNT(*) FROM guests WHERE review_link_id = ?2 AND created_at > ?3) AS by_link`,
+  )
+    .bind(ipHash, link.id, new Date(Date.now() - 60 * 60 * 1000).toISOString())
+    .first<{ by_ip: number; by_link: number }>();
+  if ((recent?.by_ip ?? 0) >= GUEST_SESSIONS_PER_IP || (recent?.by_link ?? 0) >= GUEST_SESSIONS_PER_LINK) {
+    throw new ApiFailure('rate_limited', 'This link was opened too many times. Try again in an hour.');
+  }
+
   const guestId = crypto.randomUUID();
-  await c.env.DB.prepare('INSERT INTO guests (id, project_id, review_link_id) VALUES (?, ?, ?)')
-    .bind(guestId, project.id, link.id)
+  await c.env.DB.prepare('INSERT INTO guests (id, project_id, review_link_id, ip_hash) VALUES (?, ?, ?, ?)')
+    .bind(guestId, project.id, link.id, ipHash)
     .run();
   const token = await issueGuestToken(c.env, guestId, project.id, link.id);
   return c.json<GuestSessionResponse>({ token, guestId }, 201);
@@ -113,7 +175,22 @@ widgetRoutes.patch('/guest/me', async (c) => {
   const project = await widgetProject(c, projectKey);
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
   if (principal.kind !== 'guest') throw new ApiFailure('forbidden', 'Only guests have a guest profile');
-  const me = await saveClientProfile(c.env, project, principal.guestId, input.displayName, input.email);
+  // Never let in on the email alone, and never made a client either: the team signs in.
+  if (input.email && (await isTeamEmail(c.env, project, input.email))) {
+    throw new ApiFailure('team_email', 'This email is on the team. Sign in to comment.');
+  }
+  // Someone else may already comment under this email: the code shows that it is the same person.
+  const taken = await needsEmailCode(c.env, project, principal, input.email);
+  if (taken) {
+    const subject = clientSubject(project.workspaceId, taken);
+    if (!input.code) {
+      const { code } = await issueCode(c.env, subject, clientIp(c));
+      await sendGuestCode(c.env, taken, code);
+      throw new ApiFailure('email_code', `We sent a 6-digit code to ${taken}. Enter it to go on.`);
+    }
+    if (!(await takeCode(c.env, subject, input.code))) throw new ApiFailure('validation', 'That code is wrong or has expired');
+  }
+  const me = await saveClientProfile(c.env, project, principal.guestId, input.displayName, input.email, taken !== null);
   return c.json<GuestMeResponse>({ guestId: principal.guestId, ...me });
 });
 
@@ -126,35 +203,15 @@ widgetRoutes.patch('/guest/me', async (c) => {
 widgetRoutes.post('/share-token', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
-  const tokenOf = async (urlEnc: string | null | undefined) => {
-    const url = await decryptText(urlEnc, c.env.JWT_SECRET);
-    return url ? new URL(url).searchParams.get('review') : null;
-  };
 
   if (principal.kind === 'guest') {
     const link = await c.env.DB.prepare('SELECT url_enc FROM review_links WHERE id = ? AND project_id = ? AND revoked_at IS NULL')
       .bind(principal.reviewLinkId, project.id)
       .first<{ url_enc: string | null }>();
-    return c.json<ShareTokenResponse>({ reviewToken: await tokenOf(link?.url_enc) });
+    return c.json<ShareTokenResponse>({ reviewToken: await tokenOfLink(c.env, link?.url_enc) });
   }
 
-  const existing = await c.env.DB.prepare(
-    `SELECT url_enc FROM review_links
-      WHERE project_id = ? AND revoked_at IS NULL AND url_enc IS NOT NULL
-      ORDER BY label = ?, created_at LIMIT 1`,
-  )
-    .bind(project.id, COMMENT_LINKS_LABEL)
-    .first<{ url_enc: string }>();
-  const known = await tokenOf(existing?.url_enc);
-  if (known) return c.json<ShareTokenResponse>({ reviewToken: known });
-
-  const token = randomToken();
-  const target = new URL(`https://${project.allowedHosts[0]}/`);
-  target.searchParams.set('review', token);
-  await c.env.DB.prepare('INSERT INTO review_links (id, project_id, token_hash, label, created_by, url_enc) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(crypto.randomUUID(), project.id, await sha256Hex(token), PROJECT_LINK_LABEL, principal.userId, await encryptText(target.toString(), c.env.JWT_SECRET))
-    .run();
-  return c.json<ShareTokenResponse>({ reviewToken: token }, 201);
+  return c.json<ShareTokenResponse>({ reviewToken: await projectLinkToken(c.env, project, principal.userId) });
 });
 
 const projectKeyQuery = (c: Ctx) => parse(ProjectKeySchema, c.req.query('projectKey'));
@@ -217,7 +274,7 @@ widgetRoutes.get('/comments', async (c) => {
     ]);
     return c.json<ListPagesResponse>({ pages, comments });
   }
-  return c.json<ListCommentsResponse>({ comments: await listPageComments(c.env, project.id, query.path, viewer) });
+  return c.json<ListCommentsResponse>({ comments: await listPageComments(c.env, project.id, pagePathOf(query.path), viewer) });
 });
 
 widgetRoutes.post('/comments', async (c) => {
@@ -228,6 +285,9 @@ widgetRoutes.post('/comments', async (c) => {
 
   if ((await recentWrites(c.env, author)) >= COMMENT_WRITES_PER_MINUTE) {
     throw new ApiFailure('rate_limited', 'Too many comments, try again in a minute');
+  }
+  if (principal.kind === 'guest' && (await recentGuestWrites(c.env, project.id)) >= GUEST_WRITES_PER_MINUTE) {
+    throw new ApiFailure('rate_limited', 'Too many comments on this site, try again in a minute');
   }
   const imagePaths = input.imagePaths ?? [];
   for (const path of input.screenshotPath ? [...imagePaths, input.screenshotPath] : imagePaths) {
@@ -275,7 +335,7 @@ widgetRoutes.post('/comments', async (c) => {
   const comment = await insertRoot(c.env, {
     projectId: project.id,
     pageUrl: pageUrl.toString(),
-    pagePath: pageUrl.pathname,
+    pagePath: pagePathOf(pageUrl.pathname),
     author,
     authorName: name,
     body: input.body,
@@ -296,7 +356,7 @@ widgetRoutes.post('/comments', async (c) => {
     authorEmail,
     body: input.body,
     pageUrl: pageUrl.toString(),
-    pagePath: pageUrl.pathname,
+    pagePath: pagePathOf(pageUrl.pathname),
   });
   return c.json<CreateCommentResponse>({ comment }, 201);
 });

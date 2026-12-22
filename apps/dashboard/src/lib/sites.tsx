@@ -4,6 +4,9 @@ import { api } from '../api';
 import { errorText } from '@/lib/errors';
 import { useLive } from '@/lib/live';
 
+/** The list only sums up the sites, so it may lag a little; coming back to the tab still refreshes it at once. */
+const LIST_EVERY_MS = 60_000;
+
 type Sites = {
   /** Null until the first answer. Archived sites are in here too. */
   sites: ProjectDTO[] | null;
@@ -49,7 +52,7 @@ export function SitesProvider({ live, children }: { live: boolean; children: Rea
       setSites(projects);
       setError(null);
     };
-  }, live);
+  }, live, LIST_EVERY_MS);
 
   const put = useCallback((site: ProjectDTO) => setSites((all) => all?.map((s) => (s.id === site.id ? site : s)) ?? null), []);
   const setOpenComments = useCallback(

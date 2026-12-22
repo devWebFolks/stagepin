@@ -153,14 +153,14 @@ describe('comments', () => {
 
   it('path omitted returns page counts and comments across pages', async () => {
     const res = await widget('GET', `/comments?projectKey=${project.publicKey}`, memberToken);
-    expect(res.body.pages).toEqual(expect.arrayContaining([expect.objectContaining({ pagePath: '/p/' })]));
+    expect(res.body.pages).toEqual(expect.arrayContaining([expect.objectContaining({ pagePath: '/p' })]));
     expect(res.body.comments.length).toBeGreaterThan(0);
   });
 
   it('the dashboard table lists root comments with their viewport', async () => {
     const res = await dash('GET', `/projects/${project.id}/comments`, owner);
     expect(res.body.comments[0]).toMatchObject({
-      pagePath: '/p/',
+      pagePath: '/p',
       viewport: { w: 390, h: 844 },
       browser: 'Safari 18.2',
       os: 'iOS 18.2',
@@ -334,7 +334,7 @@ describe('share token for comment links', () => {
     expect(res.body.reviewToken).toBe(link.body.token);
   });
 
-  it('a member gets the one link of the project, the same as in the dashboard, made only when there is none', async () => {
+  it('a member gets the one link of the project, the same as in the dashboard, and a new one when it was revoked', async () => {
     const known = (await dash('GET', `/projects/${project.id}/review-links`, owner)).body.links as { createdAt: string; url: string }[];
     const oldest = known.sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]!;
     expect((await share(memberToken)).body.reviewToken).toBe(new URL(oldest.url).searchParams.get('review'));
@@ -345,8 +345,8 @@ describe('share token for comment links', () => {
     const opens = async (reviewToken: string) =>
       (await widget('POST', '/guest/session', undefined, { projectKey: fresh.publicKey, reviewToken })).status;
     const first = await ask();
-    expect(first.status).toBe(201);
     expect(first.body.reviewToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(first.body.reviewToken).toBe(fresh.linkToken);
     expect(await opens(first.body.reviewToken)).toBe(201);
     expect((await ask()).body.reviewToken).toBe(first.body.reviewToken);
     const links = (await dash('GET', `/projects/${fresh.id}/review-links`, owner)).body.links as { id: string; label: string }[];

@@ -9,7 +9,9 @@
     "./schemas": "./src/schemas.ts",
     "./site": "./src/site.ts",
     "./context": "./src/context.ts",
+    "./links": "./src/links.ts",
     "./live": "./src/live.ts",
+    "./region": "./src/region.ts",
     "./page": "./src/page.ts",
     "./comment-list": "./src/comment-list.ts",
     "./mentions": "./src/mentions.ts"

@@ -165,7 +165,7 @@ test('a member on desktop lands on the element, sees the context and screenshot,
   // Who, when and what; the device is in the thread's details, for the team.
   await expect(card).not.toContainText('390 × 844');
   // The card is a compact summary; clicking it goes to the element and opens the thread.
-  await expect(card).toContainText(`#${pinNumber} · /plain/`);
+  await expect(card).toContainText(`#${pinNumber} · /plain`);
   // Images are only counted here, without the automatic screenshot.
   await expect(card.getByText('1 image', { exact: true })).toBeVisible();
   await expect(card.getByRole('img')).toHaveCount(0);
@@ -302,7 +302,7 @@ test('the dashboard comments table lists root comments with their viewport', asy
   await expect(page.getByRole('dialog', { name: `Comment #${pinNumber}` })).toContainText('iPhone (mobile), iOS 18.2');
   await expect(page.getByRole('dialog', { name: `Comment #${pinNumber}` }).getByRole('link', { name: 'Open on page' })).toHaveAttribute(
     'href',
-    `${STAGING}/plain/#stagepin-${pinNumber}`,
+    new RegExp(`&to=${STAGING}/plain/%23stagepin-${pinNumber}$`),
   );
   await page.close();
 });
@@ -376,7 +376,8 @@ test('Copy link on a comment gives a link that opens the widget on that comment 
   await expect(thread).toContainText('Link copied');
   const link = await page.evaluate(() => navigator.clipboard.readText());
   expect(new URL(link).searchParams.get('review')).toMatch(/^[A-Za-z0-9_-]{43}$/);
-  expect(new URL(link).hash).toBe(`#stagepin-${number}`);
+  expect(new URL(link).origin).toBe(DASHBOARD);
+  expect(new URL(link).searchParams.get('to')).toBe(`${STAGING}/plain/pricing.html#stagepin-${number}`);
 
   // A colleague with no session: the widget appears, the thread is open, the token leaves the URL.
   const fresh = await browser.newContext();

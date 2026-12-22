@@ -3,8 +3,9 @@ import { ArchiveIcon, ArchiveRestoreIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { HostsField, InstallCheck, SnippetField } from './project-install';
-import { NotificationsCard } from './project-notifications';
+import { HostsField, InstallCode } from './project-install';
+import { NotificationsCard, TrackersCard } from './project-notifications';
+import { INSTALL_TEXT } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
 import {
   AlertDialog,
@@ -25,41 +26,30 @@ import { errorText } from '@/lib/errors';
 
 type SectionProps = { project: ProjectDTO; onChange: (p: ProjectDTO) => void };
 
-/** Where the widget runs and the code that brings it there. */
+/** The code first, as that is what people come for, then where it works. */
 export function InstallSection({ project, onChange }: SectionProps) {
   return (
     <div className="flex max-w-3xl flex-col gap-4">
       <Card>
         <CardHeader>
-          <CardTitle>
-            <h2>Staging addresses</h2>
+          <CardTitle className="text-lg">
+            <h2>Code snippet</h2>
           </CardTitle>
-          <CardDescription>The widget works only on these addresses. Leave the live one out, and its visitors never see it.</CardDescription>
+          <CardDescription>{INSTALL_TEXT}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <InstallCode project={project} onChange={onChange} />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">
+            <h2>URL addresses</h2>
+          </CardTitle>
+          <CardDescription>The widget works only on the addresses listed here.</CardDescription>
         </CardHeader>
         <CardContent>
           <HostsField project={project} onChange={onChange} />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Code snippet</h2>
-          </CardTitle>
-          <CardDescription>Paste it into the head code of the whole site, then publish to staging.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <SnippetField project={project} />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Check the installation</h2>
-          </CardTitle>
-          <CardDescription>We open a page of the staging site and look for the snippet.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <InstallCheck project={project} onChange={onChange} />
         </CardContent>
       </Card>
     </div>
@@ -68,8 +58,9 @@ export function InstallSection({ project, onChange }: SectionProps) {
 
 export function NotificationsSection({ project }: { project: ProjectDTO }) {
   return (
-    <div className="max-w-3xl">
+    <div className="flex max-w-3xl flex-col gap-4">
       <NotificationsCard project={project} />
+      <TrackersCard />
     </div>
   );
 }

@@ -44,6 +44,11 @@ const env: Env = {
   GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
   GOOGLE_AUTH_URL: process.env.GOOGLE_AUTH_URL,
   GOOGLE_TOKEN_URL: process.env.GOOGLE_TOKEN_URL,
+  SLACK_CLIENT_ID: process.env.SLACK_CLIENT_ID,
+  SLACK_CLIENT_SECRET: process.env.SLACK_CLIENT_SECRET,
+  SLACK_AUTH_URL: process.env.SLACK_AUTH_URL,
+  SLACK_TOKEN_URL: process.env.SLACK_TOKEN_URL,
+  SLACK_HOOKS_ORIGIN: process.env.SLACK_HOOKS_ORIGIN,
 };
 
 serve({ fetch: (req) => app.fetch(req, env), port }, () => {

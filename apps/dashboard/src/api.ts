@@ -1,4 +1,5 @@
 import { BRAND } from '@stagepin/shared/brand';
+import { inRegion } from '@stagepin/shared/region';
 import type { ApiError, ErrorCode } from '@stagepin/shared/schemas';
 
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8787';
@@ -27,8 +28,27 @@ export function getSession(): string | null {
 }
 
 export function setSession(token: string | null) {
+  images.clear(); // they belong to whoever was signed in
   if (token) localStorage.setItem(SESSION_KEY, token);
   else localStorage.removeItem(SESSION_KEY);
+}
+
+const endpoint = (path: string) => inRegion(`${API_URL}/v1${path}`, import.meta.env.VITE_API_REGION);
+
+// Codes and passwords answer 401 when they are wrong, which says nothing about the session.
+const SIGN_IN = /^\/auth\/(code|password|verify|logout)$/;
+
+let sessionLost: () => void = () => {};
+/** Called when the API no longer knows the session: it has expired, or was ended elsewhere. */
+export function onSessionLost(listener: () => void) {
+  sessionLost = listener;
+}
+
+function checkSession(status: number, path: string, session: string | null) {
+  // An answer to a request from before a new sign-in is about the old session.
+  if (status !== 401 || !session || session !== getSession() || SIGN_IN.test(path)) return;
+  setSession(null);
+  sessionLost();
 }
 
 let writes = 0;
@@ -53,7 +73,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   if (session) headers.Authorization = `Bearer ${session}`;
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/v1${path}`, {
+    res = await fetch(endpoint(path), {
       method,
       headers,
       body: body === undefined ? null : JSON.stringify(body),
@@ -63,21 +83,40 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
+    checkSession(res.status, path, session);
     const err = (data as ApiError | null)?.error;
     throw new RequestError(err?.code ?? 'internal', err?.message ?? `HTTP ${res.status}`, res.status);
   }
   return data as T;
 }
 
-/** Fetches a binary resource (a screenshot) with the session token. */
-export async function apiBlob(path: string): Promise<Blob> {
+/** Images already fetched, the least recently used first. */
+const images = new Map<string, Promise<Blob>>();
+const MAX_IMAGES = 60;
+
+/**
+ * Fetches an image with the session token. The image behind an address never changes, so the
+ * list, the board and the open comment share one request for it.
+ */
+export function apiBlob(path: string): Promise<Blob> {
+  const image = images.get(path) ?? fetchBlob(path);
+  images.delete(path);
+  images.set(path, image);
+  image.catch(() => images.get(path) === image && images.delete(path)); // the next one tries again
+  const [oldest] = images.keys();
+  if (images.size > MAX_IMAGES && oldest) images.delete(oldest);
+  return image;
+}
+
+async function fetchBlob(path: string): Promise<Blob> {
   const session = getSession();
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/v1${path}`, { headers: session ? { Authorization: `Bearer ${session}` } : {} });
+    res = await fetch(endpoint(path), { headers: session ? { Authorization: `Bearer ${session}` } : {} });
   } catch {
     throw new RequestError('network', 'Could not reach the server. Check your connection and try again.', 0);
   }
+  checkSession(res.status, path, session);
   if (!res.ok) throw new RequestError('internal', `HTTP ${res.status}`, res.status);
   return res.blob();
 }

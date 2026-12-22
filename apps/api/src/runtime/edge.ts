@@ -23,7 +23,9 @@ function required(name: string): string {
 const sql = postgres(required('SUPABASE_DB_URL'), {
   prepare: false,
   max: 3,
-  idle_timeout: 20,
+  // Longer than the gap between two background refreshes of an open page: a new connection
+  // costs several round trips, so it should outlive the wait for the next request.
+  idle_timeout: 90,
   types: {
     // COUNT(*) and other int8 values as numbers.
     int8: { to: 20, from: [20], serialize: (x: number) => String(x), parse: (x: string) => Number(x) },
@@ -61,6 +63,8 @@ const env: Env = {
   TEST_LOGIN_PASSWORD: Deno.env.get('STAGEPIN_TEST_LOGIN_PASSWORD'),
   GOOGLE_CLIENT_ID: Deno.env.get('STAGEPIN_GOOGLE_CLIENT_ID'),
   GOOGLE_CLIENT_SECRET: Deno.env.get('STAGEPIN_GOOGLE_CLIENT_SECRET'),
+  SLACK_CLIENT_ID: Deno.env.get('STAGEPIN_SLACK_CLIENT_ID'),
+  SLACK_CLIENT_SECRET: Deno.env.get('STAGEPIN_SLACK_CLIENT_SECRET'),
   // Supabase's EdgeRuntime keeps the isolate alive until background promises settle.
   waitUntil: (promise) => (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(promise),
 };

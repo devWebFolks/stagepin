@@ -77,6 +77,19 @@ export async function requestLoginCode(email: string, ip: string): Promise<strin
   throw new Error(`no code for ${email}`);
 }
 
+/** The token in an emailed sign-in link. */
+export const linkToken = (link: string) => new URL(link).searchParams.get('token')!;
+
+/** Latest code sent to a guest whose email is already in use. */
+export async function guestCode(email: string): Promise<string> {
+  for (let i = 0; i < 40; i++) {
+    const code = mailLines(email).filter((l) => l.includes('[mail] guest ')).at(-1)?.match(/code=(\d{6})/)?.[1];
+    if (code) return code;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error(`no guest code for ${email}`);
+}
+
 /** Reads the session token from the dashboard redirect fragment. */
 export function sessionFromLocation(location: string | null): { session: string; next: string } | null {
   if (!location) return null;
@@ -88,10 +101,9 @@ export function sessionFromLocation(location: string | null): { session: string;
 /** Signs in through the magic link and returns the dashboard session token. */
 export async function signIn(email: string, ip?: string): Promise<string> {
   const link = await requestMagicLink(email, undefined, ip);
-  const verify = await fetch(link, { redirect: 'manual' });
-  const found = sessionFromLocation(verify.headers.get('location'));
-  if (!found) throw new Error('no session token');
-  return found.session;
+  const res = await call('POST', '/auth/verify', { origin: DASHBOARD, body: { token: linkToken(link) } });
+  if (res.status !== 200) throw new Error('no session token');
+  return res.body.session;
 }
 
 export const anchor = {

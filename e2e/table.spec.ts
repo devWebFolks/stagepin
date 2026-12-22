@@ -49,7 +49,11 @@ test('the dashboard reads a comment in a sheet, changes several at once and link
   await dash.keyboard.press('Escape');
   await expect(lightbox).toBeHidden();
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByRole('link', { name: 'Open on page' })).toHaveAttribute('href', `${STAGING}/plain/#stagepin-${kept}`);
+  // Through the site's link, so that the team is not asked who they are.
+  const open = new URL((await sheet.getByRole('link', { name: 'Open on page' }).getAttribute('href'))!);
+  expect(open.origin).toBe(DASHBOARD);
+  expect(open.searchParams.get('review')).toBeTruthy();
+  expect(open.searchParams.get('to')).toBe(`${STAGING}/plain/#stagepin-${kept}`);
   // An Esc within the moment the popup takes to go is not for the sheet yet.
   await expect(async () => {
     await dash.keyboard.press('Escape');
@@ -87,7 +91,7 @@ test('the dashboard reads a comment in a sheet, changes several at once and link
   // The link of a resolved comment opens it on the site, ready to be answered or reopened.
   await dash.getByRole('row', { name: `Open comment ${done}` }).click();
   const href = await dash.getByRole('dialog', { name: `Comment #${done}` }).getByRole('link', { name: 'Open on page' }).getAttribute('href');
-  expect(href).toBe(`${STAGING}/plain/#stagepin-${done}`);
+  expect(new URL(href!).searchParams.get('to')).toBe(`${STAGING}/plain/#stagepin-${done}`);
   await site.goto('about:blank');
   await site.goto(href ?? '');
   const settled = site.getByRole('dialog', { name: `Comment ${done} thread` });
@@ -132,10 +136,10 @@ test('search finds comments by text, person or page, and a page name narrows the
 
   // Clicking a page name keeps only that page, until its chip is closed.
   const row = dash.getByRole('row', { name: `Open comment ${kept}` });
-  await row.getByRole('button', { name: '/plain/' }).click();
+  await row.getByRole('button', { name: '/plain' }).click();
   await expect(dash.getByRole('dialog')).toHaveCount(0);
   await expect(dash.getByText('Page:')).toBeVisible();
-  await expect(dash).toHaveURL(/page=%2Fplain%2F/);
+  await expect(dash).toHaveURL(/page=%2Fplain(&|$)/);
   await dash.getByRole('button', { name: /^Show all pages/ }).click();
   await expect(dash.getByText('Page:')).toHaveCount(0);
   await dash.close();

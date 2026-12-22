@@ -85,7 +85,7 @@ test('without sites the page offers the first one', async () => {
   await shot('sites-empty-320');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: 'New site' }).click();
-  await expect(page.getByRole('dialog', { name: 'New site' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Add a site' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -101,8 +101,26 @@ test('a card shows the picture of the site and where it stands', async () => {
   await expect(card('Lumen Health')).toContainText('Finish setup');
   expect(await withoutHand(page)).toEqual([]);
   await card('Northwind Coffee').hover();
-  await expect(card('Northwind Coffee').getByRole('link', { name: 'Open site' })).toHaveAttribute('href', 'https://northwind.webflow.io/?stagepin=signin');
+  await expect(card('Northwind Coffee').getByRole('link', { name: 'Open site' })).toHaveAttribute('href', /^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}$/);
+  // The picture says what a click brings up, and only while the mouse is over the card.
+  const says = (name: string, text: string) => card(name).getByText(text, { exact: true }).locator('..');
+  await expect(says('Northwind Coffee', 'View comments')).toHaveCSS('opacity', '1');
+  await expect(says('Halden Architects', 'View comments')).toHaveCSS('opacity', '0');
   await shot('sites-grid');
+  await card('Lumen Health').hover();
+  await expect(says('Northwind Coffee', 'View comments')).toHaveCSS('opacity', '0');
+  // Without the code on the site there are no comments yet: the click leads to the first steps.
+  const setup = card('Lumen Health').locator('[aria-hidden]').getByText('Finish setup', { exact: true });
+  await expect(setup.locator('..')).toHaveCSS('opacity', '1');
+  await shot('sites-grid-setup');
+  // The same for the keyboard.
+  await page.mouse.move(0, 0);
+  await expect(setup.locator('..')).toHaveCSS('opacity', '0');
+  await card('Lumen Health').getByRole('link', { name: 'Lumen Health' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(setup.locator('..')).toHaveCSS('opacity', '1');
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
 });
 
 test('search, order and the view', async () => {
@@ -144,12 +162,28 @@ test('search, order and the view', async () => {
   await view.getByRole('button', { name: 'Grid' }).click();
 });
 
-test('a new site can start with its staging address', async () => {
+test('a new site takes a name and its URL address, then shows the code to paste and checks for it', async () => {
   await page.getByRole('button', { name: 'New site' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a site' });
+  await expect(dialog.getByText('Step 1 of 2')).toBeVisible();
+  await expect(dialog.getByRole('radio', { name: /Code snippet/ })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: /Chrome extension/ })).toBeDisabled();
+  await expect(dialog.getByRole('radio', { name: /Upload the site/ })).toBeDisabled();
   await page.getByLabel('Site name').fill('Fjord Travel');
-  await page.getByLabel('Staging address').fill('https://fjord-travel.webflow.io/');
+  // The address is required: without it the dialog says what to enter.
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await expect(dialog.getByText('Enter the address, such as acme.webflow.io')).toBeVisible();
+  await page.getByLabel('URL address').fill('https://fjord-travel.webflow.io/');
   await shot('site-new');
-  await page.getByRole('button', { name: 'Create site' }).click();
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+
+  const install = page.getByRole('dialog', { name: 'Paste the code' });
+  await expect(install.getByText('Step 2 of 2')).toBeVisible();
+  await expect(install.getByTestId('snippet')).toContainText('data-project=');
+    await install.getByRole('button', { name: 'Check installation' }).click();
+  await expect(install.getByRole('status')).toContainText('Not found yet');
+  await shot('site-new-code');
+  await install.getByRole('button', { name: 'I’ll do it later' }).click();
   await expect(page.getByRole('heading', { name: '3 steps to the first comment' })).toBeVisible();
   await expect(page.getByTestId('hosts')).toContainText('fjord-travel.webflow.io');
   await shot('site-first-steps');
@@ -168,7 +202,7 @@ test('inside a site the sidebar holds its sections', async () => {
   await expect(nav.getByRole('listitem').filter({ hasText: 'Comments' })).toContainText('2');
   for (const [link, heading] of [
     ['Team', 'People on this site'],
-    ['Installation', 'Staging addresses'],
+    ['Installation', 'Code snippet'],
     ['Notifications', 'Notifications'],
     ['Settings', 'General'],
   ] as const) {

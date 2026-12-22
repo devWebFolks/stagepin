@@ -8,7 +8,7 @@ const POPUP_FEATURES = 'popup,width=480,height=640';
  * Opens the dashboard sign-in popup and resolves with a project-scoped member token.
  * Only messages from the dashboard origin and from this popup are accepted.
  */
-export type MemberSignIn = { token: string; displayName?: string; avatarUrl?: string };
+export type MemberSignIn = { token: string; displayName?: string; avatarUrl?: string | null };
 
 export function openMemberSignIn(projectKey: string): Promise<MemberSignIn> {
   const dashboard = new URL(__DASHBOARD_URL__);

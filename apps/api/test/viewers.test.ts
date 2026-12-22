@@ -1,5 +1,5 @@
 import { beforeAll, expect, it } from 'vitest';
-import { dash, signIn, STAGING, widget } from './helpers';
+import { call, dash, guestCode, signIn, STAGING, widget } from './helpers';
 
 // The widget's bar: who has the site open.
 
@@ -11,8 +11,8 @@ let reviewToken: string;
 const q = (path: string) => `${path}?projectKey=${project.publicKey}`;
 const guestSession = async () =>
   (await widget('POST', '/guest/session', undefined, { projectKey: project.publicKey, reviewToken })).body.token as string;
-const name = (token: string, displayName: string, email: string) =>
-  widget('PATCH', '/guest/me', token, { projectKey: project.publicKey, displayName, email });
+const name = (token: string, displayName: string, email: string, code?: string) =>
+  call('PATCH', '/guest/me', { origin: STAGING, token, ip: '198.51.100.30', body: { projectKey: project.publicKey, displayName, email, ...(code ? { code } : {}) } });
 
 beforeAll(async () => {
   owner = await signIn('viewers-owner@example.com');
@@ -39,6 +39,7 @@ it('lists everyone on the site once, marks the caller and gives no email away', 
   await name(laptop, 'Gail', 'gail@client.example');
   const phone = await guestSession();
   await name(phone, 'Gail', 'gail@client.example');
+  await name(phone, 'Gail', 'gail@client.example', await guestCode('gail@client.example'));
   await widget('POST', q('/viewers'), phone);
   const seen = await widget('POST', q('/viewers'), member);
   expect(seen.body.viewers.map((v: { name: string; isYou: boolean }) => [v.name, v.isYou])).toEqual([

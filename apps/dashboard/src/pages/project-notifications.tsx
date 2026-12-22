@@ -1,9 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { HashIcon, Loader2Icon, SendIcon, UnplugIcon } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { Loader2Icon, MailIcon, SendIcon, UnplugIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ProjectDTO, ProjectNotificationsResponse } from '@stagepin/shared/schemas';
+import type { ProjectDTO, ProjectNotificationsResponse, SlackAuthorizeResponse, SlackChannelDTO } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { ErrorText } from '@/components/page';
+import { SlackIcon } from '@/components/slack-icon';
+import { AsanaIcon, JiraIcon, TrelloIcon } from '@/components/tracker-icons';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,12 +25,13 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorText } from '@/lib/errors';
 import { formatDateTime } from '@/lib/format';
+import { rememberSlackSite } from './SlackCallback';
 
 const SLACK_APPS_URL = 'https://api.slack.com/apps';
 
 /**
- * Where this project sends alerts about new comments. One row per channel: Slack today,
- * email and other services join the same list later.
+ * Where this project sends alerts about new comments. One row per channel: Slack works,
+ * email is announced and joins later.
  */
 export function NotificationsCard({ project }: { project: ProjectDTO }) {
   const [state, setState] = useState<ProjectNotificationsResponse | null>(null);
@@ -56,10 +59,67 @@ export function NotificationsCard({ project }: { project: ProjectDTO }) {
         {error && <ErrorText>{error}</ErrorText>}
         {!state && !error && <Skeleton className="h-14 w-full" />}
         {state && <SlackRow project={project} state={state} onChange={setState} />}
-        <p className="text-sm text-muted-foreground">The site's owner also gets an email when someone comments through a link. It can arrive about an hour later.</p>
+        {/* Needs a bigger mail plan. The hourly summary to the owner does go out today. */}
+        <SoonRow icon={<MailIcon className="size-4 text-muted-foreground" />} title="Email notifications">
+          New comments and replies in the inbox of everyone on the team. For now, only the site's owner gets a summary of
+          comments left through a link.
+        </SoonRow>
       </CardContent>
     </Card>
   );
+}
+
+type SoonRowProps = { icon: ReactNode; title: string; children: ReactNode };
+
+/** A service that is announced but does not work yet: nothing to click. */
+function SoonRow({ icon, title, children }: SoonRowProps) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border p-4">
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted" aria-hidden="true">
+        {icon}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex flex-wrap items-center gap-2 font-medium text-muted-foreground">
+          {title}
+          <Badge variant="secondary" className="font-normal">
+            Coming soon
+          </Badge>
+        </div>
+        <p className="text-sm text-muted-foreground">{children}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Where comments will become tasks. All announced, none works yet. */
+export function TrackersCard() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Task trackers</h2>
+        </CardTitle>
+        <CardDescription>Turn comments on this site into tasks where your team already works.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <SoonRow icon={<JiraIcon className="size-4" />} title="Jira">
+          Comments become issues in the project you pick.
+        </SoonRow>
+        <SoonRow icon={<TrelloIcon className="size-4" />} title="Trello">
+          Comments become cards on the board you pick.
+        </SoonRow>
+        <SoonRow icon={<AsanaIcon className="size-4" />} title="Asana">
+          Comments become tasks in the project you pick.
+        </SoonRow>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Where alerts go, in the words we have: the channel, or the tail of a webhook pasted by hand. */
+function slackPlace(slack: SlackChannelDTO): string {
+  if (!slack.channel) return `Alerts go to the channel of the webhook ${slack.hint}`;
+  return `Alerts go to ${slack.channel}${slack.team ? ` in ${slack.team}` : ''}`;
 }
 
 type RowProps = { project: ProjectDTO; state: ProjectNotificationsResponse; onChange: (s: ProjectNotificationsResponse) => void };
@@ -68,9 +128,33 @@ function SlackRow({ project, state, onChange }: RowProps) {
   const { slack } = state;
   const [connecting, setConnecting] = useState(false);
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
-  const [busy, setBusy] = useState<'test' | 'disconnect' | null>(null);
+  const [busy, setBusy] = useState<'connect' | 'test' | 'disconnect' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const base = `/projects/${project.id}/notifications/slack`;
+
+  // One click: Slack asks for the workspace and channel and sends the browser back to
+  // /slack/callback. Without the Slack app's keys on the server, people paste a webhook.
+  const connect = async () => {
+    if (!slack.oneClick) return setConnecting(true);
+    setBusy('connect');
+    setError(null);
+    try {
+      const { url } = await api<SlackAuthorizeResponse>('POST', `${base}/authorize`);
+      rememberSlackSite(project.id);
+      // The button stays busy while the browser leaves the page.
+      location.assign(url);
+    } catch (err) {
+      setError(errorText(err, 'Could not open Slack'));
+      setBusy(null);
+    }
+  };
+
+  // Coming back from Slack with the browser's Back button can restore this page as it was left.
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => e.persisted && setBusy(null);
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
 
   const sendTest = async () => {
     setBusy('test');
@@ -103,7 +187,7 @@ function SlackRow({ project, state, onChange }: RowProps) {
     <div className="flex flex-col gap-3 rounded-lg border p-4">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex size-9 items-center justify-center rounded-md bg-muted" aria-hidden="true">
-          <HashIcon className="size-4" />
+          <SlackIcon className="size-4" />
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex items-center gap-2 font-medium">
@@ -113,21 +197,22 @@ function SlackRow({ project, state, onChange }: RowProps) {
           <p className="text-sm text-muted-foreground">
             {slack.connected ? (
               <span title={slack.connectedAt ? `Connected ${formatDateTime(slack.connectedAt)}` : undefined}>
-                Alerts go to the channel of the webhook {slack.hint}
+                {slackPlace(slack)}
               </span>
             ) : (
-              'Every new comment and reply, right away, in one channel.'
+              'Every new comment and reply, right away, in the channel you pick.'
             )}
           </p>
         </div>
         {slack.connected ? (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" disabled={busy !== null} onClick={sendTest}>
               {busy === 'test' ? <Loader2Icon data-icon="inline-start" className="animate-spin" /> : <SendIcon data-icon="inline-start" />}
               Send test
             </Button>
-            <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => setConnecting(true)}>
-              Change
+            <Button variant="outline" size="sm" disabled={busy !== null} onClick={connect}>
+              {busy === 'connect' && <Loader2Icon data-icon="inline-start" className="animate-spin" />}
+              {slack.oneClick ? 'Change channel' : 'Change'}
             </Button>
             <Button variant="ghost" size="sm" disabled={busy !== null} onClick={() => setConfirmingDisconnect(true)}>
               <UnplugIcon data-icon="inline-start" />
@@ -135,7 +220,8 @@ function SlackRow({ project, state, onChange }: RowProps) {
             </Button>
           </div>
         ) : (
-          <Button size="sm" onClick={() => setConnecting(true)}>
+          <Button size="sm" disabled={busy !== null} onClick={connect}>
+            {busy === 'connect' && <Loader2Icon data-icon="inline-start" className="animate-spin" />}
             Connect Slack
           </Button>
         )}

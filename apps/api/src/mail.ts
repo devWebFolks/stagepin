@@ -1,4 +1,4 @@
-import { BRAND } from '@stagepin/shared/brand';
+import { BRAND, CLIENT_BRAND } from '@stagepin/shared/brand';
 import type { Env } from './env';
 import { signInHtml, textToHtml } from './mail-html';
 
@@ -28,6 +28,23 @@ export async function sendMail(env: Env, mail: Mail): Promise<void> {
     return;
   }
   await viaResend(env, { ...mail, html: mail.html ?? textToHtml({ ...mail, dashboardUrl: env.DASHBOARD_URL }) });
+}
+
+/** Sends a guest the code that shows the email is theirs. In development without a key, logs it instead. */
+export async function sendGuestCode(env: Env, email: string, code: string): Promise<void> {
+  if (logOnly(env)) {
+    console.log(`[mail] guest to=${email} code=${code}`);
+    return;
+  }
+  // A guest knows the agency, not the product.
+  await sendMail(env, {
+    to: [email],
+    brand: CLIENT_BRAND.name,
+    subject: `Your ${CLIENT_BRAND.name} code: ${code}`,
+    text:
+      `Enter this code on the site to go on commenting as ${email}:\n\n${code}\n\n` +
+      `The code works once and expires in 15 minutes. If you did not ask for it, ignore this email.`,
+  });
 }
 
 /** Sends the magic link. In development without a key, logs it instead. */

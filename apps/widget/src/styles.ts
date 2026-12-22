@@ -426,8 +426,8 @@ img.avatar { object-fit: cover; background: var(--line); }
   .menu.filters button { min-height: 44px; }
 }
 .panel ol { list-style: none; margin: 0; padding: 0 4px; overflow-y: auto; flex: 1; }
-/* A card in the list is Figma's: sizes, spacing and colours are measured from its comments sidebar. */
-.card { --ink: #1a1a1a; --muted: #7f7f7f; position: relative; border-radius: 8px; }
+/* A card in the list is Figma's: sizes, spacing and colours are measured from its comments sidebar; --muted is darker than there, for contrast. */
+.card { --ink: #1a1a1a; --muted: #6b6b6b; position: relative; border-radius: 8px; }
 .card:hover { background: #f9fafb; }
 .card.selected { background: var(--accent-soft); }
 .card .select {
@@ -660,6 +660,9 @@ img.avatar { object-fit: cover; background: var(--line); }
 .modal-body h2 { margin-bottom: 4px; font-size: 18px; }
 .join .btn { flex: 1; }
 .modal .join .muted { margin-top: 16px; }
+.modal p strong { font-weight: 600; overflow-wrap: anywhere; }
+.modal p.team-line { margin: 16px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 14px; }
+.team-line .link { min-height: 44px; padding: 0 4px; color: var(--accent); font-size: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 /* Room for a link and a few people, so that little moves when they arrive. */
 .share { min-height: 180px; }
 .modal p.muted { margin: 0; font-size: 13px; }

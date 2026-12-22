@@ -1,0 +1,19 @@
+{
+  "display_information": {
+    "name": "Stagepin",
+    "description": "New website comments, right in your Slack channel",
+    "background_color": "#1F5FE0"
+  },
+  "features": {
+    "bot_user": { "display_name": "Stagepin", "always_online": false }
+  },
+  "oauth_config": {
+    "redirect_urls": ["https://devwebfolks.github.io/stagepin/slack/callback"],
+    "scopes": { "bot": ["incoming-webhook"] }
+  },
+  "settings": {
+    "org_deploy_enabled": false,
+    "socket_mode_enabled": false,
+    "token_rotation_enabled": false
+  }
+}

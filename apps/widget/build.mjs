@@ -5,6 +5,8 @@ import { dirname, join } from 'node:path';
 
 const watch = process.argv.includes('--watch');
 const apiUrl = process.env.STAGEPIN_API_URL ?? 'http://localhost:8787';
+// Where the database is; empty lets Supabase pick the region.
+const apiRegion = process.env.STAGEPIN_API_REGION ?? '';
 const dashboardUrl = process.env.STAGEPIN_DASHBOARD_URL ?? 'http://localhost:5173';
 const shadowMode = process.env.STAGEPIN_SHADOW_MODE === 'open' ? 'open' : 'closed';
 // M3 spike: one-click tab capture. Off by default; dead code is dropped when off.
@@ -14,6 +16,20 @@ const BUDGET_BYTES = 45 * 1024;
 const CAPTURE_BUDGET_BYTES = 30 * 1024;
 const SHARE_BUDGET_BYTES = 12 * 1024;
 
+/** esbuild leaves the text of a template literal alone, so the stylesheet is minified here. */
+/** @type {esbuild.Plugin} */
+const minifyStyles = {
+  name: 'minify-styles',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]src[\\/]styles\.ts$/ }, ({ path }) => {
+      const [head, css, tail] = readFileSync(path, 'utf8').split('`');
+      if (tail === undefined) throw new Error('styles.ts must hold one template literal');
+      const { code } = esbuild.transformSync(css, { loader: 'css', minify: true, target: options.target });
+      return { loader: 'ts', contents: `${head}${JSON.stringify(code)}${tail}` };
+    });
+  },
+};
+
 /** @type {esbuild.BuildOptions} */
 const options = {
   entryPoints: ['src/main.tsx'],
@@ -22,12 +38,14 @@ const options = {
   format: 'iife',
   target: ['es2020', 'safari15'],
   minify: !watch,
+  plugins: watch ? [] : [minifyStyles],
   sourcemap: watch ? 'inline' : false,
   jsx: 'automatic',
   jsxImportSource: 'preact',
   legalComments: 'none',
   define: {
     __API_URL__: JSON.stringify(apiUrl),
+    __API_REGION__: JSON.stringify(apiRegion),
     __DASHBOARD_URL__: JSON.stringify(dashboardUrl),
     __SHADOW_MODE__: JSON.stringify(shadowMode),
     __SCREENSHOT_SPIKE__: JSON.stringify(screenshotSpike),

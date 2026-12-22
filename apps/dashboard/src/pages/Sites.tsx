@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ArchiveIcon, ExternalLinkIcon, LayoutGridIcon, ListIcon, MoreHorizontalIcon, PencilIcon, SearchIcon, SearchXIcon, Share2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { BRAND } from '@stagepin/shared/brand';
-import { normalizeHost, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
+import type { ProjectDTO } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { navigate } from '../router';
 import { AddIcon } from '@/components/add-icon';
+import { NewSiteDialog } from '@/components/new-site-dialog';
 import { AppLink } from '@/components/app-link';
 import { CardsSkeleton, EmptyState, ErrorText, PageHeader } from '@/components/page';
 import { SITE_GRID, SiteCard, SiteMarks, SiteStatus } from '@/components/site-card';
@@ -73,14 +74,15 @@ function readSearch(): { query: string; show: Show } {
   return { query: params.get('q') ?? '', show: FILTERS.find((f) => f.value === params.get('show'))?.value ?? 'all' };
 }
 
-/** Create and rename share one dialog. */
-type SiteDialogState = { mode: 'create' } | { mode: 'rename'; site: ProjectDTO };
+/** Renaming a site; a new one has its own dialog. */
+type SiteDialogState = { mode: 'rename'; site: ProjectDTO };
 
 export function SitesPage() {
   const { sites, error, reload } = useSites();
   const [prefs, setPrefs] = useState(readPrefs);
   const [search, setSearch] = useState(readSearch);
   const [dialog, setDialog] = useState<SiteDialogState | null>(null);
+  const [creating, setCreating] = useState(false);
   const [toArchive, setToArchive] = useState<ProjectDTO | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -130,7 +132,7 @@ export function SitesPage() {
         title="Sites"
         action={
           active.length > 0 && (
-            <Button size="lg" onClick={() => setDialog({ mode: 'create' })}>
+            <Button size="lg" onClick={() => setCreating(true)}>
               <AddIcon />
               New site
             </Button>
@@ -141,7 +143,7 @@ export function SitesPage() {
       {sites === null ? (
         !error && <CardsSkeleton />
       ) : active.length === 0 ? (
-        <FirstSite onCreate={() => setDialog({ mode: 'create' })} />
+        <FirstSite onCreate={() => setCreating(true)} />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
@@ -200,7 +202,7 @@ export function SitesPage() {
               }
             >
               {words
-                ? 'Search looks at names and staging addresses.'
+                ? 'Search looks at names and addresses.'
                 : search.show === 'mine'
                   ? 'Sites you create with “New site” show up here.'
                   : 'When someone invites you to their site, it shows up here.'}
@@ -218,6 +220,7 @@ export function SitesPage() {
       )}
 
       <SiteDialog state={dialog} onClose={() => setDialog(null)} />
+      <NewSiteDialog open={creating} onClose={() => setCreating(false)} />
 
       <AlertDialog open={toArchive !== null} onOpenChange={(open) => !open && setToArchive(null)}>
         <AlertDialogContent>
@@ -249,7 +252,7 @@ function SiteMenu({ site, onRename, onArchive }: { site: ProjectDTO; onRename: (
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-40">
         {host && (
-          <DropdownMenuItem render={<a href={siteUrl(host)} target="_blank" rel="noopener" />}>
+          <DropdownMenuItem render={<a href={siteUrl(site)} target="_blank" rel="noopener" />}>
             <ExternalLinkIcon />
             Open site
           </DropdownMenuItem>
@@ -283,7 +286,7 @@ function SiteTable({ sites, menu }: { sites: ProjectDTO[]; menu: (site: ProjectD
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="pl-4">Site</TableHead>
-            <TableHead>Staging address</TableHead>
+            <TableHead>URL address</TableHead>
             <TableHead>Status</TableHead>
             <TableHead>Last comment</TableHead>
             <TableHead className="w-12 pr-4">
@@ -328,18 +331,12 @@ function SiteTable({ sites, menu }: { sites: ProjectDTO[]; menu: (site: ProjectD
 function SiteDialog({ state, onClose }: { state: SiteDialogState | null; onClose: () => void }) {
   const { reload } = useSites();
   const [name, setName] = useState('');
-  const [host, setHost] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The last one stays on screen while the dialog closes.
-  const last = useRef(state);
-  if (state) last.current = state;
-  const renaming = last.current?.mode === 'rename';
 
   useEffect(() => {
     if (!state) return;
-    setName(state.mode === 'rename' ? state.site.name : '');
-    setHost('');
+    setName(state.site.name);
     setError(null);
   }, [state]);
 
@@ -350,17 +347,10 @@ function SiteDialog({ state, onClose }: { state: SiteDialogState | null; onClose
     setSaving(true);
     setError(null);
     try {
-      if (state.mode === 'create') {
-        const address = normalizeHost(host);
-        const { project } = await api<ProjectResponse>('POST', '/projects', { name: next, ...(address ? { allowedHosts: [address] } : {}) });
-        onClose();
-        navigate(`/projects/${project.id}`);
-      } else {
-        if (next !== state.site.name) await api('PATCH', `/projects/${state.site.id}`, { name: next });
-        onClose();
-        await reload();
-        toast.success('Site renamed');
-      }
+      if (next !== state.site.name) await api('PATCH', `/projects/${state.site.id}`, { name: next });
+      onClose();
+      await reload();
+      toast.success('Site renamed');
     } catch (err) {
       setError(errorText(err, 'Could not save the site'));
     } finally {
@@ -373,42 +363,20 @@ function SiteDialog({ state, onClose }: { state: SiteDialogState | null; onClose
       <DialogContent>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>{renaming ? 'Rename site' : 'New site'}</DialogTitle>
-            <DialogDescription>
-              {renaming ? 'Only the name changes. The link and the comments stay.' : 'Next, you will get one line of code to paste into it.'}
-            </DialogDescription>
+            <DialogTitle>Rename site</DialogTitle>
+            <DialogDescription>Only the name changes. The link and the comments stay.</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-2">
             <Label htmlFor="site-name">Site name</Label>
             <Input id="site-name" required maxLength={120} placeholder="Acme website" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
           </div>
-          {!renaming && (
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="site-host">
-                Staging address <span className="font-normal text-muted-foreground">(optional)</span>
-              </Label>
-              <Input
-                id="site-host"
-                maxLength={300}
-                placeholder="acme.webflow.io"
-                autoCapitalize="none"
-                spellCheck={false}
-                aria-describedby="site-host-hint"
-                value={host}
-                onChange={(e) => setHost(e.target.value)}
-              />
-              <p id="site-host-hint" className="text-sm text-muted-foreground">
-                The widget works only here, so visitors of the live site never see it. You can add the address later.
-              </p>
-            </div>
-          )}
           {error && <ErrorText>{error}</ErrorText>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {renaming ? 'Save' : 'Create site'}
+              Save
             </Button>
           </DialogFooter>
         </form>

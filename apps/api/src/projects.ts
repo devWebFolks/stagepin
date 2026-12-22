@@ -4,6 +4,7 @@ import { ApiFailure } from './errors';
 import type { Env, Project, SessionUser } from './env';
 
 const HostsSchema = z.array(z.string());
+const OriginsSchema = z.record(z.string(), z.string());
 
 type ProjectRow = {
   id: string;
@@ -11,9 +12,12 @@ type ProjectRow = {
   name: string;
   public_key: string;
   allowed_hosts: string;
+  site_origins: string;
   archived_at: string | null;
   widget_seen_at: string | null;
   auto_screenshot: boolean;
+  preview_image_url?: string | null;
+  preview_shot_path?: string | null;
   created_at: string;
 };
 
@@ -24,6 +28,7 @@ function toProject(row: ProjectRow): Project {
     name: row.name,
     publicKey: row.public_key,
     allowedHosts: HostsSchema.parse(JSON.parse(row.allowed_hosts)),
+    origins: OriginsSchema.parse(JSON.parse(row.site_origins)),
     autoScreenshot: row.auto_screenshot,
   };
 }
@@ -119,6 +124,7 @@ function toDto(row: DashboardRow): ProjectDTO {
     name: row.name,
     publicKey: row.public_key,
     allowedHosts: HostsSchema.parse(JSON.parse(row.allowed_hosts)),
+    origins: OriginsSchema.parse(JSON.parse(row.site_origins)),
     archivedAt: row.archived_at,
     autoScreenshot: row.auto_screenshot,
     openComments: row.open_comments,
@@ -126,6 +132,8 @@ function toDto(row: DashboardRow): ProjectDTO {
     lastCommentAt: row.last_comment_at,
     lastGuestCommentAt: row.last_guest_comment_at,
     previewCommentId: row.preview_comment_id,
+    previewImageUrl: row.preview_image_url ?? null,
+    hasPreviewShot: !!row.preview_shot_path,
     createdAt: row.created_at,
     role: row.role,
     ownerName: row.owner_name ?? '',
@@ -172,4 +180,10 @@ export async function canUseProject(env: Env, project: Project, userId: string):
     .bind(project.workspaceId, userId, project.id, userId)
     .first<{ ok: number }>();
   return row !== null;
+}
+
+/** True when the email belongs to someone who may use the project as a member. */
+export async function isTeamEmail(env: Env, project: Project, email: string): Promise<boolean> {
+  const user = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = ?').bind(email).first<{ id: string }>();
+  return user !== null && canUseProject(env, project, user.id);
 }

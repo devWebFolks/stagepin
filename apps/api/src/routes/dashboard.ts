@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
+import { findPreviewImage } from '../preview-image';
 import {
+  ConnectSlackOAuthSchema,
   ConnectSlackSchema,
   CreateProjectSchema,
   CreateReviewLinkSchema,
@@ -20,19 +22,22 @@ import {
   type ProjectsResponse,
   type ReviewLinkDTO,
   type ReviewLinksResponse,
+  type SlackAuthorizeResponse,
   sitesIncludeHost,
+  siteOrigins,
   sitesMatchUrl,
 } from '@stagepin/shared/schemas';
-import { issueMemberToken, requireSession } from '../auth';
-import { loadProfile, memberName } from '../profile';
-import { listProjectCommentRows, loadThread, updateRootComment } from '../comments';
+import { memberSession, requireSession, requireSiteSession } from '../auth';
+import { listProjectCommentRows, loadThread, updateRootComments } from '../comments';
 import { deleteComments } from '../deletion';
 import { sendSlackTest } from '../slack';
+import { exchangeSlackCode, slackAppEnabled, slackAuthorizeUrl, slackStateMatches } from '../slack-oauth';
 import { imagePosition, sendImage } from '../uploads';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
-import type { AppEnv, Env } from '../env';
+import type { AppEnv, Env, SessionUser } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, type Ctx } from '../http';
+import { withLinks } from '../links';
 import { loadNotifications, removeNotification, saveSlackWebhook, slackWebhookFor } from '../notifications';
 import { canUseProject, findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireOwnerProject, requireProjectAccess } from '../projects';
 
@@ -40,40 +45,52 @@ export const dashboardRoutes = new Hono<AppEnv>();
 
 const session = (c: Ctx) => requireSession(c.env, c.req.header('Authorization'));
 const param = (c: Ctx, name: string) => c.req.param(name) ?? '';
+/** For routes that only need to know the caller is on the site's team. */
+const siteSession = (c: Ctx) => requireSiteSession(c.env, c.req.header('Authorization'), param(c, 'id'));
+
+/** The addresses as they were typed, with the http:// or port that the schema drops. Call it on a body the schema has passed. */
+const typedHosts = (body: unknown) => (body as { allowedHosts?: string[] }).allowedHosts ?? [];
+
+/** A project as the dashboard shows it, with its link. */
+const projectFor = async (c: Ctx, user: SessionUser, id: string) =>
+  (await withLinks(c.env, [await requireProjectAccess(c.env, user, id)], user.userId))[0]!;
 
 dashboardRoutes.get('/projects', async (c) => {
   const user = await session(c);
-  return c.json<ProjectsResponse>({ projects: await listWorkspaceProjects(c.env, user) });
+  return c.json<ProjectsResponse>({ projects: await withLinks(c.env, await listWorkspaceProjects(c.env, user), user.userId) });
 });
 
 dashboardRoutes.post('/projects', async (c) => {
   const user = await session(c);
-  const input = parse(CreateProjectSchema, await readJson(c));
+  const body = await readJson(c);
+  const input = parse(CreateProjectSchema, body);
   const id = crypto.randomUUID();
   await c.env.DB.prepare(
-    'INSERT INTO projects (id, workspace_id, name, public_key, allowed_hosts) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO projects (id, workspace_id, name, public_key, allowed_hosts, site_origins) VALUES (?, ?, ?, ?, ?, ?)',
   )
-    .bind(id, user.workspaceId, input.name, randomProjectKey(), JSON.stringify([...new Set(input.allowedHosts)]))
+    .bind(id, user.workspaceId, input.name, randomProjectKey(), JSON.stringify([...new Set(input.allowedHosts)]), JSON.stringify(siteOrigins(typedHosts(body))))
     .run();
-  return c.json<ProjectResponse>({ project: await requireProjectAccess(c.env, user, id) }, 201);
+  return c.json<ProjectResponse>({ project: await projectFor(c, user, id) }, 201);
 });
 
 dashboardRoutes.get('/projects/:id', async (c) => {
   const user = await session(c);
-  return c.json<ProjectResponse>({ project: await requireProjectAccess(c.env, user, param(c, 'id')) });
+  return c.json<ProjectResponse>({ project: await projectFor(c, user, param(c, 'id')) });
 });
 
 dashboardRoutes.patch('/projects/:id', async (c) => {
   const user = await session(c);
   const project = await requireOwnerProject(c.env, user, param(c, 'id'));
-  const input = parse(UpdateProjectSchema, await readJson(c));
+  const body = await readJson(c);
+  const input = parse(UpdateProjectSchema, body);
   const name = input.name ?? project.name;
   const hosts = input.allowedHosts ? [...new Set(input.allowedHosts)] : project.allowedHosts;
+  const origins = input.allowedHosts ? siteOrigins(typedHosts(body), project.origins) : project.origins;
   const archivedAt = input.archived === undefined ? project.archivedAt : input.archived ? (project.archivedAt ?? nowIso()) : null;
-  await c.env.DB.prepare('UPDATE projects SET name = ?, allowed_hosts = ?, archived_at = ?, auto_screenshot = ? WHERE id = ?')
-    .bind(name, JSON.stringify(hosts), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, project.id)
+  await c.env.DB.prepare('UPDATE projects SET name = ?, allowed_hosts = ?, site_origins = ?, archived_at = ?, auto_screenshot = ? WHERE id = ?')
+    .bind(name, JSON.stringify(hosts), JSON.stringify(origins ?? {}), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, project.id)
     .run();
-  return c.json<ProjectResponse>({ project: await requireProjectAccess(c.env, user, project.id) });
+  return c.json<ProjectResponse>({ project: await projectFor(c, user, project.id) });
 });
 
 // Install check: fetch the staging page and look for the embed snippet with this project key.
@@ -94,6 +111,8 @@ dashboardRoutes.post('/projects/:id/install-check', async (c) => {
     return c.json<InstallCheckResponse>({ installed: false, reason: 'The page did not open. Check the address.' });
   }
   const hasKey = new RegExp(`data-project=["']${project.publicKey}["']`).test(html);
+  const picture = findPreviewImage(html, target);
+  if (picture) await c.env.DB.prepare('UPDATE projects SET preview_image_url = ? WHERE id = ?').bind(picture, project.id).run();
   if (hasKey) await markWidgetSeen(c.env, project.id);
   return c.json<InstallCheckResponse>(
     hasKey ? { installed: true } : { installed: false, reason: 'It is not on that page. Publish the site after you paste it, then check again.' },
@@ -134,9 +153,9 @@ async function listLinks(env: Env, projectId: string): Promise<ReviewLinkDTO[]> 
 }
 
 dashboardRoutes.get('/projects/:id/review-links', async (c) => {
-  const user = await session(c);
-  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
-  return c.json<ReviewLinksResponse>({ links: await listLinks(c.env, project.id) });
+  await siteSession(c);
+  const projectId = param(c, 'id');
+  return c.json<ReviewLinksResponse>({ links: await listLinks(c.env, projectId) });
 });
 
 dashboardRoutes.post('/projects/:id/review-links', async (c) => {
@@ -161,16 +180,16 @@ dashboardRoutes.post('/projects/:id/review-links', async (c) => {
 });
 
 dashboardRoutes.patch('/projects/:id/review-links/:linkId', async (c) => {
-  const user = await session(c);
-  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
+  await siteSession(c);
+  const projectId = param(c, 'id');
   parse(UpdateReviewLinkSchema, await readJson(c));
   const res = await c.env.DB.prepare(
     'UPDATE review_links SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ? AND project_id = ?',
   )
-    .bind(nowIso(), param(c, 'linkId'), project.id)
+    .bind(nowIso(), param(c, 'linkId'), projectId)
     .run();
   if (!res.meta.changes) throw new ApiFailure('forbidden', 'No such review link in this project');
-  return c.json<ReviewLinksResponse>({ links: await listLinks(c.env, project.id) });
+  return c.json<ReviewLinksResponse>({ links: await listLinks(c.env, projectId) });
 });
 
 // Called by the dashboard's widget sign-in popup.
@@ -183,91 +202,97 @@ dashboardRoutes.post('/widget/member-token', async (c) => {
   if (!sitesIncludeHost(project.allowedHosts, new URL(input.origin).hostname)) {
     throw new ApiFailure('host_not_allowed', 'That site is not a staging host of the project');
   }
-  const { token, exp } = await issueMemberToken(c.env, user.userId, project.id);
-  const profile = await loadProfile(c.env, user.userId);
-  return c.json<MemberTokenResponse>({
-    token,
-    expiresAt: new Date(exp * 1000).toISOString(),
-    ...(profile ? { displayName: memberName(profile.email, profile.displayName), avatarUrl: profile.avatarUrl } : {}),
-  });
+  return c.json<MemberTokenResponse>(await memberSession(c.env, user.userId, project.id));
 });
 
 dashboardRoutes.get('/projects/:id/comments', async (c) => {
-  const user = await session(c);
-  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
-  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, project.id) });
+  await siteSession(c);
+  const projectId = param(c, 'id');
+  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId) });
 });
 
 // The same change on several comments at once, for "Resolve 5" in the inbox.
 dashboardRoutes.patch('/projects/:id/comments', async (c) => {
-  const user = await session(c);
-  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
+  const user = await siteSession(c);
+  const projectId = param(c, 'id');
   const { ids, ...input } = parse(UpdateProjectCommentsSchema, await readJson(c));
   // A comment deleted in the widget meanwhile is skipped; the list in the reply shows it gone.
-  for (const id of new Set(ids)) await updateRootComment(c.env, project.id, id, user.userId, input);
-  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, project.id) });
+  await updateRootComments(c.env, projectId, ids, user.userId, input);
+  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId) });
 });
 
 // Deletes root comments of this project for good, with their replies. Ids already gone are skipped.
 dashboardRoutes.post('/projects/:id/comments/delete', async (c) => {
-  const user = await session(c);
-  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
+  await siteSession(c);
+  const projectId = param(c, 'id');
   const { ids } = parse(DeleteProjectCommentsSchema, await readJson(c));
   const { results } = await c.env.DB.prepare(
     `SELECT id FROM comments WHERE project_id = ? AND parent_id IS NULL AND id IN (${ids.map(() => '?').join(',')})`,
   )
-    .bind(project.id, ...ids)
+    .bind(projectId, ...ids)
     .all<{ id: string }>();
   await deleteComments(c.env, results.map((r) => r.id));
-  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, project.id) });
+  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId) });
 });
 
 dashboardRoutes.patch('/projects/:id/comments/:commentId', async (c) => {
-  const user = await session(c);
-  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
+  const user = await siteSession(c);
+  const projectId = param(c, 'id');
   const input = parse(UpdateProjectCommentSchema, await readJson(c));
-  const found = await updateRootComment(c.env, project.id, param(c, 'commentId'), user.userId, input);
-  if (!found) throw new ApiFailure('validation', 'Comment not found');
-  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, project.id) });
+  const id = param(c, 'commentId');
+  await updateRootComments(c.env, projectId, [id], user.userId, input);
+  const comments = await listProjectCommentRows(c.env, projectId);
+  if (!comments.some((row) => row.id === id)) throw new ApiFailure('validation', 'Comment not found');
+  return c.json<ProjectCommentsResponse>({ comments });
 });
 
 // One thread with its replies, for the comment sheet in the dashboard.
 dashboardRoutes.get('/projects/:id/comments/:commentId', async (c) => {
-  const user = await session(c);
-  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
-  const comment = await loadThread(c.env, project.id, param(c, 'commentId'), { userId: user.userId });
+  const user = await siteSession(c);
+  const projectId = param(c, 'id');
+  const comment = await loadThread(c.env, projectId, param(c, 'commentId'), { userId: user.userId });
   if (!comment) throw new ApiFailure('validation', 'Comment not found');
   return c.json<ProjectThreadResponse>({ comment });
 });
 
+// The screenshot the widget took for the site card.
+dashboardRoutes.get('/projects/:id/preview', async (c) => {
+  await siteSession(c);
+  const projectId = param(c, 'id');
+  const row = await c.env.DB.prepare('SELECT preview_shot_path FROM projects WHERE id = ?')
+    .bind(projectId)
+    .first<{ preview_shot_path: string | null }>();
+  return sendImage(c, row?.preview_shot_path);
+});
+
 dashboardRoutes.get('/projects/:id/comments/:commentId/screenshot', async (c) => {
-  const user = await session(c);
-  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
+  await siteSession(c);
+  const projectId = param(c, 'id');
   const row = await c.env.DB.prepare(
     'SELECT screenshot_path FROM comments WHERE id = ? AND project_id = ? AND parent_id IS NULL',
   )
-    .bind(param(c, 'commentId'), project.id)
+    .bind(param(c, 'commentId'), projectId)
     .first<{ screenshot_path: string | null }>();
   return sendImage(c, row?.screenshot_path);
 });
 
 dashboardRoutes.get('/projects/:id/comments/:commentId/images/:position', async (c) => {
-  const user = await session(c);
-  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
+  await siteSession(c);
+  const projectId = param(c, 'id');
   const row = await c.env.DB.prepare(
     `SELECT i.object_key FROM comment_images i JOIN comments c ON c.id = i.comment_id
       WHERE c.id = ? AND c.project_id = ? AND i.position = ?`,
   )
-    .bind(param(c, 'commentId'), project.id, imagePosition(c))
+    .bind(param(c, 'commentId'), projectId, imagePosition(c))
     .first<{ object_key: string }>();
   return sendImage(c, row?.object_key);
 });
 
 // Notifications: where a project sends alerts about new comments (Slack for now).
 dashboardRoutes.get('/projects/:id/notifications', async (c) => {
-  const user = await session(c);
-  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
-  return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
+  await siteSession(c);
+  const projectId = param(c, 'id');
+  return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, projectId));
 });
 
 // Connecting sends a test message first, so a wrong or revoked webhook is never saved.
@@ -276,12 +301,43 @@ dashboardRoutes.post('/projects/:id/notifications/slack', async (c) => {
   const project = await requireOwnerProject(c.env, user, param(c, 'id'));
   const { webhookUrl } = parse(ConnectSlackSchema, await readJson(c));
   try {
-    await sendSlackTest(webhookUrl, project.name);
+    await sendSlackTest(c.env, webhookUrl, project.name);
   } catch (error) {
     console.error('[slack] test on connect failed', error);
     throw new ApiFailure('validation', 'Slack did not accept a test message. Check the webhook URL and try again.');
   }
   await saveSlackWebhook(c.env, project.id, webhookUrl, user.userId);
+  return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
+});
+
+// One-click connect, step 1: the dashboard asks where to send the browser. Slack then shows
+// its own screen, where people pick the workspace and the channel.
+dashboardRoutes.post('/projects/:id/notifications/slack/authorize', async (c) => {
+  const user = await session(c);
+  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  if (!slackAppEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Slack is not set up yet');
+  return c.json<SlackAuthorizeResponse>({ url: await slackAuthorizeUrl(c.env, project.id, user.userId) });
+});
+
+// Step 2: Slack sent the browser back to the dashboard with a one-time code. The state must
+// come from the same person and site, so nobody can connect somebody else's channel to theirs.
+dashboardRoutes.post('/projects/:id/notifications/slack/oauth', async (c) => {
+  const user = await session(c);
+  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  if (!slackAppEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Slack is not set up yet');
+  const { code, state } = parse(ConnectSlackOAuthSchema, await readJson(c));
+  if (!(await slackStateMatches(c.env, state, project.id, user.userId))) {
+    throw new ApiFailure('validation', 'This Slack connection expired. Try again.');
+  }
+  let hook;
+  try {
+    hook = await exchangeSlackCode(c.env, code);
+    await sendSlackTest(c.env, hook.webhookUrl, project.name);
+  } catch (error) {
+    console.error('[slack] one-click connect failed', error);
+    throw new ApiFailure('validation', 'Slack did not finish connecting. Try again.');
+  }
+  await saveSlackWebhook(c.env, project.id, hook.webhookUrl, user.userId, hook.place);
   return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
 });
 
@@ -291,7 +347,7 @@ dashboardRoutes.post('/projects/:id/notifications/slack/test', async (c) => {
   const webhookUrl = await slackWebhookFor(c.env, project.id);
   if (!webhookUrl) throw new ApiFailure('validation', 'Slack is not connected');
   try {
-    await sendSlackTest(webhookUrl, project.name);
+    await sendSlackTest(c.env, webhookUrl, project.name);
   } catch (error) {
     console.error('[slack] test failed', error);
     throw new ApiFailure('validation', 'Slack did not accept the test message. The webhook may have been removed in Slack.');

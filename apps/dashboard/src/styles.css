@@ -40,6 +40,7 @@
     --color-foreground: var(--foreground);
     --color-background: var(--background);
     --color-spark: var(--spark);
+    --color-success: var(--success);
     --background-image-brand: var(--brand);
     --background-image-brand-fill: var(--brand-fill);
     --radius-sm: calc(var(--radius) * 0.6);
@@ -67,6 +68,8 @@
     --accent: oklch(0.958 0.02 262);
     --accent-foreground: oklch(0.46 0.19 262);
     --destructive: oklch(0.577 0.245 27.325);
+    /* Something worked, such as the code found on the site. */
+    --success: oklch(0.56 0.15 150);
     --border: oklch(0.925 0.008 262);
     --input: oklch(0.905 0.01 262);
     --ring: #438ff9;
@@ -108,6 +111,7 @@
     --accent: oklch(0.269 0 0);
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
+    --success: oklch(0.72 0.16 150);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.556 0 0);

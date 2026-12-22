@@ -55,6 +55,11 @@ describe('staging site matching', () => {
     expect(siteMatchesUrl(site, 'https://olexlebid.github.io/')).toBe(false);
     expect(siteMatchesUrl(site, 'https://other.github.io/amaro-v2/')).toBe(false);
   });
+  it('only web pages match, whatever host another scheme carries', () => {
+    expect(siteMatchesUrl('acme.webflow.io', 'javascript://acme.webflow.io/%0aalert(1)//')).toBe(false);
+    expect(siteMatchesUrl('acme.webflow.io', 'ftp://acme.webflow.io/')).toBe(false);
+    expect(siteMatchesUrl('acme.webflow.io', 'http://acme.webflow.io:3000/')).toBe(true);
+  });
   it('a bare host covers every path, exact host only', () => {
     expect(siteMatchesUrl('acme.webflow.io', 'https://acme.webflow.io/about')).toBe(true);
     expect(siteMatchesUrl('acme.webflow.io', 'https://www.acme.webflow.io/')).toBe(false);

@@ -2,8 +2,8 @@ import type { ViewerDTO } from '@stagepin/shared/schemas';
 import type { Env, WidgetPrincipal } from './env';
 import { avatarPath, memberName } from './profile';
 
-/** The widget reports in every 30 seconds; two missed reports mean the person has left. */
-const ONLINE_MS = 75 * 1000;
+/** The widget reports in every minute; two missed reports mean the person has left. */
+const ONLINE_MS = 130 * 1000;
 /** Rows read: one client may have several browser sessions, which are merged below. */
 const MAX_ROWS = 200;
 const MAX_VIEWERS = 30;

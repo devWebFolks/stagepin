@@ -22,6 +22,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       API_URL: ${{ vars.STAGEPIN_API_URL }}
+      # The database's region: the API runs next to it. Set the variable to move it, or to
+      # "auto" to let Supabase choose, for example while that region is down.
+      API_REGION: ${{ vars.STAGEPIN_API_REGION || 'eu-west-1' }}
       DASHBOARD_URL: ${{ vars.STAGEPIN_DASHBOARD_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}
       BASE: /${{ github.event.repository.name }}/
     steps:
@@ -39,6 +42,7 @@ jobs:
         run: node build.mjs
         env:
           STAGEPIN_API_URL: ${{ env.API_URL }}
+          STAGEPIN_API_REGION: ${{ env.API_REGION }}
           STAGEPIN_DASHBOARD_URL: ${{ env.DASHBOARD_URL }}
           STAGEPIN_SHADOW_MODE: closed
           STAGEPIN_SCREENSHOT_SPIKE: '0'
@@ -48,12 +52,14 @@ jobs:
         env:
           DASHBOARD_BASE: ${{ env.BASE }}
           VITE_API_URL: ${{ env.API_URL }}
+          VITE_API_REGION: ${{ env.API_REGION }}
           VITE_WIDGET_URL: ${{ env.DASHBOARD_URL }}/review.js
       - name: Build Chrome extension
         working-directory: apps/extension
         run: node build.mjs && cd dist && zip -qr ../stagepin-extension.zip .
         env:
           STAGEPIN_API_URL: ${{ env.API_URL }}
+          STAGEPIN_API_REGION: ${{ env.API_REGION }}
           STAGEPIN_DASHBOARD_URL: ${{ env.DASHBOARD_URL }}
           STAGEPIN_SHADOW_MODE: closed
       - name: Assemble site
@@ -67,6 +73,11 @@ jobs:
           cp apps/extension/stagepin-extension.zip site/stagepin-extension.zip
           # GitHub Pages has no SPA routing: serve the app for unknown paths too.
           cp site/index.html site/404.html
+          # Those come with a 404 status, so the fixed pages get files of their own.
+          for page in sign-in sign-up privacy terms projects archive billing settings widget-auth auth/callback auth/confirm slack/callback; do
+            mkdir -p "$(dirname "site/$page")"
+            cp site/index.html "site/$page.html"
+          done
           touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

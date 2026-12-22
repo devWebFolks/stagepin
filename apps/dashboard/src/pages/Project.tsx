@@ -6,7 +6,7 @@ import { api } from '../api';
 import { Comments } from './project-comments';
 import { FirstSteps, InstallStatus, useInstallWatch } from './project-install';
 import { InstallSection, NotificationsSection, Settings } from './project-settings';
-import { Sharing, useShareData } from './project-sharing';
+import { Sharing, useTeam } from './project-sharing';
 import { Team } from './project-team';
 import type { SiteTab } from '@/components/app-sidebar';
 import { ErrorText, PageHeader, TableSkeleton } from '@/components/page';
@@ -39,7 +39,7 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
     if (project) document.title = `${project.name} · ${BRAND.name}`;
   }, [project?.name]);
   useInstallWatch(project, change);
-  const shareData = useShareData(project, shareOpen);
+  const team = useTeam(project, shareOpen);
 
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!project) return <TableSkeleton rows={4} />;
@@ -60,14 +60,14 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
         action={
           !project.archivedAt && (
             <div className="flex flex-wrap gap-2">
-              <OpenSite hosts={project.allowedHosts} />
+              <OpenSite site={project} />
               <Dialog open={shareOpen} onOpenChange={setShareOpen}>
                 <DialogTrigger render={<Button size="lg" />}>
                   <Share2Icon data-icon="inline-start" />
                   Share
                 </DialogTrigger>
                 <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 sm:max-w-lg *:min-w-0">
-                  <Sharing project={project} data={shareData} />
+                  <Sharing project={project} access={team} />
                 </DialogContent>
               </Dialog>
             </div>
@@ -91,13 +91,13 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
   );
 }
 
-/** Opens the staging site with the team's sign-in; a menu when the project has several hosts. */
-function OpenSite({ hosts }: { hosts: string[] }) {
-  const [first] = hosts;
-  if (!first) return null;
+/** Opens the staging site; a menu when the project has several hosts. */
+function OpenSite({ site }: { site: ProjectDTO }) {
+  const hosts = site.allowedHosts;
+  if (hosts.length === 0) return null;
   if (hosts.length === 1) {
     return (
-      <a href={siteUrl(first)} target="_blank" rel="noopener" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+      <a href={siteUrl(site)} target="_blank" rel="noopener" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
         Open site
         <ExternalLinkIcon data-icon="inline-end" />
       </a>
@@ -111,7 +111,7 @@ function OpenSite({ hosts }: { hosts: string[] }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto">
         {hosts.map((host) => (
-          <DropdownMenuItem key={host} render={<a href={siteUrl(host)} target="_blank" rel="noopener" />}>
+          <DropdownMenuItem key={host} render={<a href={siteUrl(site, host)} target="_blank" rel="noopener" />}>
             <ExternalLinkIcon />
             {host}
           </DropdownMenuItem>

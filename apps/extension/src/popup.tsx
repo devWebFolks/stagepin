@@ -1,5 +1,6 @@
 // What opens from the toolbar icon: one state, one thing to do.
 import { BRAND } from '@stagepin/shared/brand';
+import { siteAddress } from '@stagepin/shared/site';
 import { render } from 'preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -116,7 +117,7 @@ function Body({ view }: { view: View }): ComponentChildren {
               .filter((s) => s.addresses.length > 0)
               .map((s) => (
                 <li key={s.id}>
-                  <button type="button" onClick={() => open(`https://${s.addresses[0]}`)}>
+                  <button type="button" onClick={() => open(siteAddress(s.addresses[0]!, s.origins))}>
                     <strong>{s.name}</strong>
                     <span>{s.addresses[0]}</span>
                   </button>

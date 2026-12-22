@@ -1,8 +1,8 @@
 // What the extension remembers, and the messages between its parts.
-import { siteMatchesUrl, splitSite } from '@stagepin/shared/site';
+import { siteMatchesUrl, splitSite, type SiteOrigins } from '@stagepin/shared/site';
 
 /** A site from the dashboard, cut down to what the extension needs. */
-export type Site = { id: string; name: string; projectKey: string; addresses: string[] };
+export type Site = { id: string; name: string; projectKey: string; addresses: string[]; origins?: SiteOrigins };
 
 /** An address where comments are on: "host" or "host/path", as listed in the dashboard. */
 export type Enabled = { address: string; siteId: string; name: string; projectKey: string };
