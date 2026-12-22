@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { LinkIcon, LogOutIcon, UserPlusIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { CreateInviteResponse, ProjectDTO, ProjectMemberDTO, ProjectTeamResponse } from '@stagepin/shared/schemas';
-import { api } from '../api';
+import { api, load } from '../api';
 import { navigate } from '../router';
 import { CopyButton } from '@/components/copy-button';
 import { ErrorText, TableSkeleton } from '@/components/page';
@@ -23,6 +23,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { copyText } from '@/lib/copy';
 import { errorText } from '@/lib/errors';
+import { useKept } from '@/lib/kept';
 import { useLive } from '@/lib/live';
 import { formatDay, formatRelative } from '@/lib/format';
 
@@ -31,25 +32,25 @@ import { formatDay, formatRelative } from '@/lib/format';
  * Links are copied and sent by hand; invites by email are in the Share dialog.
  */
 export function Team({ project }: { project: ProjectDTO }) {
-  const [team, setTeam] = useState<ProjectTeamResponse | null>(null);
+  const path = `/projects/${project.id}/team`;
+  const [team, setTeam] = useKept<ProjectTeamResponse>(path);
   const [error, setError] = useState<string | null>(null);
   const owner = project.role === 'owner';
 
   useEffect(() => {
-    api<ProjectTeamResponse>('GET', `/projects/${project.id}/team`)
+    load<ProjectTeamResponse>(path)
       .then(setTeam)
       .catch((err) => setError(errorText(err, 'Could not load the team')));
-  }, [project.id]);
+  }, [path]);
   useLive(async () => {
-    const next = await api<ProjectTeamResponse>('GET', `/projects/${project.id}/team`);
+    const next = await api<ProjectTeamResponse>('GET', path);
     return () => {
       setError(null);
       setTeam(next);
     };
   });
 
-  if (error) return <ErrorText>{error}</ErrorText>;
-  if (!team) return <TableSkeleton rows={3} />;
+  if (!team) return error ? <ErrorText>{error}</ErrorText> : <TableSkeleton rows={3} />;
 
   return (
     <div className="flex max-w-3xl flex-col gap-4">

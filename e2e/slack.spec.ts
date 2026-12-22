@@ -76,6 +76,22 @@ test('email and trackers are announced, Slack connects by picking a channel', as
   await expect(page.getByRole('button', { name: 'Change channel' })).toBeVisible();
   await shot('notifications-on');
 
+  // Coming back to the section shows what is known at once, while the server is still asked for news.
+  const nav = page.getByRole('navigation', { name: 'Site' });
+  await nav.getByRole('link', { name: 'Settings' }).click();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/projects/${site}/notifications*`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const news = page.waitForResponse((r) => r.url().includes(`/projects/${site}/notifications`));
+  await nav.getByRole('link', { name: 'Notifications' }).click();
+  await expect(page.getByText('Alerts go to #site-comments in WebFolks')).toBeVisible();
+  release();
+  expect((await news).ok()).toBe(true);
+  await page.unroute(`**/projects/${site}/notifications*`);
+
   await page.setViewportSize({ width: 390, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await shot('notifications-phone');

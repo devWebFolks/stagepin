@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { CircleCheckIcon, Loader2Icon, MailIcon, SendIcon, UnplugIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ProjectDTO, ProjectNotificationsResponse, SlackAuthorizeResponse, SlackChannelDTO } from '@stagepin/shared/schemas';
-import { api } from '../api';
+import { api, load } from '../api';
 import { ErrorText } from '@/components/page';
 import { SlackIcon } from '@/components/slack-icon';
 import { AsanaIcon, JiraIcon, TrelloIcon } from '@/components/tracker-icons';
@@ -25,6 +25,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorText } from '@/lib/errors';
 import { formatDateTime } from '@/lib/format';
+import { useKept } from '@/lib/kept';
 import { rememberSlackSite } from './SlackCallback';
 
 const SLACK_APPS_URL = 'https://api.slack.com/apps';
@@ -37,18 +38,19 @@ const ROWS = 'divide-y *:py-4 *:first:pt-0 *:last:pb-0';
  * email is announced and joins later.
  */
 export function NotificationsCard({ project }: { project: ProjectDTO }) {
-  const [state, setState] = useState<ProjectNotificationsResponse | null>(null);
+  const path = `/projects/${project.id}/notifications`;
+  const [state, setState] = useKept<ProjectNotificationsResponse>(path);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
-    api<ProjectNotificationsResponse>('GET', `/projects/${project.id}/notifications`)
+    load<ProjectNotificationsResponse>(path)
       .then((res) => alive && setState(res))
       .catch((err) => alive && setError(errorText(err, 'Could not load notification settings')));
     return () => {
       alive = false;
     };
-  }, [project.id]);
+  }, [path]);
 
   return (
     <Card>

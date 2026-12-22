@@ -23,7 +23,7 @@ import type {
   ProjectDTO,
   UpdateProjectCommentInput,
 } from '@stagepin/shared/schemas';
-import { api } from '../api';
+import { api, load } from '../api';
 import { BASE } from '../router';
 import { EnvironmentLine, InReviewLine, PageFilterLink, ResolvedLine, Thumbnail } from './comment-parts';
 import { CommentBoard } from './comment-board';
@@ -43,6 +43,7 @@ import { changeTo, STATUS_LABELS, statusOf, STATUSES, type Status } from '@/lib/
 import { errorText } from '@/lib/errors';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { isInstalled } from '@/lib/install';
+import { useKept } from '@/lib/kept';
 import { useLive } from '@/lib/live';
 import { markSeen } from '@/lib/seen';
 import { PersonAvatar } from '@/components/person-avatar';
@@ -125,7 +126,8 @@ type CommentsProps = {
 };
 
 export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
-  const [rows, setRows] = useState<ProjectCommentRow[] | null>(null);
+  const path = `/projects/${project.id}/comments`;
+  const [rows, setRows] = useKept<ProjectCommentRow[]>(path);
   const [error, setError] = useState<string | null>(null);
   const [filters, setFilters] = useState<Filters>(readFilters);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -136,7 +138,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
   const lastIndex = useRef(0);
 
   const loadRows = () =>
-    api<ProjectCommentsResponse>('GET', `/projects/${project.id}/comments`)
+    load<ProjectCommentsResponse>(path)
       .then((d) => {
         setRows(d.comments);
         markSeen(project.id);
@@ -149,7 +151,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
 
   // What clients and teammates do on the site shows up here without a reload.
   useLive(async () => {
-    const { comments } = await api<ProjectCommentsResponse>('GET', `/projects/${project.id}/comments`);
+    const { comments } = await api<ProjectCommentsResponse>('GET', path);
     return () => {
       if (rows === null) setError(null);
       setRows(comments);

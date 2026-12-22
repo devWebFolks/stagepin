@@ -1,6 +1,7 @@
 import { BRAND } from '@stagepin/shared/brand';
 import { inRegion } from '@stagepin/shared/region';
 import type { ApiError, ErrorCode } from '@stagepin/shared/schemas';
+import { forgetKept } from '@/lib/kept';
 
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8787';
 export const WIDGET_URL = import.meta.env.VITE_WIDGET_URL ?? 'http://localhost:5174/review.js';
@@ -29,6 +30,7 @@ export function getSession(): string | null {
 
 export function setSession(token: string | null) {
   images.clear(); // they belong to whoever was signed in
+  forgetKept();
   if (token) localStorage.setItem(SESSION_KEY, token);
   else localStorage.removeItem(SESSION_KEY);
 }
@@ -88,6 +90,18 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     throw new RequestError(err?.code ?? 'internal', err?.message ?? `HTTP ${res.status}`, res.status);
   }
   return data as T;
+}
+
+/**
+ * Loads what a page shows, on opening it. What it showed before may be on screen by then, so an
+ * answer that overlapped a change made here is asked for again: it may be older than the change.
+ */
+export async function load<T>(path: string): Promise<T> {
+  for (;;) {
+    const before = writes;
+    const answer = await api<T>('GET', path);
+    if (writes === before) return answer;
+  }
 }
 
 /** Images already fetched, the least recently used first. */

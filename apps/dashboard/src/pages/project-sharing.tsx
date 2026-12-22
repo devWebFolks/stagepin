@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Loader2Icon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { CreateInviteResponse, ProjectDTO, ProjectTeamResponse } from '@stagepin/shared/schemas';
-import { api, writeCount } from '../api';
+import { api, load } from '../api';
 import { CopyButton } from '@/components/copy-button';
 import { ErrorText } from '@/components/page';
 import { PersonAvatar } from '@/components/person-avatar';
@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorText } from '@/lib/errors';
 import { siteUrl } from '@/lib/install';
+import { useKept } from '@/lib/kept';
 
 type TeamAccessData = {
   team: ProjectTeamResponse | null;
@@ -26,20 +27,19 @@ type TeamAccessData = {
  * Opening the dialog checks it again behind the list it already shows.
  */
 export function useTeam(project: ProjectDTO | null, open: boolean): TeamAccessData {
-  const [team, setTeam] = useState<ProjectTeamResponse | null>(null);
+  const id = project && !project.archivedAt ? project.id : null;
+  const path = `/projects/${id}/team`;
+  const [team, setTeam] = useKept<ProjectTeamResponse>(path);
   const [teamError, setTeamError] = useState<string | null>(null);
   // One request at a time, also when React runs the effects twice in development.
   const asking = useRef(false);
-  const id = project && !project.archivedAt ? project.id : null;
 
   useEffect(() => {
     if (!id || (team && !open) || asking.current) return;
     asking.current = true;
-    const before = writeCount();
-    api<ProjectTeamResponse>('GET', `/projects/${id}/team`)
+    load<ProjectTeamResponse>(path)
       .then((next) => {
-        // An answer that overlapped an invite made here may be older than it.
-        setTeam((now) => (now && writeCount() !== before ? now : next));
+        setTeam(next);
         setTeamError(null);
       })
       .catch((err) => setTeamError(errorText(err, 'Could not load the team')))
