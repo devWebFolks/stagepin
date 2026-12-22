@@ -434,7 +434,6 @@ function FirstSite({ onCreate }: { onCreate: () => void }) {
         <div className="flex flex-col gap-0.5 px-4 py-3.5 text-muted-foreground">
           <p className="font-medium">Marketing website</p>
           <p className="text-sm">staging.your-site.com</p>
-          <p className="text-sm">3 open comments · 2 hours ago</p>
         </div>
       </div>
       <div className="flex flex-1 flex-col items-center text-center md:max-w-xl md:pl-12 lg:pl-16">
