@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Loader2Icon, MailIcon, SendIcon, UnplugIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ProjectDTO, ProjectNotificationsResponse, SlackAuthorizeResponse, SlackChannelDTO } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { ErrorText } from '@/components/page';
 import { SlackIcon } from '@/components/slack-icon';
+import { AsanaIcon, JiraIcon, TrelloIcon } from '@/components/tracker-icons';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -58,32 +59,60 @@ export function NotificationsCard({ project }: { project: ProjectDTO }) {
         {error && <ErrorText>{error}</ErrorText>}
         {!state && !error && <Skeleton className="h-14 w-full" />}
         {state && <SlackRow project={project} state={state} onChange={setState} />}
-        <EmailRow />
+        {/* Needs a bigger mail plan. The hourly summary to the owner does go out today. */}
+        <SoonRow icon={<MailIcon className="size-4 text-muted-foreground" />} title="Email notifications">
+          New comments and replies in the inbox of everyone on the team. For now, only the site's owner gets a summary of
+          comments left through a link.
+        </SoonRow>
       </CardContent>
     </Card>
   );
 }
 
-/** Announced, not working yet: it needs a bigger mail plan. The hourly summary to the owner does go out today. */
-function EmailRow() {
+type SoonRowProps = { icon: ReactNode; title: string; children: ReactNode };
+
+/** A service that is announced but does not work yet: nothing to click. */
+function SoonRow({ icon, title, children }: SoonRowProps) {
   return (
     <div className="flex items-center gap-3 rounded-lg border p-4">
       <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted" aria-hidden="true">
-        <MailIcon className="size-4 text-muted-foreground" />
+        {icon}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex flex-wrap items-center gap-2 font-medium text-muted-foreground">
-          Email notifications
+          {title}
           <Badge variant="secondary" className="font-normal">
             Coming soon
           </Badge>
         </div>
-        <p className="text-sm text-muted-foreground">
-          New comments and replies in the inbox of everyone on the team. For now, only the site's owner gets a summary of
-          comments left through a link.
-        </p>
+        <p className="text-sm text-muted-foreground">{children}</p>
       </div>
     </div>
+  );
+}
+
+/** Where comments will become tasks. All announced, none works yet. */
+export function TrackersCard() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Task trackers</h2>
+        </CardTitle>
+        <CardDescription>Turn comments on this site into tasks where your team already works.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <SoonRow icon={<JiraIcon className="size-4" />} title="Jira">
+          Comments become issues in the project you pick.
+        </SoonRow>
+        <SoonRow icon={<TrelloIcon className="size-4" />} title="Trello">
+          Comments become cards on the board you pick.
+        </SoonRow>
+        <SoonRow icon={<AsanaIcon className="size-4" />} title="Asana">
+          Comments become tasks in the project you pick.
+        </SoonRow>
+      </CardContent>
+    </Card>
   );
 }
 

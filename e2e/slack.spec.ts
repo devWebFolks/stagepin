@@ -54,10 +54,12 @@ const shot = async (name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, animations: 'disabled' });
 };
 
-test('email is announced, Slack connects by picking a channel', async () => {
+test('email and trackers are announced, Slack connects by picking a channel', async () => {
   await page.goto(`${DASHBOARD}/projects/${site}/notifications`);
   await expect(page.getByText('Email notifications')).toBeVisible();
-  await expect(page.getByText('Coming soon')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Task trackers' })).toBeVisible();
+  // Email, Jira, Trello and Asana.
+  await expect(page.getByText('Coming soon')).toHaveCount(4);
   await shot('notifications-off');
 
   // Cancelling on Slack's screen changes nothing.

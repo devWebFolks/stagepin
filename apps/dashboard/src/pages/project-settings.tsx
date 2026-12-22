@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { HostsField, InstallCode } from './project-install';
-import { NotificationsCard } from './project-notifications';
+import { NotificationsCard, TrackersCard } from './project-notifications';
 import { INSTALL_TEXT } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
 import {
@@ -58,8 +58,9 @@ export function InstallSection({ project, onChange }: SectionProps) {
 
 export function NotificationsSection({ project }: { project: ProjectDTO }) {
   return (
-    <div className="max-w-3xl">
+    <div className="flex max-w-3xl flex-col gap-4">
       <NotificationsCard project={project} />
+      <TrackersCard />
     </div>
   );
 }
