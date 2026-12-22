@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { CircleCheckIcon, CodeXmlIcon, InfoIcon, Loader2Icon, PuzzleIcon, UploadIcon } from 'lucide-react';
-import { normalizeHost, type InstallCheckResponse, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
-import { api, WIDGET_URL } from '../api';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { CodeXmlIcon, Loader2Icon, PuzzleIcon, UploadIcon } from 'lucide-react';
+import { normalizeHost, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
+import { api } from '../api';
 import { navigate } from '../router';
-import { CopyButton } from '@/components/copy-button';
+import { INSTALL_TEXT, InstallCheckStatus, SnippetField, useInstallCheck } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -161,98 +161,26 @@ function AboutStep({ onCreated }: { onCreated: (site: ProjectDTO) => void }) {
   );
 }
 
-type Check = { state: 'idle' } | { state: 'checking' } | { state: 'found' } | { state: 'missing'; reason: string };
-
 function InstallStep({ site, onDone }: { site: ProjectDTO; onDone: () => void }) {
-  const host = site.allowedHosts[0];
-  const snippet = `<script defer src="${WIDGET_URL}" data-project="${site.publicKey}"></script>`;
-  const [check, setCheck] = useState<Check>({ state: 'idle' });
-  // Only the newest check that was asked for speaks; an older one that answers late is ignored.
-  const latest = useRef(0);
-
-  // `quiet`: a look on opening or on coming back to the tab, which reports only good news.
-  const run = async (quiet: boolean) => {
-    const n = quiet ? latest.current : ++latest.current;
-    if (!quiet) setCheck({ state: 'checking' });
-    let next: Check | null;
-    try {
-      const result = await api<InstallCheckResponse>('POST', `/projects/${site.id}/install-check`, { url: `https://${host}/` });
-      next = result.installed ? { state: 'found' } : { state: 'missing', reason: result.reason ?? 'The code is not on that page yet.' };
-    } catch (err) {
-      next = { state: 'missing', reason: errorText(err, 'The check did not finish. Try again.') };
-    }
-    if (quiet ? next.state === 'found' : n === latest.current) setCheck(next);
-  };
-
-  useEffect(() => {
-    void run(true);
-    const onFocus = () => void run(true);
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [site.id]);
-
+  const { check, run } = useInstallCheck(site, { watch: true });
   const found = check.state === 'found';
+
   return (
     <div className="flex flex-col gap-6">
       <DialogHeader className="gap-2">
         <DialogTitle className="text-2xl font-semibold tracking-tight">Paste the code</DialogTitle>
         <Steps step={2} />
-        <DialogDescription className="pt-2 text-base">
-          Insert this code in the &lt;HEAD&gt; tag of each page where you want the widget to appear.
-        </DialogDescription>
+        <DialogDescription className="pt-2 text-base">{INSTALL_TEXT}</DialogDescription>
       </DialogHeader>
-      <div className="flex flex-col gap-2">
-        <div className="relative rounded-lg border bg-muted/50">
-          <pre data-testid="snippet" className="overflow-x-auto p-3.5 pr-24 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">
-            <code>{snippet}</code>
-          </pre>
-          <div className="absolute top-2.5 right-2.5">
-            <CopyButton text={snippet} label="Copy" />
-          </div>
-        </div>
-      </div>
-      <div
-        role="status"
-        className={cn(
-          'flex items-start gap-3 rounded-lg border p-3.5 text-sm [&>svg]:mt-0.5 [&>svg]:size-4 [&>svg]:shrink-0',
-          found && 'border-success/30 bg-success/10',
-          check.state === 'missing' && 'border-destructive/30 bg-destructive/5',
-        )}
-      >
-        {check.state === 'checking' ? (
-          <>
-            <Loader2Icon className="animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden="true" />
-            Looking for the code on {host}…
-          </>
-        ) : found ? (
-          <>
-            <CircleCheckIcon className="text-success" aria-hidden="true" />
-            <span>
-              <span className="font-medium">The code is on {host}.</span> You can leave comments there now.
-            </span>
-          </>
-        ) : check.state === 'missing' ? (
-          <>
-            <InfoIcon className="text-destructive" aria-hidden="true" />
-            <span>
-              <span className="font-medium">Not found yet.</span> {check.reason}
-            </span>
-          </>
-        ) : (
-          <>
-            <InfoIcon className="text-muted-foreground" aria-hidden="true" />
-            <span className="text-muted-foreground">Once the site is published, check that the code is there.</span>
-          </>
-        )}
-      </div>
+      <SnippetField site={site} />
+      <InstallCheckStatus site={site} check={check} />
       <div className="flex flex-col gap-2">
         {found ? (
           <Button size="lg" className="w-full" onClick={onDone}>
             Go to the site
           </Button>
         ) : (
-          <Button size="lg" className="w-full" disabled={check.state === 'checking'} onClick={() => void run(false)}>
+          <Button size="lg" className="w-full" disabled={check.state === 'checking'} onClick={run}>
             Check installation
           </Button>
         )}

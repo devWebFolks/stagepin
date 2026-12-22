@@ -190,7 +190,7 @@ function SiteBadge({ site }: { site: ProjectDTO }) {
         <span className="truncate text-sm font-medium text-foreground" title={site.name}>
           {site.name}
         </span>
-        <span className="truncate text-xs text-muted-foreground">{site.allowedHosts[0] ?? 'No staging address'}</span>
+        <span className="truncate text-xs text-muted-foreground">{site.allowedHosts[0] ?? 'No address'}</span>
       </span>
     </>
   );

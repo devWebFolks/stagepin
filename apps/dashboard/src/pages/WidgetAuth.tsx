@@ -50,7 +50,7 @@ export function WidgetAuth({ email, onSignOut }: { email: string | null; onSignO
           kind: 'failed',
           text:
             err instanceof RequestError && err.code === 'host_not_allowed'
-              ? 'This address is not among the staging addresses of the site. The owner can add it in Installation.'
+              ? 'This address is not on the site’s list. The owner can add it in Installation.'
               : 'We could not connect your account to the site. Try again.',
         });
       });

@@ -144,7 +144,7 @@ test('search, order and the view', async () => {
   await view.getByRole('button', { name: 'Grid' }).click();
 });
 
-test('a new site takes a name and its staging address, then shows the code to paste and checks for it', async () => {
+test('a new site takes a name and its URL address, then shows the code to paste and checks for it', async () => {
   await page.getByRole('button', { name: 'New site' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add a site' });
   await expect(dialog.getByText('Step 1 of 2')).toBeVisible();
@@ -184,7 +184,7 @@ test('inside a site the sidebar holds its sections', async () => {
   await expect(nav.getByRole('listitem').filter({ hasText: 'Comments' })).toContainText('2');
   for (const [link, heading] of [
     ['Team', 'People on this site'],
-    ['Installation', 'Staging addresses'],
+    ['Installation', 'Code snippet'],
     ['Notifications', 'Notifications'],
     ['Settings', 'General'],
   ] as const) {

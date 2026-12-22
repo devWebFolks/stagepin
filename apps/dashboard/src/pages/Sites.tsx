@@ -202,7 +202,7 @@ export function SitesPage() {
               }
             >
               {words
-                ? 'Search looks at names and staging addresses.'
+                ? 'Search looks at names and addresses.'
                 : search.show === 'mine'
                   ? 'Sites you create with “New site” show up here.'
                   : 'When someone invites you to their site, it shows up here.'}
@@ -286,7 +286,7 @@ function SiteTable({ sites, menu }: { sites: ProjectDTO[]; menu: (site: ProjectD
         <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="pl-4">Site</TableHead>
-            <TableHead>Staging address</TableHead>
+            <TableHead>URL address</TableHead>
             <TableHead>Status</TableHead>
             <TableHead>Last comment</TableHead>
             <TableHead className="w-12 pr-4">

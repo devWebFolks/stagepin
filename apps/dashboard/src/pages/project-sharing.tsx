@@ -178,7 +178,7 @@ export function Sharing({ project, access }: { project: ProjectDTO; access: Team
         <DialogDescription>Anyone with the link can see the comments and add their own. No account needed.</DialogDescription>
       </div>
       {project.allowedHosts.length === 0 ? (
-        <p className="text-muted-foreground">Add a staging address in Installation first, then the link appears here.</p>
+        <p className="text-muted-foreground">Add an address in Installation first, then the link appears here.</p>
       ) : (
         <div className="flex items-center gap-2">
           <Input
