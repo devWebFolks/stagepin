@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 type Method = 'snippet' | 'extension' | 'archive';
 
 const METHODS: { value: Method; icon: ReactNode; title: string; text: string; soon?: boolean }[] = [
-  { value: 'snippet', icon: <CodeXmlIcon />, title: 'Code in the head', text: "One line in the site's code. Works for everyone, on any device." },
+  { value: 'snippet', icon: <CodeXmlIcon />, title: 'Code snippet', text: 'Works on all browsers and mobile, accessible to all reporters.' },
   { value: 'extension', icon: <PuzzleIcon />, title: 'Chrome extension', text: 'No code on the site. Each teammate turns it on in Chrome.', soon: true },
   { value: 'archive', icon: <UploadIcon />, title: 'Upload the site', text: 'Upload a .zip of the site, and we host a copy to review.', soon: true },
 ];
@@ -101,7 +101,7 @@ function AboutStep({ onCreated }: { onCreated: (site: ProjectDTO) => void }) {
         <Input id="site-name" className="h-10" required maxLength={120} placeholder="Acme website" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
       </div>
       <div className="flex flex-col gap-2">
-        <Label htmlFor="site-host">Staging address</Label>
+        <Label htmlFor="site-host">URL address</Label>
         <Input
           id="site-host"
           className="h-10"
@@ -111,13 +111,15 @@ function AboutStep({ onCreated }: { onCreated: (site: ProjectDTO) => void }) {
           autoCapitalize="none"
           spellCheck={false}
           aria-invalid={addressError !== null}
-          aria-describedby="site-host-hint"
+          aria-describedby={addressError ? 'site-host-error' : undefined}
           value={address}
           onChange={(e) => (setAddress(e.target.value), setAddressError(null))}
         />
-        <p id="site-host-hint" className={cn('text-sm', addressError ? 'text-destructive' : 'text-muted-foreground')}>
-          {addressError ?? 'Stagepin works only here, so visitors of the live site never see it.'}
-        </p>
+        {addressError && (
+          <p id="site-host-error" className="text-sm text-destructive">
+            {addressError}
+          </p>
+        )}
       </div>
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-3 text-sm font-medium">How to add Stagepin to the site</legend>
@@ -197,7 +199,7 @@ function InstallStep({ site, onDone }: { site: ProjectDTO; onDone: () => void })
         <DialogTitle className="text-2xl font-semibold tracking-tight">Paste the code</DialogTitle>
         <Steps step={2} />
         <DialogDescription className="pt-2 text-base">
-          Add this line to the head of every page on <span className="font-medium whitespace-nowrap text-foreground">{host}</span>, then publish the site.
+          Insert this code in the &lt;HEAD&gt; tag of each page where you want the widget to appear.
         </DialogDescription>
       </DialogHeader>
       <div className="flex flex-col gap-2">
@@ -209,7 +211,6 @@ function InstallStep({ site, onDone }: { site: ProjectDTO; onDone: () => void })
             <CopyButton text={snippet} label="Copy" />
           </div>
         </div>
-        <p className="text-sm text-muted-foreground">In Webflow: Site settings → Custom code → Head code.</p>
       </div>
       <div
         role="status"

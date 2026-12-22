@@ -148,22 +148,21 @@ test('a new site takes a name and its staging address, then shows the code to pa
   await page.getByRole('button', { name: 'New site' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add a site' });
   await expect(dialog.getByText('Step 1 of 2')).toBeVisible();
-  await expect(dialog.getByRole('radio', { name: /Code in the head/ })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: /Code snippet/ })).toBeChecked();
   await expect(dialog.getByRole('radio', { name: /Chrome extension/ })).toBeDisabled();
   await expect(dialog.getByRole('radio', { name: /Upload the site/ })).toBeDisabled();
   await page.getByLabel('Site name').fill('Fjord Travel');
   // The address is required: without it the dialog says what to enter.
   await dialog.getByRole('button', { name: 'Continue' }).click();
   await expect(dialog.getByText('Enter the address, such as acme.webflow.io')).toBeVisible();
-  await page.getByLabel('Staging address').fill('https://fjord-travel.webflow.io/');
+  await page.getByLabel('URL address').fill('https://fjord-travel.webflow.io/');
   await shot('site-new');
   await dialog.getByRole('button', { name: 'Continue' }).click();
 
   const install = page.getByRole('dialog', { name: 'Paste the code' });
   await expect(install.getByText('Step 2 of 2')).toBeVisible();
   await expect(install.getByTestId('snippet')).toContainText('data-project=');
-  await expect(install).toContainText('fjord-travel.webflow.io');
-  await install.getByRole('button', { name: 'Check installation' }).click();
+    await install.getByRole('button', { name: 'Check installation' }).click();
   await expect(install.getByRole('status')).toContainText('Not found yet');
   await shot('site-new-code');
   await install.getByRole('button', { name: 'I’ll do it later' }).click();

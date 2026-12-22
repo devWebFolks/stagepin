@@ -62,7 +62,7 @@ test('a new project shows the steps until the widget starts on its staging host'
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('button', { name: 'New site' }).click();
   await page.getByLabel('Site name').fill('Fresh site');
-  await page.getByLabel('Staging address').fill('https://localhost/');
+  await page.getByLabel('URL address').fill('https://localhost/');
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('button', { name: 'I’ll do it later' }).click();
 
