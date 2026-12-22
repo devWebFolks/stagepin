@@ -1,5 +1,6 @@
 import { ApiFailure } from './errors';
-import { memberName } from './profile';
+import type { MemberTokenResponse } from '@stagepin/shared/schemas';
+import { loadProfile, memberName } from './profile';
 import { canUseProject } from './projects';
 import { sha256Hex, signJwt, verifyJwt } from './crypto';
 import type { Env, Project, SessionUser, WidgetPrincipal } from './env';
@@ -24,6 +25,17 @@ export async function issueMemberToken(env: Env, userId: string, projectId: stri
   const iat = Math.floor(Date.now() / 1000);
   const exp = iat + MEMBER_TOKEN_TTL_MS / 1000;
   return { token: await signJwt({ kind: 'member', sub: userId, pid: projectId, iat, exp }, secret(env)), exp };
+}
+
+/** What the widget keeps after a member signs in: the token, and the profile to greet them with. */
+export async function memberSession(env: Env, userId: string, projectId: string): Promise<MemberTokenResponse> {
+  const { token, exp } = await issueMemberToken(env, userId, projectId);
+  const profile = await loadProfile(env, userId);
+  return {
+    token,
+    expiresAt: new Date(exp * 1000).toISOString(),
+    ...(profile ? { displayName: memberName(profile.email, profile.displayName), avatarUrl: profile.avatarUrl } : {}),
+  };
 }
 
 export async function issueGuestToken(env: Env, guestId: string, projectId: string, reviewLinkId: string): Promise<string> {

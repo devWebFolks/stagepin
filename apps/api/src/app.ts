@@ -10,6 +10,7 @@ import { isHostKnown, originHost } from './projects';
 import { authRoutes } from './routes/auth';
 import { googleRoutes } from './routes/google';
 import { dashboardRoutes } from './routes/dashboard';
+import { linkRoutes } from './routes/links';
 import { teamRoutes } from './routes/team';
 import { widgetRoutes } from './routes/widget';
 
@@ -50,6 +51,7 @@ app.use('/projects', dashboardOnly);
 app.use('/projects/*', dashboardOnly);
 app.use('/widget/member-token', dashboardOnly);
 app.use('/invites/*', dashboardOnly);
+app.use('/open-link', dashboardOnly);
 
 /** Scheduled jobs are called by GitHub Actions with a shared secret. */
 const cronOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
@@ -95,6 +97,7 @@ app.get('/avatars/:userId', async (c) => {
 app.route('/', authRoutes);
 app.route('/', googleRoutes);
 app.route('/', dashboardRoutes);
+app.route('/', linkRoutes);
 app.route('/', teamRoutes);
 app.route('/', widgetRoutes);
 

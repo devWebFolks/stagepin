@@ -376,7 +376,8 @@ test('Copy link on a comment gives a link that opens the widget on that comment 
   await expect(thread).toContainText('Link copied');
   const link = await page.evaluate(() => navigator.clipboard.readText());
   expect(new URL(link).searchParams.get('review')).toMatch(/^[A-Za-z0-9_-]{43}$/);
-  expect(new URL(link).hash).toBe(`#stagepin-${number}`);
+  expect(new URL(link).origin).toBe(DASHBOARD);
+  expect(new URL(link).searchParams.get('to')).toBe(`${STAGING}/plain/pricing.html#stagepin-${number}`);
 
   // A colleague with no session: the widget appears, the thread is open, the token leaves the URL.
   const fresh = await browser.newContext();

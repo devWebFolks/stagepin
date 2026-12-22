@@ -24,16 +24,16 @@ import {
   sitesIncludeHost,
   sitesMatchUrl,
 } from '@stagepin/shared/schemas';
-import { issueMemberToken, requireSession } from '../auth';
-import { loadProfile, memberName } from '../profile';
+import { memberSession, requireSession } from '../auth';
 import { listProjectCommentRows, loadThread, updateRootComment } from '../comments';
 import { deleteComments } from '../deletion';
 import { sendSlackTest } from '../slack';
 import { imagePosition, sendImage } from '../uploads';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
-import type { AppEnv, Env } from '../env';
+import type { AppEnv, Env, SessionUser } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, type Ctx } from '../http';
+import { withLinks } from '../links';
 import { loadNotifications, removeNotification, saveSlackWebhook, slackWebhookFor } from '../notifications';
 import { canUseProject, findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireOwnerProject, requireProjectAccess } from '../projects';
 
@@ -42,9 +42,13 @@ export const dashboardRoutes = new Hono<AppEnv>();
 const session = (c: Ctx) => requireSession(c.env, c.req.header('Authorization'));
 const param = (c: Ctx, name: string) => c.req.param(name) ?? '';
 
+/** A project as the dashboard shows it, with its link. */
+const projectFor = async (c: Ctx, user: SessionUser, id: string) =>
+  (await withLinks(c.env, [await requireProjectAccess(c.env, user, id)], user.userId))[0]!;
+
 dashboardRoutes.get('/projects', async (c) => {
   const user = await session(c);
-  return c.json<ProjectsResponse>({ projects: await listWorkspaceProjects(c.env, user) });
+  return c.json<ProjectsResponse>({ projects: await withLinks(c.env, await listWorkspaceProjects(c.env, user), user.userId) });
 });
 
 dashboardRoutes.post('/projects', async (c) => {
@@ -56,12 +60,12 @@ dashboardRoutes.post('/projects', async (c) => {
   )
     .bind(id, user.workspaceId, input.name, randomProjectKey(), JSON.stringify([...new Set(input.allowedHosts)]))
     .run();
-  return c.json<ProjectResponse>({ project: await requireProjectAccess(c.env, user, id) }, 201);
+  return c.json<ProjectResponse>({ project: await projectFor(c, user, id) }, 201);
 });
 
 dashboardRoutes.get('/projects/:id', async (c) => {
   const user = await session(c);
-  return c.json<ProjectResponse>({ project: await requireProjectAccess(c.env, user, param(c, 'id')) });
+  return c.json<ProjectResponse>({ project: await projectFor(c, user, param(c, 'id')) });
 });
 
 dashboardRoutes.patch('/projects/:id', async (c) => {
@@ -74,7 +78,7 @@ dashboardRoutes.patch('/projects/:id', async (c) => {
   await c.env.DB.prepare('UPDATE projects SET name = ?, allowed_hosts = ?, archived_at = ?, auto_screenshot = ? WHERE id = ?')
     .bind(name, JSON.stringify(hosts), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, project.id)
     .run();
-  return c.json<ProjectResponse>({ project: await requireProjectAccess(c.env, user, project.id) });
+  return c.json<ProjectResponse>({ project: await projectFor(c, user, project.id) });
 });
 
 // Install check: fetch the staging page and look for the embed snippet with this project key.
@@ -186,13 +190,7 @@ dashboardRoutes.post('/widget/member-token', async (c) => {
   if (!sitesIncludeHost(project.allowedHosts, new URL(input.origin).hostname)) {
     throw new ApiFailure('host_not_allowed', 'That site is not a staging host of the project');
   }
-  const { token, exp } = await issueMemberToken(c.env, user.userId, project.id);
-  const profile = await loadProfile(c.env, user.userId);
-  return c.json<MemberTokenResponse>({
-    token,
-    expiresAt: new Date(exp * 1000).toISOString(),
-    ...(profile ? { displayName: memberName(profile.email, profile.displayName), avatarUrl: profile.avatarUrl } : {}),
-  });
+  return c.json<MemberTokenResponse>(await memberSession(c.env, user.userId, project.id));
 });
 
 dashboardRoutes.get('/projects/:id/comments', async (c) => {

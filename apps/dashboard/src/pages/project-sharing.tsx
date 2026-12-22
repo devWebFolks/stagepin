@@ -1,16 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Loader2Icon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import {
-  COMMENT_LINKS_LABEL,
-  PROJECT_LINK_LABEL,
-  type CreateInviteResponse,
-  type CreateReviewLinkResponse,
-  type ProjectDTO,
-  type ProjectTeamResponse,
-  type ReviewLinkDTO,
-  type ReviewLinksResponse,
-} from '@stagepin/shared/schemas';
+import type { CreateInviteResponse, ProjectDTO, ProjectTeamResponse } from '@stagepin/shared/schemas';
 import { api, writeCount } from '../api';
 import { CopyButton } from '@/components/copy-button';
 import { ErrorText } from '@/components/page';
@@ -22,60 +13,28 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { errorText } from '@/lib/errors';
+import { siteUrl } from '@/lib/install';
 
-/** The project's link: the oldest that still works. One the widget once made for comment links comes last. */
-function mainLink(links: ReviewLinkDTO[]): ReviewLinkDTO | undefined {
-  const late = (l: ReviewLinkDTO) => Number(l.label === COMMENT_LINKS_LABEL);
-  return links.filter((l) => !l.revokedAt && l.url).sort((a, b) => late(a) - late(b) || a.createdAt.localeCompare(b.createdAt))[0];
-}
-
-type ShareData = {
-  links: ReviewLinkDTO[] | null;
-  linkError: string | null;
+type TeamAccessData = {
   team: ProjectTeamResponse | null;
   teamError: string | null;
   setTeam: (team: ProjectTeamResponse) => void;
 };
 
 /**
- * What the Share dialog shows, loaded with the project page so that the dialog opens ready.
- * The link is asked for once, and made only when the project has none. Opening the dialog
- * checks the team again behind the list it already shows.
+ * The team in the Share dialog, loaded with the project page so that the dialog opens ready.
+ * Opening the dialog checks it again behind the list it already shows.
  */
-export function useShareData(project: ProjectDTO | null, open: boolean): ShareData {
-  const [links, setLinks] = useState<ReviewLinkDTO[] | null>(null);
-  const [linkError, setLinkError] = useState<string | null>(null);
+export function useTeam(project: ProjectDTO | null, open: boolean): TeamAccessData {
   const [team, setTeam] = useState<ProjectTeamResponse | null>(null);
   const [teamError, setTeamError] = useState<string | null>(null);
   // One request at a time, also when React runs the effects twice in development.
-  const asking = useRef({ link: false, team: false });
+  const asking = useRef(false);
   const id = project && !project.archivedAt ? project.id : null;
-  const host = project?.allowedHosts[0];
 
   useEffect(() => {
-    if (!id || !host || links || asking.current.link) return;
-    asking.current.link = true;
-    const load = async () => {
-      const { links: found } = await api<ReviewLinksResponse>('GET', `/projects/${id}/review-links`);
-      if (mainLink(found)) return found;
-      const made = await api<CreateReviewLinkResponse>('POST', `/projects/${id}/review-links`, {
-        label: PROJECT_LINK_LABEL,
-        targetUrl: `https://${host}/`,
-      });
-      return [made.link, ...found];
-    };
-    load()
-      .then((all) => {
-        setLinks(all);
-        setLinkError(null);
-      })
-      .catch((err) => setLinkError(errorText(err, 'Could not load the link')))
-      .finally(() => (asking.current.link = false));
-  }, [id, host, open]);
-
-  useEffect(() => {
-    if (!id || (team && !open) || asking.current.team) return;
-    asking.current.team = true;
+    if (!id || (team && !open) || asking.current) return;
+    asking.current = true;
     const before = writeCount();
     api<ProjectTeamResponse>('GET', `/projects/${id}/team`)
       .then((next) => {
@@ -84,14 +43,14 @@ export function useShareData(project: ProjectDTO | null, open: boolean): ShareDa
         setTeamError(null);
       })
       .catch((err) => setTeamError(errorText(err, 'Could not load the team')))
-      .finally(() => (asking.current.team = false));
+      .finally(() => (asking.current = false));
   }, [id, open]);
 
-  return { links, linkError, team, teamError, setTeam };
+  return { team, teamError, setTeam };
 }
 
 /** Invites by email, the people on the project, and the invites still open. */
-function TeamAccess({ project, data: { team, teamError, setTeam } }: { project: ProjectDTO; data: ShareData }) {
+function TeamAccess({ project, access: { team, teamError, setTeam } }: { project: ProjectDTO; access: TeamAccessData }) {
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -205,38 +164,33 @@ function TeamAccess({ project, data: { team, teamError, setTeam } }: { project: 
 }
 
 /** What the Share dialog holds: the team and the project's link. */
-export function Sharing({ project, data }: { project: ProjectDTO; data: ShareData }) {
-  const { links, linkError } = data;
-  const main = links ? mainLink(links) : undefined;
+export function Sharing({ project, access }: { project: ProjectDTO; access: TeamAccessData }) {
+  const link = siteUrl(project);
 
   return (
     <>
       <DialogHeader>
         <DialogTitle className="truncate pr-8">Share “{project.name}”</DialogTitle>
       </DialogHeader>
-      <TeamAccess project={project} data={data} />
+      <TeamAccess project={project} access={access} />
       <div className="flex flex-col gap-1 border-t pt-4">
-        <h3 className="font-medium">Link for reviewers</h3>
+        <h3 className="font-medium">Link to the site</h3>
         <DialogDescription>Anyone with the link can see the comments and add their own. No account needed.</DialogDescription>
       </div>
       {project.allowedHosts.length === 0 ? (
         <p className="text-muted-foreground">Add a staging address in Installation first, then the link appears here.</p>
-      ) : main?.url ? (
+      ) : (
         <div className="flex items-center gap-2">
           <Input
             readOnly
             aria-label="Link to share"
             data-testid="main-link"
-            value={main.url}
+            value={link}
             className="font-mono text-xs"
             onFocus={(e) => e.currentTarget.select()}
           />
-          <CopyButton text={main.url} label="Copy link" size="default" />
+          <CopyButton text={link} label="Copy link" size="default" />
         </div>
-      ) : linkError ? (
-        <ErrorText>{linkError}</ErrorText>
-      ) : (
-        <Skeleton className="h-8 w-full" />
       )}
     </>
   );

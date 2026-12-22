@@ -14,6 +14,20 @@ const BUDGET_BYTES = 45 * 1024;
 const CAPTURE_BUDGET_BYTES = 30 * 1024;
 const SHARE_BUDGET_BYTES = 12 * 1024;
 
+/** esbuild leaves the text of a template literal alone, so the stylesheet is minified here. */
+/** @type {esbuild.Plugin} */
+const minifyStyles = {
+  name: 'minify-styles',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]src[\\/]styles\.ts$/ }, ({ path }) => {
+      const [head, css, tail] = readFileSync(path, 'utf8').split('`');
+      if (tail === undefined) throw new Error('styles.ts must hold one template literal');
+      const { code } = esbuild.transformSync(css, { loader: 'css', minify: true, target: options.target });
+      return { loader: 'ts', contents: `${head}${JSON.stringify(code)}${tail}` };
+    });
+  },
+};
+
 /** @type {esbuild.BuildOptions} */
 const options = {
   entryPoints: ['src/main.tsx'],
@@ -22,6 +36,7 @@ const options = {
   format: 'iife',
   target: ['es2020', 'safari15'],
   minify: !watch,
+  plugins: watch ? [] : [minifyStyles],
   sourcemap: watch ? 'inline' : false,
   jsx: 'automatic',
   jsxImportSource: 'preact',

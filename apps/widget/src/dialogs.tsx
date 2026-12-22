@@ -116,17 +116,42 @@ type ProfileProps = {
   /** Asked before the first time in Comment mode, rather than opened from the account menu. */
   joining: boolean;
   profile: GuestProfile | null;
+  /** The email they gave when it is on the team: then the way on is to sign in. */
+  teamEmail: string | null;
+  onSignIn: () => Promise<void>;
+  onOtherEmail: () => void;
   onSave: (p: GuestProfile) => Promise<void>;
   onClose: () => void;
 };
 
-/** A guest's name and email. */
-export function ProfileDialog({ joining, profile, onSave, onClose }: ProfileProps) {
+/** A guest's name and email, or the way in for someone on the team. */
+export function ProfileDialog({ joining, profile, teamEmail, onSignIn, onOtherEmail, onSave, onClose }: ProfileProps) {
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(profile?.name ?? '');
   const [email, setEmail] = useState(profile?.email ?? '');
   const { busy, error, submit } = useSubmit(() => onSave({ name: name.trim(), email: email.trim() }), 'Could not save. Try again.');
-  useEffect(() => input.current?.focus({ preventScroll: true }), []);
+  const signIn = useSubmit(onSignIn, 'Sign-in did not finish. Try again.');
+  useEffect(() => input.current?.focus({ preventScroll: true }), [teamEmail]);
+  if (teamEmail) {
+    return (
+      <Modal title="Sign in to comment" branded onClose={onClose}>
+        <form class="join" onSubmit={signIn.submit}>
+          <p>
+            <strong>{teamEmail}</strong> is on the team of this site.
+          </p>
+          <ErrorLine error={signIn.error} />
+          <div class="modal-actions">
+            <button type="submit" class="btn primary" disabled={signIn.busy}>
+              Sign in
+            </button>
+            <button type="button" class="btn" onClick={onOtherEmail}>
+              Use another email
+            </button>
+          </div>
+        </form>
+      </Modal>
+    );
+  }
   return (
     <Modal title={joining ? 'Continue as guest' : 'Your details'} branded={joining} onClose={onClose}>
       <form class={joining ? 'join' : undefined} onSubmit={submit}>
@@ -151,6 +176,13 @@ export function ProfileDialog({ joining, profile, onSave, onClose }: ProfileProp
           )}
         </div>
         {joining && <p class="muted">Only the team sees your email. We write only when someone mentions you.</p>}
+        <p class="team-line">
+          On the team?{' '}
+          <button type="button" class="link" disabled={signIn.busy} onClick={signIn.submit}>
+            Sign in
+          </button>
+        </p>
+        <ErrorLine error={signIn.error} />
       </form>
     </Modal>
   );

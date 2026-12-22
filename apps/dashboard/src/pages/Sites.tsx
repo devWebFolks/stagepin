@@ -252,7 +252,7 @@ function SiteMenu({ site, onRename, onArchive }: { site: ProjectDTO; onRename: (
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-40">
         {host && (
-          <DropdownMenuItem render={<a href={siteUrl(host)} target="_blank" rel="noopener" />}>
+          <DropdownMenuItem render={<a href={siteUrl(site)} target="_blank" rel="noopener" />}>
             <ExternalLinkIcon />
             Open site
           </DropdownMenuItem>

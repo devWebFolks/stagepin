@@ -9,7 +9,8 @@ The full MVP spec is in `Stagepin — MVP spec for Claude Code.md`. Work proceed
 - `apps/api` — Cloudflare Worker (Hono, D1):
   - widget: `boot`, guest sessions from review links, `PATCH /guest/me`, comments; Origin host check and per-origin CORS;
   - member sign-in: magic link (Resend; logged to the console locally), `HttpOnly` session cookie, `/auth/me`, logout, rate limits;
-  - dashboard: projects, staging hosts, install check, review links (token shown once, stored hashed), revoke, member widget token.
+  - dashboard: projects, staging hosts, install check, review links, revoke, member widget token;
+  - the one link of a site (`/open-link`): the dashboard sends a signed-in member on with a one-time code, everyone else as a guest.
   - Widget tokens are HS256 JWTs: members 12 h, guests 30 days; every guest request checks the link is not revoked.
 - M2 adds: replies, resolve/reopen (members and clients), edit (author), delete (author or member), device context, screenshot upload to a private R2 bucket served only through `GET /comments/:id/screenshot`, cross-page navigation (`page_url#stagepin-<n>`), the dashboard Comments table and the daily retention cron.
 - M3 adds: candidate-search fallback in anchor resolution, detached and hidden states, `fixtures/webflow-cms` (switches `?order=`, `?remove=work`, `?redesign=1` stand in for a CMS republish), `fixtures/spa` with single-page navigation, focus traps in the panel and composer, mobile tap polish, a budget check for globals and host CSS, and the one-click screenshot spike (`docs/spike-one-click-screenshot.md`, flag `STAGEPIN_SCREENSHOT_SPIKE=1`).

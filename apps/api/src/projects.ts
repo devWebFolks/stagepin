@@ -177,3 +177,9 @@ export async function canUseProject(env: Env, project: Project, userId: string):
     .first<{ ok: number }>();
   return row !== null;
 }
+
+/** True when the email belongs to someone who may use the project as a member. */
+export async function isTeamEmail(env: Env, project: Project, email: string): Promise<boolean> {
+  const user = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = ?').bind(email).first<{ id: string }>();
+  return user !== null && canUseProject(env, project, user.id);
+}

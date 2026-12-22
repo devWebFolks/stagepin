@@ -101,7 +101,7 @@ test('a card shows the picture of the site and where it stands', async () => {
   await expect(card('Lumen Health')).toContainText('Finish setup');
   expect(await withoutHand(page)).toEqual([]);
   await card('Northwind Coffee').hover();
-  await expect(card('Northwind Coffee').getByRole('link', { name: 'Open site' })).toHaveAttribute('href', 'https://northwind.webflow.io/?stagepin=signin');
+  await expect(card('Northwind Coffee').getByRole('link', { name: 'Open site' })).toHaveAttribute('href', /^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}$/);
   await shot('sites-grid');
 });
 

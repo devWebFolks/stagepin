@@ -42,14 +42,13 @@ test('member signs in, sees the setup and creates a review link', async () => {
   await page.getByRole('button', { name: 'Check' }).click();
   await expect(page.getByText(/^Installed, last seen/)).toBeVisible();
 
-  // Open site goes to staging with the team's sign-in.
+  // Open site is the same link as in Share, with the address picked in the menu.
   await page.getByRole('button', { name: 'Open site' }).click();
-  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', 'https://localhost/?stagepin=signin');
+  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', /^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}&to=https:\/\/localhost\/$/);
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Share' }).click();
-  // The project's link is made on first visit.
-  await expect(page.getByTestId('main-link')).toHaveValue(/[?&]review=[A-Za-z0-9_-]{43}/);
+  await expect(page.getByTestId('main-link')).toHaveValue(/^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}$/);
   // The link opens the first staging host's home page; the fixture is served on a port and path.
   const token = new URL(await page.getByTestId('main-link').inputValue()).searchParams.get('review');
   reviewUrl = `${STAGING}/plain/?review=${token}`;
@@ -259,16 +258,13 @@ test('a member sets a profile; the site greets them by name and shows their avat
   await site.close();
 });
 
-test('Share opens ready: one link, asked for once, with nothing to reset', async () => {
+test('Share opens ready: one link, there with the site, with nothing to reset', async () => {
   const page = await member.newPage();
   const asked: string[] = [];
   page.on('request', (r) => {
     if (r.url().includes('/review-links') && r.method() !== 'OPTIONS') asked.push(r.method());
   });
-  const loaded = Promise.all([
-    page.waitForResponse((r) => r.url().endsWith('/review-links') && r.request().method() === 'GET'),
-    page.waitForResponse((r) => r.url().endsWith('/team') && r.request().method() === 'GET'),
-  ]);
+  const loaded = page.waitForResponse((r) => r.url().endsWith('/team') && r.request().method() === 'GET');
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
   await loaded;
@@ -285,7 +281,7 @@ test('Share opens ready: one link, asked for once, with nothing to reset', async
     await page.keyboard.press('Escape');
     await expect(share).toHaveCount(0);
   }
-  expect(asked).toEqual(['GET']);
+  expect(asked).toEqual([]);
   await page.close();
 });
 

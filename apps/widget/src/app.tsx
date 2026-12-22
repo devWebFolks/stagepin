@@ -3,8 +3,9 @@ import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
 import { DEFAULT_FILTERS, listComments, type CommentFilters } from '@stagepin/shared/comment-list';
 import { watchLive } from '@stagepin/shared/live';
+import { siteLink } from '@stagepin/shared/links';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
-import type { WidgetApi } from './api';
+import { WidgetApiError, type WidgetApi } from './api';
 import { captureViewport } from './auto-capture';
 import { Avatar } from './avatar';
 import { Composer } from './composer';
@@ -28,7 +29,7 @@ import { BAR_HEIGHT, currentPageUrl, PIN_HASH, pinHash } from './util';
 import { useViewers } from './viewers';
 import type { Written } from './write-field';
 
-type Mode = 'browse' | 'comment';
+export type Mode = 'browse' | 'comment';
 /** Comment mode survives reloads and page changes within the tab. */
 const MODE_KEY = `${BRAND.slug}:comment-mode`;
 /** Below this width the sidebar is a sheet over the page, so a page change closes it. */
@@ -79,6 +80,8 @@ type Props = {
   initialComments: CommentDTO[];
   onSessionChange: (session: Session) => void;
   onSignOut: () => void;
+  /** Opens the sign-in window for someone here as a guest who is on the team. */
+  onSignIn: () => Promise<void>;
   /** The project takes a screenshot with every comment; its owner can turn that off in the dashboard. */
   autoScreenshot: boolean;
 };
@@ -140,7 +143,7 @@ function removeAny(list: CommentDTO[], id: string): CommentDTO[] {
   return list.filter((c) => c.id !== id).map((c) => (c.replies.some((r) => r.id === id) ? { ...c, replies: c.replies.filter((r) => r.id !== id) } : c));
 }
 
-export function App({ api, host, session: initialSession, initialComments, onSessionChange, onSignOut, autoScreenshot }: Props) {
+export function App({ api, host, session: initialSession, initialComments, onSessionChange, onSignOut, onSignIn, autoScreenshot }: Props) {
   const [session, setSession] = useState(initialSession);
   const [comments, setComments] = useState(initialComments);
   const [all, setAll] = useState<CommentDTO[] | null>(null);
@@ -163,6 +166,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     }
   };
   const [dialog, setDialog] = useState<DialogName | null>(null);
+  /** A guest gave this email and it is on the team: the dialog asks them to sign in. */
+  const [teamEmail, setTeamEmail] = useState<string | null>(null);
   const [removing, setRemoving] = useState<CommentDTO | CommentReplyDTO | null>(null);
   const viewers = useViewers(api, !inFrame);
   const [query, setQuery] = useState('');
@@ -467,7 +472,13 @@ export function App({ api, host, session: initialSession, initialComments, onSes
 
   const ensureProfile = async (profile?: GuestProfile) => {
     if (!profile) return;
-    const me = await api.updateGuest(profile.name, profile.email);
+    const me = await api.updateGuest(profile.name, profile.email).catch((err) => {
+      if (err instanceof WidgetApiError && err.code === 'team_email') {
+        setTeamEmail(profile.email);
+        setDialog((open) => open ?? 'join');
+      }
+      throw err;
+    });
     const next: Session = { ...session, displayName: me.displayName, ...(me.email ? { email: me.email } : {}) };
     setSession(next);
     onSessionChange(next);
@@ -527,9 +538,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   /** The page on screen with the review token, for the Share dialog. */
   const shareLink = () => {
     if (!session.shareToken) return null;
-    const url = new URL(framed?.url ?? currentPageUrl());
-    url.searchParams.set('review', session.shareToken);
-    return url.toString();
+    return siteLink(__DASHBOARD_URL__, session.shareToken, framed?.url ?? currentPageUrl());
   };
   const share: ShareProps = { ask: isMember ? api.ask : null, who: session.token, link: shareLink(), failed: noLink, viewers };
 
@@ -625,9 +634,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     loadImage,
     prepareLink,
     linkTo: (c) => {
-      const url = new URL(c.pageUrl);
-      if (session.shareToken) url.searchParams.set('review', session.shareToken);
-      return url.toString() + pinHash(c.number);
+      const url = c.pageUrl + pinHash(c.number);
+      return session.shareToken ? siteLink(__DASHBOARD_URL__, session.shareToken, url) : url;
     },
   };
 
@@ -810,12 +818,18 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         <ProfileDialog
           joining={dialog === 'join'}
           profile={guestProfile}
+          teamEmail={teamEmail}
+          onSignIn={onSignIn}
+          onOtherEmail={() => setTeamEmail(null)}
           onSave={async (profile) => {
             await ensureProfile(profile);
             setDialog(null);
             if (dialog === 'join') switchMode('comment');
           }}
-          onClose={() => setDialog(null)}
+          onClose={() => {
+            setDialog(null);
+            setTeamEmail(null);
+          }}
         />
       )}
     </>

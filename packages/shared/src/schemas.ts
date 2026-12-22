@@ -83,6 +83,8 @@ export const ERROR_CODES = [
   'validation',
   'rate_limited',
   'quota_exceeded',
+  /** A guest gave the email of someone on the team: they sign in instead. */
+  'team_email',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 export type ApiError = { error: { code: ErrorCode; message: string } };
@@ -268,6 +270,20 @@ export type MemberTokenResponse = {
   avatarUrl?: string | null;
 };
 
+/** The site's link, opened in the dashboard by anyone, signed in or not. `to` is the page to open. */
+export const OpenLinkRequestSchema = z.object({
+  reviewToken: ReviewTokenSchema,
+  to: z.string().max(2000).optional(),
+});
+/** Where to go next: the site, with what the widget needs to let this person in. */
+export type OpenLinkResponse = { url: string };
+
+/** The widget swaps the code from the address for the member's session. */
+export const SiteCodeRequestSchema = z.object({
+  projectKey: ProjectKeySchema,
+  code: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+});
+
 // ---- Dashboard auth ----
 
 /** Relative dashboard path to return to after sign-in. */
@@ -429,6 +445,8 @@ export type ProjectDTO = {
   previewImageUrl?: string | null;
   /** A screenshot the widget took when it first started on the site; load it from /projects/:id/preview. */
   hasPreviewShot?: boolean;
+  /** The review token of the site's one link, for siteLink(). Null while archived or without an address. */
+  linkToken?: string | null;
   createdAt: string;
   /** 'owner': a project of the caller's workspace. 'member': the caller was invited into it. */
   role: ProjectRole;

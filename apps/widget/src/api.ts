@@ -10,6 +10,7 @@ import type {
   ErrorCode,
   GuestMeResponse,
   GuestSessionResponse,
+  MemberTokenResponse,
   ListCommentsResponse,
   PeopleResponse,
   ViewersResponse,
@@ -102,6 +103,11 @@ export class WidgetApi {
 
   guestSession(reviewToken: string): Promise<GuestSessionResponse> {
     return this.request('POST', '/guest/session', { projectKey: this.projectKey, reviewToken });
+  }
+
+  /** Swaps the code the site's link brought for the member's session. */
+  siteCode(code: string): Promise<MemberTokenResponse> {
+    return this.request('POST', '/widget/site-code', { projectKey: this.projectKey, code });
   }
 
   /** Review token for shareable comment links; null when the API cannot give one. */

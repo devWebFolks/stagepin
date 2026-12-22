@@ -77,7 +77,7 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
               <Share2Icon data-icon="inline-start" />
               Share
             </AppLink>
-            <a href={siteUrl(host)} target="_blank" rel="noopener" className={shortcut}>
+            <a href={siteUrl(site)} target="_blank" rel="noopener" className={shortcut}>
               Open site
               <ExternalLinkIcon data-icon="inline-end" />
             </a>

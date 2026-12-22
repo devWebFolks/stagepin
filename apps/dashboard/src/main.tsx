@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BRAND } from '@stagepin/shared/brand';
 import { NextPathSchema, type MeResponse } from '@stagepin/shared/schemas';
 import { api, RequestError, setSession } from './api';
-import { navigate, usePath } from './router';
+import { currentPath, navigate, usePath } from './router';
 import { AuthCallback, takeSessionFromFragment } from './pages/AuthCallback';
 import { SignIn } from './pages/SignIn';
 import { NotFoundPage, PrivacyPage, TermsPage } from './pages/Legal';
@@ -14,6 +14,7 @@ import { SitesPage } from './pages/Sites';
 import { ProjectPage } from './pages/Project';
 import { WidgetAuth } from './pages/WidgetAuth';
 import { InvitePage } from './pages/Invite';
+import { OpenLink } from './pages/OpenLink';
 import { AppSidebar, type Place, type SiteTab } from '@/components/app-sidebar';
 import { Logo } from '@/components/logo';
 import { forgetPreviews } from '@/components/site-preview';
@@ -148,12 +149,15 @@ function App() {
   );
 }
 
+// The site's link is for everyone, so it skips the app: people wait here only until the site opens.
+const linkToken = currentPath() === '/' ? new URLSearchParams(location.search).get('review') : null;
+
 const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(
     <StrictMode>
       <TooltipProvider>
-        <App />
+        {linkToken ? <OpenLink reviewToken={linkToken} /> : <App />}
         <Toaster position="bottom-right" />
       </TooltipProvider>
     </StrictMode>,

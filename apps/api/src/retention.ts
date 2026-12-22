@@ -8,7 +8,7 @@ export const RETENTION_DAYS = 365;
 /**
  * Daily job (spec section 8): hard-deletes resolved root comments, their replies,
  * screenshots and images 365 days after resolved_at. Also removes uploads never attached to a
- * comment within a day, and the log behind the rate limits. Open comments are kept.
+ * comment within a day, the log behind the rate limits and sign-in codes nobody used. Open comments are kept.
  */
 export async function runRetention(env: Env, now = Date.now()): Promise<{ threads: number; orphans: number }> {
   const cutoff = new Date(now - RETENTION_DAYS * DAY_MS).toISOString();
@@ -34,5 +34,6 @@ export async function runRetention(env: Env, now = Date.now()): Promise<{ thread
     .all<{ object_key: string }>();
   await deleteUploads(env, orphans.map((o) => o.object_key));
   await env.DB.prepare('DELETE FROM comment_log WHERE created_at < ?').bind(dayAgo).run();
+  await env.DB.prepare('DELETE FROM site_codes WHERE expires_at < ?').bind(new Date(now).toISOString()).run();
   return { threads, orphans: orphans.length };
 }

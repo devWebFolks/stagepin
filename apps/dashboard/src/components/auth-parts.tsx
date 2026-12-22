@@ -81,17 +81,19 @@ export function AuthShell({
   description,
   footer,
   note,
+  logo = <Logo />,
   children,
 }: {
   title: string;
   description: ReactNode;
   footer?: ReactNode;
   note?: ReactNode;
-  children: ReactNode;
+  logo?: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-8 bg-muted/40 px-4 py-10">
-      <Logo />
+      {logo}
       <Card className="w-full max-w-[400px] gap-6 py-8">
         <CardHeader className="px-6 text-center sm:px-8">
           <CardTitle className="text-2xl font-semibold tracking-tight">
@@ -99,7 +101,7 @@ export function AuthShell({
           </CardTitle>
           <CardDescription className="text-base text-pretty">{description}</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-4 px-6 sm:px-8">{children}</CardContent>
+        {children && <CardContent className="flex flex-col gap-4 px-6 sm:px-8">{children}</CardContent>}
         {footer && <CardFooter className="px-6 sm:px-8">{footer}</CardFooter>}
       </Card>
       {note && <div className="max-w-[400px] text-center text-sm text-pretty text-muted-foreground">{note}</div>}

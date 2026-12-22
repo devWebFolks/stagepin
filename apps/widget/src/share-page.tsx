@@ -208,7 +208,7 @@ function Share({ ask, who, link, failed, viewers }: ShareProps) {
       {ask && (
         <>
           <Team ask={ask} who={who} />
-          <h3>Link for reviewers</h3>
+          <h3>Link to the site</h3>
         </>
       )}
       <p class="access">Anyone with the link can see the comments and add their own. No account needed.</p>

@@ -660,6 +660,9 @@ img.avatar { object-fit: cover; background: var(--line); }
 .modal-body h2 { margin-bottom: 4px; font-size: 18px; }
 .join .btn { flex: 1; }
 .modal .join .muted { margin-top: 16px; }
+.modal p strong { font-weight: 600; overflow-wrap: anywhere; }
+.modal p.team-line { margin: 16px 0 0; padding-top: 8px; border-top: 1px solid var(--line); font-size: 14px; }
+.team-line .link { min-height: 44px; padding: 0 4px; color: var(--accent); font-size: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 /* Room for a link and a few people, so that little moves when they arrive. */
 .share { min-height: 180px; }
 .modal p.muted { margin: 0; font-size: 13px; }
