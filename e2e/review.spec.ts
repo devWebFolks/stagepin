@@ -75,7 +75,7 @@ test('a new project shows the steps until the widget starts on its staging host'
   const actions = page.getByRole('main').getByText(/^(Open site|Share)$/);
   await expect(actions).toHaveCount(0);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-steps.png`, fullPage: true });
-  // The only address cannot be removed, only joined by another.
+  // The step only shows the address: no way to remove it here.
   await expect(page.getByRole('button', { name: 'Remove localhost' })).toHaveCount(0);
 
   // The widget's own start is enough; nobody presses Check.

@@ -190,7 +190,12 @@ test('a new site takes a name and its URL address, then shows the code to paste 
   await install.getByRole('button', { name: 'I’ll do it later' }).click();
   await expect(page.getByRole('heading', { name: '3 steps to the first comment' })).toBeVisible();
   await expect(page.getByTestId('hosts')).toContainText('fjord-travel.webflow.io');
+  // The address is already given: the step shows it, and it changes on the Installation page.
+  await expect(page.getByLabel('Add another address')).toHaveCount(0);
   await shot('site-first-steps');
+  await page.getByRole('link', { name: 'Change URL address' }).click();
+  await expect(page.getByRole('heading', { name: 'URL addresses' })).toBeVisible();
+  await expect(page.getByLabel('Add another address')).toBeVisible();
 });
 
 test('inside a site the sidebar holds its sections', async () => {

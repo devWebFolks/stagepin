@@ -10,9 +10,11 @@ import {
   type ProjectResponse,
 } from '@stagepin/shared/schemas';
 import { api } from '../api';
+import { AppLink } from '@/components/app-link';
+import { sitePath } from '@/components/app-sidebar';
 import { INSTALL_TEXT, InstallCheckStatus, SnippetField, useInstallCheck } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -159,6 +161,25 @@ export function HostsField({ project, onChange }: ProjectProps) {
   );
 }
 
+/** The addresses as the first steps show them: nothing to fill in, and the way to where they change. */
+function HostsSummary({ project }: { project: ProjectDTO }) {
+  return (
+    <ul data-testid="hosts" className="divide-y rounded-lg border">
+      {project.allowedHosts.map((h, i) => (
+        <li key={h} className="flex min-h-11 items-center gap-3 py-1.5 pr-1.5 pl-3.5">
+          <GlobeIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 flex-1 font-medium break-all">{h}</span>
+          {i === 0 && (
+            <AppLink to={sitePath(project.id, 'install')} aria-label="Change URL address" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+              Change
+            </AppLink>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The code to paste, and whether it is on the site. */
 export function InstallCode({ project, onChange }: ProjectProps) {
   const { check, run } = useInstallCheck(project, {
@@ -222,7 +243,7 @@ export function FirstSteps({ project, onChange }: ProjectProps) {
       <CardContent>
         <ol className="flex flex-col gap-4">
           <Step n={1} done={project.allowedHosts.length > 0} title="Add the URL address" description="The widget works only on the addresses listed here.">
-            <HostsField project={project} onChange={onChange} />
+            {project.allowedHosts.length > 0 ? <HostsSummary project={project} /> : <HostsField project={project} onChange={onChange} />}
           </Step>
           <Step n={2} done={false} title="Paste the code" description={INSTALL_TEXT}>
             <InstallCode project={project} onChange={onChange} />
