@@ -102,7 +102,25 @@ test('a card shows the picture of the site and where it stands', async () => {
   expect(await withoutHand(page)).toEqual([]);
   await card('Northwind Coffee').hover();
   await expect(card('Northwind Coffee').getByRole('link', { name: 'Open site' })).toHaveAttribute('href', /^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}$/);
+  // The picture says what a click brings up, and only while the mouse is over the card.
+  const says = (name: string, text: string) => card(name).getByText(text, { exact: true }).locator('..');
+  await expect(says('Northwind Coffee', 'View comments')).toHaveCSS('opacity', '1');
+  await expect(says('Halden Architects', 'View comments')).toHaveCSS('opacity', '0');
   await shot('sites-grid');
+  await card('Lumen Health').hover();
+  await expect(says('Northwind Coffee', 'View comments')).toHaveCSS('opacity', '0');
+  // Without the code on the site there are no comments yet: the click leads to the first steps.
+  const setup = card('Lumen Health').locator('[aria-hidden]').getByText('Finish setup', { exact: true });
+  await expect(setup.locator('..')).toHaveCSS('opacity', '1');
+  await shot('sites-grid-setup');
+  // The same for the keyboard.
+  await page.mouse.move(0, 0);
+  await expect(setup.locator('..')).toHaveCSS('opacity', '0');
+  await card('Lumen Health').getByRole('link', { name: 'Lumen Health' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(setup.locator('..')).toHaveCSS('opacity', '1');
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
 });
 
 test('search, order and the view', async () => {

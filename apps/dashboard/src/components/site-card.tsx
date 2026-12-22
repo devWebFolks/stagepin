@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CircleCheckIcon, ExternalLinkIcon, Share2Icon } from 'lucide-react';
+import { ArrowRightIcon, CircleCheckIcon, ExternalLinkIcon, Share2Icon } from 'lucide-react';
 import type { ProjectDTO } from '@stagepin/shared/schemas';
 import { AppLink } from '@/components/app-link';
 import { SitePreview } from '@/components/site-preview';
@@ -51,6 +51,11 @@ export function SiteMarks({ site }: { site: ProjectDTO }) {
 export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode }) {
   const host = site.allowedHosts[0];
   const archived = site.archivedAt !== null;
+  // Said in the words of what the click brings up, so it does not read like Open site next to it.
+  const action = !archived && !isInstalled(site) && site.role === 'owner' ? 'Finish setup' : 'View comments';
+  // A mouse over the card or the keyboard in it. Not plain focus: that stays on the menu button after a click.
+  const reveal =
+    'opacity-0 transition-opacity duration-150 group-hover/site:opacity-100 group-has-focus-visible/site:opacity-100 pointer-fine:flex';
   const shortcut = cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'shadow-sm');
   return (
     <article className="group/site relative flex min-w-0 flex-col gap-3" aria-label={site.name}>
@@ -62,6 +67,16 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
             archived && 'opacity-70 grayscale',
           )}
         />
+        {/* A picture of the click the whole card takes: the link itself is the name below. */}
+        <div
+          className={cn('pointer-events-none absolute inset-0 hidden items-center justify-center rounded-xl bg-black/50 backdrop-blur-[2px]', reveal)}
+          aria-hidden="true"
+        >
+          <span className={cn(buttonVariants(), 'shadow-md')}>
+            {action}
+            <ArrowRightIcon data-icon="inline-end" />
+          </span>
+        </div>
         {!archived && site.openComments > 0 && (
           <span
             // The shape of the pin on the site and of the logo: a circle with one corner left.
@@ -72,7 +87,7 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
           </span>
         )}
         {!archived && host && (
-          <div className="absolute right-3 bottom-3 z-10 hidden gap-2 opacity-0 transition-opacity duration-150 group-focus-within/site:opacity-100 group-hover/site:opacity-100 pointer-fine:flex">
+          <div className={cn('absolute right-3 bottom-3 z-10 hidden gap-2', reveal)}>
             <AppLink to={`/projects/${site.id}/links`} className={shortcut}>
               <Share2Icon data-icon="inline-start" />
               Share
@@ -87,7 +102,7 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-2">
-            <h2 className="min-w-0 truncate font-medium" title={site.name}>
+            <h2 className="min-w-0 truncate font-medium">
               <AppLink
                 to={`/projects/${site.id}`}
                 className="rounded-sm outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
