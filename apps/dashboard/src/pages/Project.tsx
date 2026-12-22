@@ -58,7 +58,9 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
           </span>
         }
         action={
-          !project.archivedAt && (
+          // Until the widget runs there is nothing to open or to share.
+          !project.archivedAt &&
+          isInstalled(project) && (
             <div className="flex flex-wrap gap-2">
               <OpenSite site={project} />
               <Dialog open={shareOpen} onOpenChange={setShareOpen}>
@@ -85,7 +87,7 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
       ) : isInstalled(project) || project.archivedAt || !owner ? (
         <Comments project={project} onShare={() => setShareOpen(true)} onOpenCount={(count) => setOpenComments(id, count)} />
       ) : (
-        <FirstSteps project={project} onChange={change} onShare={() => setShareOpen(true)} />
+        <FirstSteps project={project} onChange={change} />
       )}
     </section>
   );

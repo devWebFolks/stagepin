@@ -32,7 +32,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { errorText } from '@/lib/errors';
 import { formatDateTime, formatRelative } from '@/lib/format';
-import { siteUrl } from '@/lib/install';
+import { isInstalled, siteUrl } from '@/lib/install';
 import { useSites } from '@/lib/sites';
 
 type View = 'grid' | 'list';
@@ -245,22 +245,27 @@ export function SitesPage() {
 function SiteMenu({ site, onRename, onArchive }: { site: ProjectDTO; onRename: () => void; onArchive: () => void }) {
   const host = site.allowedHosts[0];
   const owner = site.role === 'owner';
+  // Until the widget runs there is nothing to open or to share, and a teammate has no other actions.
+  const ready = isInstalled(site);
+  if (!ready && !owner) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${site.name}`} />}>
         <MoreHorizontalIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-40">
-        {host && (
+        {ready && host && (
           <DropdownMenuItem render={<a href={siteUrl(site)} target="_blank" rel="noopener" />}>
             <ExternalLinkIcon />
             Open site
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onClick={() => navigate(`/projects/${site.id}/links`)}>
-          <Share2Icon />
-          Share
-        </DropdownMenuItem>
+        {ready && (
+          <DropdownMenuItem onClick={() => navigate(`/projects/${site.id}/links`)}>
+            <Share2Icon />
+            Share
+          </DropdownMenuItem>
+        )}
         {owner && (
           <>
             <DropdownMenuItem onClick={onRename}>

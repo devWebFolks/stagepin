@@ -112,6 +112,7 @@ test('a card shows the picture of the site and where it stands', async () => {
   // Without the code on the site there are no comments yet: the click leads to the first steps.
   const setup = card('Lumen Health').locator('[aria-hidden]').getByText('Finish setup', { exact: true });
   await expect(setup.locator('..')).toHaveCSS('opacity', '1');
+  await expect(card('Lumen Health').getByText(/^(Open site|Share)$/)).toHaveCount(0);
   await shot('sites-grid-setup');
   // The same for the keyboard.
   await page.mouse.move(0, 0);
@@ -120,6 +121,9 @@ test('a card shows the picture of the site and where it stands', async () => {
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
   await expect(setup.locator('..')).toHaveCSS('opacity', '1');
+  await card('Lumen Health').getByRole('button', { name: 'Actions for Lumen Health' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Rename', 'Archive']);
+  await page.keyboard.press('Escape');
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
 });
 

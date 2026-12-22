@@ -86,7 +86,7 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
             {site.openComments}
           </span>
         )}
-        {!archived && host && (
+        {!archived && host && isInstalled(site) && (
           <div className={cn('absolute right-3 bottom-3 z-10 hidden gap-2', reveal)}>
             <AppLink to={`/projects/${site.id}/links`} className={shortcut}>
               <Share2Icon data-icon="inline-start" />

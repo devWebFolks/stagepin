@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { CheckIcon, CircleCheckIcon, GlobeIcon, Loader2Icon, PlusIcon, Share2Icon, XIcon } from 'lucide-react';
+import { CheckIcon, CircleCheckIcon, GlobeIcon, PlusIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { watchLive } from '@stagepin/shared/live';
 import {
@@ -187,7 +187,7 @@ export function InstallCode({ project, onChange }: ProjectProps) {
   );
 }
 
-function Step({ n, title, description, done, children }: { n: number; title: string; description: string; done: boolean; children: ReactNode }) {
+function Step({ n, title, description, done, children }: { n: number; title: string; description: string; done: boolean; children?: ReactNode }) {
   return (
     <li className="flex gap-3 border-t pt-4 first:border-t-0 first:pt-0">
       <span
@@ -210,8 +210,7 @@ function Step({ n, title, description, done, children }: { n: number; title: str
 }
 
 /** What a new project shows in place of its comments until the widget runs on staging. */
-export function FirstSteps({ project, onChange, onShare }: ProjectProps & { onShare: () => void }) {
-  const hasHost = project.allowedHosts.length > 0;
+export function FirstSteps({ project, onChange }: ProjectProps) {
   return (
     <Card className="max-w-3xl">
       <CardHeader>
@@ -222,26 +221,18 @@ export function FirstSteps({ project, onChange, onShare }: ProjectProps & { onSh
       </CardHeader>
       <CardContent>
         <ol className="flex flex-col gap-4">
-          <Step n={1} done={hasHost} title="Add the URL address" description="The widget works only on the addresses listed here.">
+          <Step n={1} done={project.allowedHosts.length > 0} title="Add the URL address" description="The widget works only on the addresses listed here.">
             <HostsField project={project} onChange={onChange} />
           </Step>
           <Step n={2} done={false} title="Paste the code" description={INSTALL_TEXT}>
             <InstallCode project={project} onChange={onChange} />
-            {hasHost && (
-              <p className="flex items-center gap-2 text-muted-foreground" role="status">
-                <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                Waiting for the widget. Open the published site and this page updates by itself.
-              </p>
-            )}
           </Step>
-          <Step n={3} done={false} title="Share the link" description="Reviewers need no account, only a name and an email.">
-            <div>
-              <Button type="button" variant="outline" disabled={!hasHost} onClick={onShare}>
-                <Share2Icon data-icon="inline-start" />
-                Get the link
-              </Button>
-            </div>
-          </Step>
+          <Step
+            n={3}
+            done={false}
+            title="Share the link"
+            description="The Share button appears here once the widget is installed. Reviewers need no account, only a name and an email."
+          />
         </ol>
       </CardContent>
     </Card>

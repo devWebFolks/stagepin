@@ -71,7 +71,10 @@ test('a new project shows the steps until the widget starts on its staging host'
   await expect(page.getByRole('heading', { name: '3 steps to the first comment' })).toBeVisible();
   await expect(page.getByText('Not installed yet')).toBeVisible();
   await expect(page.getByTestId('hosts')).toContainText('localhost');
-  await expect(page.getByText(/Waiting for the widget/)).toBeVisible();
+  // Nothing to open or share before the widget works.
+  const actions = page.getByRole('main').getByText(/^(Open site|Share)$/);
+  await expect(actions).toHaveCount(0);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-steps.png`, fullPage: true });
   // The only address cannot be removed, only joined by another.
   await expect(page.getByRole('button', { name: 'Remove localhost' })).toHaveCount(0);
 
@@ -82,6 +85,7 @@ test('a new project shows the steps until the widget starts on its staging host'
   await expect(page.getByText(/^Installed, last seen/)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText('No comments yet')).toBeVisible();
   await expect(page.getByTestId('snippet')).toHaveCount(0);
+  await expect(actions).toHaveCount(2);
 
   // The old address of the Sharing tab opens the same thing.
   await page.goto(`${page.url()}/links`);
