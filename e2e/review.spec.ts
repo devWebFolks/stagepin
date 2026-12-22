@@ -42,7 +42,7 @@ test('member signs in, sees the setup and creates a review link', async () => {
   await page.route('**/install-check', (route) => route.continue({ postData: JSON.stringify({ url: `${STAGING}/plain/` }) }));
   await page.getByRole('button', { name: /^Check (installation|again)$/ }).click();
   await expect(page.getByText(/^The code is on /)).toBeVisible();
-  await expect(page.getByText(/^Installed/)).toBeVisible();
+  await expect(page.getByText('Not installed yet')).toHaveCount(0);
   await page.unroute('**/install-check');
 
   // Open site is the same link as in Share, with the address picked in the menu.
@@ -82,8 +82,8 @@ test('a new project shows the steps until the widget starts on its staging host'
   const key = /data-project="([^"]+)"/.exec(await page.getByTestId('snippet').innerText())?.[1];
   const boot = await page.request.post(`${API}/v1/widget/boot`, { headers: { Origin: STAGING }, data: { projectKey: key } });
   expect(boot.status()).toBe(200);
-  await expect(page.getByText(/^Installed, last seen/)).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('No comments yet')).toBeVisible();
+  await expect(page.getByText('No comments yet')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('Not installed yet')).toHaveCount(0);
   await expect(page.getByTestId('snippet')).toHaveCount(0);
   await expect(actions).toHaveCount(2);
 
@@ -98,7 +98,7 @@ test('a new project shows the steps until the widget starts on its staging host'
   await page.getByRole('alertdialog').getByRole('button', { name: 'Archive site' }).click();
   await expect(page.getByText('Archived, the widget is off')).toBeVisible();
   await page.getByRole('button', { name: 'Restore site' }).click();
-  await expect(page.getByText(/^Installed, last seen/)).toBeVisible();
+  await expect(page.getByText('Archived, the widget is off')).toHaveCount(0);
   await page.close();
 });
 

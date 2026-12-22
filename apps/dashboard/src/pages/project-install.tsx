@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { CheckIcon, CircleCheckIcon, GlobeIcon, XIcon } from 'lucide-react';
+import { CheckIcon, GlobeIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { watchLive } from '@stagepin/shared/live';
 import {
@@ -17,7 +17,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { errorText } from '@/lib/errors';
-import { formatDateTime, formatRelative } from '@/lib/format';
 import { isInstalled } from '@/lib/install';
 import { cn } from '@/lib/utils';
 
@@ -63,16 +62,10 @@ export function useInstallWatch(project: ProjectDTO | null, onChange: (p: Projec
   }, [waiting, id, url]);
 }
 
-/** One line for the project header: whether the widget runs, and when it last did. */
+/** One line for the project header, only when the widget does not run: that it works needs no words. */
 export function InstallStatus({ project }: { project: ProjectDTO }) {
   if (project.archivedAt) return <span>Archived, the widget is off</span>;
-  if (!isInstalled(project)) return <span>Not installed yet</span>;
-  return (
-    <span className="inline-flex items-center gap-1.5" title={project.widgetSeenAt ? formatDateTime(project.widgetSeenAt) : undefined}>
-      <CircleCheckIcon className="size-4 text-success" aria-hidden="true" />
-      {project.widgetSeenAt ? `Installed, last seen ${formatRelative(project.widgetSeenAt)}` : 'Installed'}
-    </span>
-  );
+  return isInstalled(project) ? null : <span>Not installed yet</span>;
 }
 
 /** What the list of addresses means, for one or several. */

@@ -111,7 +111,6 @@ export function InstallCheckStatus({ site, check, action }: { site: ProjectDTO; 
           <>
             <InfoIcon className="text-muted-foreground" aria-hidden="true" />
             <span className="text-muted-foreground">
-              {/* That it is installed is in the page's header. */}
               {isInstalled(site) ? 'Changed something on the site? Check that the code is still there.' : 'Once the site is published, check that the code is there.'}
             </span>
           </>
