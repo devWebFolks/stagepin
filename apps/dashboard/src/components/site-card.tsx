@@ -98,7 +98,7 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
             <SiteMarks site={site} />
           </div>
           <p className="truncate text-sm text-muted-foreground">
-            {host ?? 'No staging address'}
+            {host ?? 'No address'}
             {site.allowedHosts.length > 1 && ` +${site.allowedHosts.length - 1}`}
           </p>
           <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">

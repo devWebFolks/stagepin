@@ -38,9 +38,12 @@ test('member signs in, sees the setup and creates a review link', async () => {
   await page.getByRole('link', { name: 'Installation' }).click();
   await expect(page.getByTestId('snippet')).toContainText(`data-project="${PROJECT_KEY}"`);
   await expect(page.getByTestId('hosts')).toContainText('localhost');
-  await page.getByLabel('Staging page URL').fill(`${STAGING}/plain/`);
-  await page.getByRole('button', { name: 'Check' }).click();
-  await expect(page.getByText(/^Installed, last seen/)).toBeVisible();
+  // The check opens https://<address>/; the fixture is served on a port and a path, so it is sent there.
+  await page.route('**/install-check', (route) => route.continue({ postData: JSON.stringify({ url: `${STAGING}/plain/` }) }));
+  await page.getByRole('button', { name: /^Check (installation|again)$/ }).click();
+  await expect(page.getByText(/^The code is on /)).toBeVisible();
+  await expect(page.getByText(/^Installed/)).toBeVisible();
+  await page.unroute('**/install-check');
 
   // Open site is the same link as in Share, with the address picked in the menu.
   await page.getByRole('button', { name: 'Open site' }).click();
@@ -69,6 +72,8 @@ test('a new project shows the steps until the widget starts on its staging host'
   await expect(page.getByText('Not installed yet')).toBeVisible();
   await expect(page.getByTestId('hosts')).toContainText('localhost');
   await expect(page.getByText(/Waiting for the widget/)).toBeVisible();
+  // The only address cannot be removed, only joined by another.
+  await expect(page.getByRole('button', { name: 'Remove localhost' })).toHaveCount(0);
 
   // The widget's own start is enough; nobody presses Check.
   const key = /data-project="([^"]+)"/.exec(await page.getByTestId('snippet').innerText())?.[1];

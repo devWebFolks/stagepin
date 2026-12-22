@@ -27,7 +27,7 @@ async function openSettings(): Promise<Page> {
 }
 
 async function addHost(page: Page, value: string) {
-  await page.getByLabel('Add a staging address').fill(value);
+  await page.getByLabel('Add another address').fill(value);
   await page.getByRole('button', { name: 'Add', exact: true }).click();
 }
 

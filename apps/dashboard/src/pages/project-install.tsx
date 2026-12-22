@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { CheckIcon, CircleCheckIcon, CircleXIcon, Loader2Icon, PlusIcon, Share2Icon, XIcon } from 'lucide-react';
+import { CheckIcon, CircleCheckIcon, GlobeIcon, Loader2Icon, PlusIcon, Share2Icon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   normalizeHost,
@@ -7,11 +7,9 @@ import {
   type ProjectDTO,
   type ProjectResponse,
 } from '@stagepin/shared/schemas';
-import { api, WIDGET_URL } from '../api';
-import { CopyButton } from '@/components/copy-button';
+import { api } from '../api';
+import { INSTALL_TEXT, InstallCheckStatus, SnippetField, useInstallCheck } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -76,142 +74,112 @@ export function InstallStatus({ project }: { project: ProjectDTO }) {
   );
 }
 
+/** Where the widget works: the list, and a field for one more. The last address cannot go, only be replaced. */
 export function HostsField({ project, onChange }: ProjectProps) {
   const [newHost, setNewHost] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const hosts = project.allowedHosts;
 
   const save = async (next: string[]): Promise<boolean> => {
     setError(null);
+    setSaving(true);
     try {
       onChange((await api<ProjectResponse>('PATCH', `/projects/${project.id}`, { allowedHosts: next })).project);
-      toast.success('Staging addresses saved');
+      toast.success('Addresses saved');
       return true;
     } catch (err) {
       setError(errorText(err, 'Could not save the addresses'));
       return false;
+    } finally {
+      setSaving(false);
     }
   };
 
   const add = async (e: FormEvent) => {
     e.preventDefault();
     const host = normalizeHost(newHost);
-    if (!host) return;
+    if (!host || saving) return;
     if (hosts.includes(host) || (await save([...hosts, host]))) setNewHost('');
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       {hosts.length > 0 && (
-        <ul data-testid="hosts" className="flex flex-wrap gap-2">
+        <ul data-testid="hosts" className="divide-y rounded-lg border">
           {hosts.map((h) => (
-            <li key={h}>
-              <Badge variant="secondary" className="h-7 gap-1 pr-1 font-mono font-normal">
-                {h}
+            <li key={h} className="flex min-h-11 items-center gap-3 py-1.5 pr-1.5 pl-3.5">
+              <GlobeIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="min-w-0 flex-1 font-medium break-all">{h}</span>
+              {hosts.length > 1 && (
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-xs"
-                  className="size-5 rounded-full"
+                  size="icon-sm"
+                  className="text-muted-foreground"
                   aria-label={`Remove ${h}`}
+                  disabled={saving}
                   onClick={() => save(hosts.filter((x) => x !== h))}
                 >
                   <XIcon />
                 </Button>
-              </Badge>
+              )}
             </li>
           ))}
         </ul>
       )}
-      <form onSubmit={add} className="flex flex-wrap items-end gap-2">
-        <div className="flex min-w-56 flex-1 flex-col gap-2">
-          <Label htmlFor="new-host">Add a staging address</Label>
+      <form onSubmit={add} className="flex flex-col gap-2">
+        <Label htmlFor="new-host">{hosts.length > 0 ? 'Add another address' : 'URL address'}</Label>
+        <div className="flex gap-2">
           <Input
             id="new-host"
+            className="h-9"
             value={newHost}
             placeholder="acme.webflow.io"
+            autoCapitalize="none"
+            spellCheck={false}
             aria-describedby="new-host-hint"
-            onChange={(e) => setNewHost(e.target.value)}
+            aria-invalid={error !== null}
+            onChange={(e) => (setNewHost(e.target.value), setError(null))}
           />
+          <Button type="submit" variant="outline" size="lg" className="h-9" disabled={saving || !newHost.trim()}>
+            <PlusIcon data-icon="inline-start" />
+            Add
+          </Button>
         </div>
-        <Button type="submit" variant="outline">
-          <PlusIcon data-icon="inline-start" />
-          Add
-        </Button>
+        {error && <ErrorText>{error}</ErrorText>}
+        <p id="new-host-hint" className="text-sm text-muted-foreground">
+          For one part of a site, add its path: user.github.io/site
+        </p>
       </form>
-      <p id="new-host-hint" className="text-sm text-muted-foreground">
-        A domain covers all its pages. To cover only a part, add a path, such as{' '}
-        <span className="font-mono">user.github.io/site</span>.
-      </p>
-      {error && <ErrorText>{error}</ErrorText>}
     </div>
   );
 }
 
-export function SnippetField({ project }: { project: ProjectDTO }) {
-  const snippet = `<script defer src="${WIDGET_URL}" data-project="${project.publicKey}"></script>`;
+/** The code to paste, and whether it is on the site. */
+export function InstallCode({ project, onChange }: ProjectProps) {
+  const { check, run } = useInstallCheck(project, {
+    onFound: () => {
+      api<ProjectResponse>('GET', `/projects/${project.id}`)
+        .then((d) => onChange(d.project))
+        .catch(() => undefined); // the check has said what matters
+    },
+  });
+  const checking = check.state === 'checking';
   return (
-    <div className="flex flex-col items-start gap-3">
-      <pre
-        data-testid="snippet"
-        className="w-full overflow-x-auto rounded-lg border bg-muted/50 p-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap"
-      >
-        <code>{snippet}</code>
-      </pre>
-      <CopyButton text={snippet} label="Copy snippet" />
-    </div>
-  );
-}
-
-/** The manual fallback: any staging page, with the reason when the snippet is not there. */
-export function InstallCheck({ project, onChange }: ProjectProps) {
-  const host = project.allowedHosts[0];
-  const [url, setUrl] = useState<string | null>(null);
-  const [check, setCheck] = useState<InstallCheckResponse | null>(null);
-  const [checking, setChecking] = useState(false);
-  const value = url ?? (host ? `https://${host}/` : '');
-
-  const run = async (e: FormEvent) => {
-    e.preventDefault();
-    setCheck(null);
-    setChecking(true);
-    try {
-      const result = await api<InstallCheckResponse>('POST', `/projects/${project.id}/install-check`, { url: value });
-      setCheck(result);
-      if (result.installed) onChange((await api<ProjectResponse>('GET', `/projects/${project.id}`)).project);
-    } catch (err) {
-      setCheck({ installed: false, reason: errorText(err, 'The check did not finish. Try again.') });
-    } finally {
-      setChecking(false);
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-3">
-      <form onSubmit={run} className="flex flex-wrap items-end gap-2">
-        <div className="flex min-w-56 flex-1 flex-col gap-2">
-          <Label htmlFor="check-url">Staging page URL</Label>
-          <Input id="check-url" type="url" required value={value} onChange={(e) => setUrl(e.target.value)} />
-        </div>
-        <Button type="submit" variant="outline" disabled={checking} aria-busy={checking}>
-          {checking && <Loader2Icon data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />}
-          {checking ? 'Checking…' : 'Check'}
-        </Button>
-      </form>
-      {check &&
-        (check.installed ? (
-          <Alert>
-            <CircleCheckIcon />
-            <AlertTitle>The snippet is installed</AlertTitle>
-            <AlertDescription>Open the site to comment, or share the link with your reviewers.</AlertDescription>
-          </Alert>
-        ) : (
-          <Alert variant="destructive">
-            <CircleXIcon />
-            <AlertTitle>Could not find the snippet</AlertTitle>
-            <AlertDescription>{check.reason}</AlertDescription>
-          </Alert>
-        ))}
+    <div className="flex flex-col gap-4">
+      <SnippetField site={project} />
+      {project.allowedHosts.length > 0 && (
+        <InstallCheckStatus
+          site={project}
+          check={check}
+          action={
+            <Button type="button" variant={isInstalled(project) ? 'outline' : 'default'} disabled={checking} aria-busy={checking} onClick={run}>
+              {isInstalled(project) ? 'Check again' : 'Check installation'}
+            </Button>
+          }
+        />
+      )}
     </div>
   );
 }
@@ -251,19 +219,16 @@ export function FirstSteps({ project, onChange, onShare }: ProjectProps & { onSh
       </CardHeader>
       <CardContent>
         <ol className="flex flex-col gap-4">
-          <Step n={1} done={hasHost} title="Add the staging address" description="The widget works only on the addresses you list. Leave the live one out, and its visitors never see it.">
+          <Step n={1} done={hasHost} title="Add the URL address" description="The widget works only on the addresses listed here.">
             <HostsField project={project} onChange={onChange} />
           </Step>
-          <Step n={2} done={false} title="Paste the snippet" description="Put it in the head code of the whole site, then publish to staging.">
-            <SnippetField project={project} />
+          <Step n={2} done={false} title="Paste the code" description={INSTALL_TEXT}>
+            <InstallCode project={project} onChange={onChange} />
             {hasHost && (
-              <>
-                <p className="flex items-center gap-2 text-muted-foreground" role="status">
-                  <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                  Waiting for the widget. Open the published site and this page updates by itself.
-                </p>
-                <InstallCheck project={project} onChange={onChange} />
-              </>
+              <p className="flex items-center gap-2 text-muted-foreground" role="status">
+                <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                Waiting for the widget. Open the published site and this page updates by itself.
+              </p>
             )}
           </Step>
           <Step n={3} done={false} title="Share the link" description="Reviewers need no account, only a name and an email.">
