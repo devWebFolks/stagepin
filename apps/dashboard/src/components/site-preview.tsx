@@ -14,12 +14,14 @@ export function forgetPreviews(): void {
 
 /**
  * How the site looks: the newest screenshot that came with a comment, loaded when the card
- * scrolls into view. Without one, a drawn page with a pin on it.
+ * scrolls into view. Without one, the site's sharing picture, and without that a drawn page
+ * with a pin on it.
  */
 export function SitePreview({ site, className }: { site: ProjectDTO; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const id = site.previewCommentId ?? null;
   const [loaded, setLoaded] = useState<{ id: string; url: string } | null>(null);
+  const [broken, setBroken] = useState(false);
   const url = id ? (pictures.get(id) ?? (loaded?.id === id ? loaded.url : null)) : null;
 
   useEffect(() => {
@@ -50,7 +52,22 @@ export function SitePreview({ site, className }: { site: ProjectDTO; className?:
 
   return (
     <div ref={ref} className={cn('overflow-hidden bg-accent', className)} aria-hidden="true">
-      {url ? <img src={url} alt="" draggable={false} className="size-full object-cover object-left-top" /> : <DrawnPage />}
+      {url ? (
+        <img src={url} alt="" draggable={false} className="size-full object-cover object-left-top" />
+      ) : site.previewImageUrl && !broken ? (
+        // The site's own sharing picture, until a comment brings a screenshot.
+        <img
+          src={site.previewImageUrl}
+          alt=""
+          draggable={false}
+          referrerPolicy="no-referrer"
+          loading="lazy"
+          onError={() => setBroken(true)}
+          className="size-full object-cover"
+        />
+      ) : (
+        <DrawnPage />
+      )}
     </div>
   );
 }

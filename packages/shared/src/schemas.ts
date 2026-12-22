@@ -423,6 +423,8 @@ export type ProjectDTO = {
    * first. Null when no comment has one, absent from an older API.
    */
   previewCommentId?: string | null;
+  /** The site's own sharing picture (og:image), read when the install is checked. */
+  previewImageUrl?: string | null;
   createdAt: string;
   /** 'owner': a project of the caller's workspace. 'member': the caller was invited into it. */
   role: ProjectRole;

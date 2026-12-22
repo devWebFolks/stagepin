@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { findPreviewImage } from '../preview-image';
 import {
   ConnectSlackSchema,
   CreateProjectSchema,
@@ -94,6 +95,8 @@ dashboardRoutes.post('/projects/:id/install-check', async (c) => {
     return c.json<InstallCheckResponse>({ installed: false, reason: 'The page did not open. Check the address.' });
   }
   const hasKey = new RegExp(`data-project=["']${project.publicKey}["']`).test(html);
+  const picture = findPreviewImage(html, target);
+  if (picture) await c.env.DB.prepare('UPDATE projects SET preview_image_url = ? WHERE id = ?').bind(picture, project.id).run();
   if (hasKey) await markWidgetSeen(c.env, project.id);
   return c.json<InstallCheckResponse>(
     hasKey ? { installed: true } : { installed: false, reason: 'It is not on that page. Publish the site after you paste it, then check again.' },

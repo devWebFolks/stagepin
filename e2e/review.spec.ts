@@ -62,13 +62,12 @@ test('a new project shows the steps until the widget starts on its staging host'
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('button', { name: 'New site' }).click();
   await page.getByLabel('Site name').fill('Fresh site');
-  await page.getByRole('button', { name: 'Create site' }).click();
+  await page.getByLabel('Staging address').fill('https://localhost/');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'I’ll do it later' }).click();
 
   await expect(page.getByRole('heading', { name: '3 steps to the first comment' })).toBeVisible();
   await expect(page.getByText('Not installed yet')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Get the link' })).toBeDisabled();
-  await page.getByLabel('Add a staging address').fill('https://localhost/');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByTestId('hosts')).toContainText('localhost');
   await expect(page.getByText(/Waiting for the widget/)).toBeVisible();
 

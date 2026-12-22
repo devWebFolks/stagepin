@@ -85,7 +85,7 @@ test('without sites the page offers the first one', async () => {
   await shot('sites-empty-320');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: 'New site' }).click();
-  await expect(page.getByRole('dialog', { name: 'New site' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Add a site' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
@@ -144,12 +144,29 @@ test('search, order and the view', async () => {
   await view.getByRole('button', { name: 'Grid' }).click();
 });
 
-test('a new site can start with its staging address', async () => {
+test('a new site takes a name and its staging address, then shows the code to paste and checks for it', async () => {
   await page.getByRole('button', { name: 'New site' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a site' });
+  await expect(dialog.getByText('Step 1 of 2')).toBeVisible();
+  await expect(dialog.getByRole('radio', { name: /Code in the head/ })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: /Chrome extension/ })).toBeDisabled();
+  await expect(dialog.getByRole('radio', { name: /Upload the site/ })).toBeDisabled();
   await page.getByLabel('Site name').fill('Fjord Travel');
+  // The address is required: without it the dialog says what to enter.
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await expect(dialog.getByText('Enter the address, such as acme.webflow.io')).toBeVisible();
   await page.getByLabel('Staging address').fill('https://fjord-travel.webflow.io/');
   await shot('site-new');
-  await page.getByRole('button', { name: 'Create site' }).click();
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+
+  const install = page.getByRole('dialog', { name: 'Paste the code' });
+  await expect(install.getByText('Step 2 of 2')).toBeVisible();
+  await expect(install.getByTestId('snippet')).toContainText('data-project=');
+  await expect(install).toContainText('fjord-travel.webflow.io');
+  await install.getByRole('button', { name: 'Check installation' }).click();
+  await expect(install.getByRole('status')).toContainText('Not found yet');
+  await shot('site-new-code');
+  await install.getByRole('button', { name: 'I’ll do it later' }).click();
   await expect(page.getByRole('heading', { name: '3 steps to the first comment' })).toBeVisible();
   await expect(page.getByTestId('hosts')).toContainText('fjord-travel.webflow.io');
   await shot('site-first-steps');
