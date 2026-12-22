@@ -47,8 +47,9 @@ export function slackMessage(alert: SlackCommentAlert, dashboardUrl: string): { 
 }
 
 /** Posts one payload to a Slack Incoming Webhook. Throws with a short reason when Slack refuses it. */
-async function post(webhookUrl: string, payload: unknown): Promise<void> {
-  const res = await fetch(webhookUrl, {
+async function post(env: Env, webhookUrl: string, payload: unknown): Promise<void> {
+  const url = env.SLACK_HOOKS_ORIGIN ? webhookUrl.replace('https://hooks.slack.com', env.SLACK_HOOKS_ORIGIN) : webhookUrl;
+  const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -65,7 +66,7 @@ async function deliver(env: Env, alert: SlackCommentAlert): Promise<void> {
   try {
     const webhookUrl = await slackWebhookFor(env, alert.projectId);
     if (!webhookUrl) return;
-    await post(webhookUrl, { ...slackMessage(alert, env.DASHBOARD_URL), unfurl_links: false, unfurl_media: false });
+    await post(env, webhookUrl, { ...slackMessage(alert, env.DASHBOARD_URL), unfurl_links: false, unfurl_media: false });
   } catch (error) {
     console.error('[slack] alert failed', error);
   }
@@ -81,9 +82,9 @@ export function notifySlack(env: Env, alert: SlackCommentAlert): void {
 }
 
 /** Sends a test message, so people see right away whether the webhook works. Throws on failure. */
-export async function sendSlackTest(webhookUrl: string, projectName: string): Promise<void> {
+export async function sendSlackTest(env: Env, webhookUrl: string, projectName: string): Promise<void> {
   const name = escape(oneLine(projectName));
-  await post(webhookUrl, {
+  await post(env, webhookUrl, {
     text: `${BRAND.name} is connected: new comments on ${oneLine(projectName)} will show up here.`,
     blocks: [
       { type: 'section', text: { type: 'mrkdwn', text: `:white_check_mark: *${BRAND.name} is connected.* New comments and replies on *${name}* will show up here.` } },

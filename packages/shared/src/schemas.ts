@@ -574,10 +574,22 @@ export const SlackWebhookUrlSchema = z
   .max(500)
   .regex(/^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]+$/, 'Paste a Slack Incoming Webhook URL (https://hooks.slack.com/services/…)');
 export const ConnectSlackSchema = z.object({ webhookUrl: SlackWebhookUrlSchema });
+/** What Slack sends back after "Connect Slack": a one-time code and our own signed state. */
+export const ConnectSlackOAuthSchema = z.object({ code: z.string().min(1).max(500), state: z.string().min(1).max(2000) });
+/** Where the browser goes to pick a Slack workspace and channel. */
+export type SlackAuthorizeResponse = { url: string };
 /** One connected notification channel; the secret itself never leaves the API. */
 export type NotificationChannelDTO = { connected: boolean; hint: string | null; connectedAt: string | null };
+export type SlackChannelDTO = NotificationChannelDTO & {
+  /** The Slack channel, e.g. `#design`. Null for a webhook pasted by hand: Slack does not say where it posts. */
+  channel: string | null;
+  /** The Slack workspace's name, when Slack told us. */
+  team: string | null;
+  /** True when the server has the Slack app's keys; otherwise people paste a webhook. */
+  oneClick: boolean;
+};
 /** Dashboard: notification settings of a project. More channels (email, ...) are added here later. */
-export type ProjectNotificationsResponse = { slack: NotificationChannelDTO };
+export type ProjectNotificationsResponse = { slack: SlackChannelDTO };
 
 // ---- Team: project members and invite links ----
 

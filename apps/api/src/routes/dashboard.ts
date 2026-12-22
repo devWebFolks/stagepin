@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { findPreviewImage } from '../preview-image';
 import {
+  ConnectSlackOAuthSchema,
   ConnectSlackSchema,
   CreateProjectSchema,
   CreateReviewLinkSchema,
@@ -21,6 +22,7 @@ import {
   type ProjectsResponse,
   type ReviewLinkDTO,
   type ReviewLinksResponse,
+  type SlackAuthorizeResponse,
   sitesIncludeHost,
   sitesMatchUrl,
 } from '@stagepin/shared/schemas';
@@ -28,6 +30,7 @@ import { memberSession, requireSession } from '../auth';
 import { listProjectCommentRows, loadThread, updateRootComment } from '../comments';
 import { deleteComments } from '../deletion';
 import { sendSlackTest } from '../slack';
+import { exchangeSlackCode, slackAppEnabled, slackAuthorizeUrl, slackStateMatches } from '../slack-oauth';
 import { imagePosition, sendImage } from '../uploads';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env, SessionUser } from '../env';
@@ -287,12 +290,43 @@ dashboardRoutes.post('/projects/:id/notifications/slack', async (c) => {
   const project = await requireOwnerProject(c.env, user, param(c, 'id'));
   const { webhookUrl } = parse(ConnectSlackSchema, await readJson(c));
   try {
-    await sendSlackTest(webhookUrl, project.name);
+    await sendSlackTest(c.env, webhookUrl, project.name);
   } catch (error) {
     console.error('[slack] test on connect failed', error);
     throw new ApiFailure('validation', 'Slack did not accept a test message. Check the webhook URL and try again.');
   }
   await saveSlackWebhook(c.env, project.id, webhookUrl, user.userId);
+  return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
+});
+
+// One-click connect, step 1: the dashboard asks where to send the browser. Slack then shows
+// its own screen, where people pick the workspace and the channel.
+dashboardRoutes.post('/projects/:id/notifications/slack/authorize', async (c) => {
+  const user = await session(c);
+  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  if (!slackAppEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Slack is not set up yet');
+  return c.json<SlackAuthorizeResponse>({ url: await slackAuthorizeUrl(c.env, project.id, user.userId) });
+});
+
+// Step 2: Slack sent the browser back to the dashboard with a one-time code. The state must
+// come from the same person and site, so nobody can connect somebody else's channel to theirs.
+dashboardRoutes.post('/projects/:id/notifications/slack/oauth', async (c) => {
+  const user = await session(c);
+  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  if (!slackAppEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Slack is not set up yet');
+  const { code, state } = parse(ConnectSlackOAuthSchema, await readJson(c));
+  if (!(await slackStateMatches(c.env, state, project.id, user.userId))) {
+    throw new ApiFailure('validation', 'This Slack connection expired. Try again.');
+  }
+  let hook;
+  try {
+    hook = await exchangeSlackCode(c.env, code);
+    await sendSlackTest(c.env, hook.webhookUrl, project.name);
+  } catch (error) {
+    console.error('[slack] one-click connect failed', error);
+    throw new ApiFailure('validation', 'Slack did not finish connecting. Try again.');
+  }
+  await saveSlackWebhook(c.env, project.id, hook.webhookUrl, user.userId, hook.place);
   return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
 });
 
@@ -302,7 +336,7 @@ dashboardRoutes.post('/projects/:id/notifications/slack/test', async (c) => {
   const webhookUrl = await slackWebhookFor(c.env, project.id);
   if (!webhookUrl) throw new ApiFailure('validation', 'Slack is not connected');
   try {
-    await sendSlackTest(webhookUrl, project.name);
+    await sendSlackTest(c.env, webhookUrl, project.name);
   } catch (error) {
     console.error('[slack] test failed', error);
     throw new ApiFailure('validation', 'Slack did not accept the test message. The webhook may have been removed in Slack.');

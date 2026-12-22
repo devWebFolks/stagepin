@@ -15,6 +15,7 @@ import { ProjectPage } from './pages/Project';
 import { WidgetAuth } from './pages/WidgetAuth';
 import { InvitePage } from './pages/Invite';
 import { OpenLink } from './pages/OpenLink';
+import { SlackCallback } from './pages/SlackCallback';
 import { AppSidebar, type Place, type SiteTab } from '@/components/app-sidebar';
 import { Logo } from '@/components/logo';
 import { forgetPreviews } from '@/components/site-preview';
@@ -102,6 +103,9 @@ function App() {
     const next = NextPathSchema.safeParse(new URLSearchParams(location.search).get('next'));
     return <SignIn {...(next.success ? { next: next.data } : {})} />;
   }
+
+  // Back from Slack's consent screen, with the answer in the address.
+  if (path === '/slack/callback') return <SlackCallback />;
 
   const signOut = async () => {
     await api('POST', '/auth/logout').catch(() => {});

@@ -33,6 +33,14 @@ export type Env = {
   /** Test-only overrides of Google's endpoints (a fake Google in the API tests). */
   GOOGLE_AUTH_URL?: string;
   GOOGLE_TOKEN_URL?: string;
+  /** The Stagepin Slack app ("Connect Slack"). Both must be set, otherwise people paste a webhook. */
+  SLACK_CLIENT_ID?: string;
+  /** Kept only in Supabase secrets, never in the repo. */
+  SLACK_CLIENT_SECRET?: string;
+  /** Test-only overrides of Slack's endpoints (a fake Slack in the tests). */
+  SLACK_AUTH_URL?: string;
+  SLACK_TOKEN_URL?: string;
+  SLACK_HOOKS_ORIGIN?: string;
   /** Shared secret the database cron sends to run the daily retention job. */
   CRON_SECRET?: string;
   /** Keeps background work (Slack alerts) alive after the response is sent, where the runtime allows it. */

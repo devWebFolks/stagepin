@@ -19,7 +19,7 @@ describe('project notifications', () => {
   it('starts with Slack disconnected', async () => {
     const res = await dash('GET', path(), owner);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ slack: { connected: false, hint: null, connectedAt: null } });
+    expect(res.body).toEqual({ slack: { connected: false, hint: null, connectedAt: null, channel: null, team: null, oneClick: true } });
   });
 
   it('accepts only Slack Incoming Webhook URLs', async () => {

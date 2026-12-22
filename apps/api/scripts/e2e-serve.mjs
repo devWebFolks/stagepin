@@ -46,6 +46,12 @@ const child = spawn(process.execPath, [outfile], {
     GOOGLE_CLIENT_SECRET: 'test-google-secret',
     GOOGLE_AUTH_URL: 'http://localhost:8799/auth',
     GOOGLE_TOKEN_URL: 'http://localhost:8799/token',
+    // Fake Slack used by test/slack-connect.test.ts and e2e/slack.spec.ts (they start it on this port).
+    SLACK_CLIENT_ID: 'test-slack-client',
+    SLACK_CLIENT_SECRET: 'test-slack-secret',
+    SLACK_AUTH_URL: 'http://localhost:8798/authorize',
+    SLACK_TOKEN_URL: 'http://localhost:8798/token',
+    SLACK_HOOKS_ORIGIN: 'http://localhost:8798',
   },
 });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => child.kill(sig));
