@@ -128,6 +128,31 @@ export async function findSession(env: Env, authorization: string | undefined): 
   return { sessionId: row.session_id, userId: row.user_id, email: row.email, workspaceId: row.workspace_id };
 }
 
+/**
+ * The signed-in person, checked to be on the team of the site: their own workspace's or one
+ * they were invited into. One query, for routes that need nothing else about the site.
+ */
+export async function requireSiteSession(env: Env, authorization: string | undefined, projectId: string): Promise<SessionUser> {
+  const token = bearer(authorization);
+  const row =
+    token &&
+    (await env.DB.prepare(
+      `SELECT sessions.id AS session_id, users.id AS user_id, users.email AS email, wm.workspace_id AS workspace_id,
+              EXISTS (SELECT 1 FROM projects
+                       WHERE projects.id = ? AND (projects.workspace_id = wm.workspace_id
+                          OR projects.id IN (SELECT project_id FROM project_members WHERE user_id = users.id))) AS allowed
+         FROM sessions
+         JOIN users ON users.id = sessions.user_id
+         JOIN workspace_members wm ON wm.user_id = users.id AND wm.role = 'owner'
+        WHERE sessions.token_hash = ? AND sessions.expires_at > ?`,
+    )
+      .bind(projectId, await sha256Hex(token), new Date().toISOString())
+      .first<{ session_id: string; user_id: string; email: string; workspace_id: string; allowed: boolean }>());
+  if (!row) throw new ApiFailure('unauthorized', 'Sign in required');
+  if (!row.allowed) throw new ApiFailure('forbidden', 'You have no access to this site');
+  return { sessionId: row.session_id, userId: row.user_id, email: row.email, workspaceId: row.workspace_id };
+}
+
 export async function requireSession(env: Env, authorization: string | undefined): Promise<SessionUser> {
   const user = await findSession(env, authorization);
   if (!user) throw new ApiFailure('unauthorized', 'Sign in required');

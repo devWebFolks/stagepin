@@ -1,3 +1,4 @@
+import { inRegion } from '@stagepin/shared/region';
 import type {
   ApiError,
   CreateReplyResponse,
@@ -60,7 +61,7 @@ export class WidgetApi {
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
     let res: Response;
     try {
-      res = await fetch(`${this.baseUrl}/v1${path}`, { method, headers, body, credentials: 'omit' });
+      res = await fetch(inRegion(`${this.baseUrl}/v1${path}`, __API_REGION__), { method, headers, body, credentials: 'omit' });
     } catch {
       throw new WidgetApiError('network', 'Network error');
     }

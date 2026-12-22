@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CheckIcon, CircleCheckIcon, GlobeIcon, Loader2Icon, PlusIcon, Share2Icon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
+import { watchLive } from '@stagepin/shared/live';
 import {
   normalizeHost,
   type InstallCheckResponse,
@@ -50,13 +51,11 @@ export function useInstallWatch(project: ProjectDTO | null, onChange: (p: Projec
     const quietly = (job: () => Promise<void>) => void job().catch(() => undefined);
     const onFocus = () => quietly(look);
     quietly(look);
-    const timer = setInterval(() => {
-      if (!document.hidden) quietly(refresh);
-    }, POLL_MS);
+    const stop = watchLive(refresh, POLL_MS);
     window.addEventListener('focus', onFocus);
     return () => {
       alive = false;
-      clearInterval(timer);
+      stop();
       window.removeEventListener('focus', onFocus);
     };
   }, [waiting, id, host]);

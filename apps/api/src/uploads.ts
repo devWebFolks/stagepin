@@ -78,7 +78,8 @@ export async function sendImage(c: Ctx, key: string | null | undefined): Promise
   if (!object) throw new ApiFailure('validation', 'No such image');
   return c.body(object.body, 200, {
     'Content-Type': object.contentType,
-    'Cache-Control': 'private, max-age=3600',
+    // The image behind an address never changes, so the browser need not ask again.
+    'Cache-Control': 'private, max-age=604800, immutable',
     'X-Content-Type-Options': 'nosniff',
   });
 }

@@ -5,6 +5,8 @@ import { dirname, join } from 'node:path';
 
 const watch = process.argv.includes('--watch');
 const apiUrl = process.env.STAGEPIN_API_URL ?? 'http://localhost:8787';
+// Where the database is; empty lets Supabase pick the region.
+const apiRegion = process.env.STAGEPIN_API_REGION ?? '';
 const dashboardUrl = process.env.STAGEPIN_DASHBOARD_URL ?? 'http://localhost:5173';
 const shadowMode = process.env.STAGEPIN_SHADOW_MODE === 'open' ? 'open' : 'closed';
 // M3 spike: one-click tab capture. Off by default; dead code is dropped when off.
@@ -43,6 +45,7 @@ const options = {
   legalComments: 'none',
   define: {
     __API_URL__: JSON.stringify(apiUrl),
+    __API_REGION__: JSON.stringify(apiRegion),
     __DASHBOARD_URL__: JSON.stringify(dashboardUrl),
     __SHADOW_MODE__: JSON.stringify(shadowMode),
     __SCREENSHOT_SPIKE__: JSON.stringify(screenshotSpike),

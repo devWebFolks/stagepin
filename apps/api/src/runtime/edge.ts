@@ -23,7 +23,9 @@ function required(name: string): string {
 const sql = postgres(required('SUPABASE_DB_URL'), {
   prepare: false,
   max: 3,
-  idle_timeout: 20,
+  // Longer than the gap between two background refreshes of an open page: a new connection
+  // costs several round trips, so it should outlive the wait for the next request.
+  idle_timeout: 90,
   types: {
     // COUNT(*) and other int8 values as numbers.
     int8: { to: 20, from: [20], serialize: (x: number) => String(x), parse: (x: string) => Number(x) },

@@ -86,8 +86,10 @@ widgetRoutes.post('/widget/boot', async (c) => {
     return c.json<BootResponse>({ enabled: false });
   }
   // The dashboard shows this as "Installed"; the widget must start even if the write fails.
-  await markWidgetSeen(c.env, project.id).catch((err) => console.error('[boot] last seen', err));
-  const needsPreview = await siteNeedsPreview(c, project.id).catch(() => false);
+  const [needsPreview] = await Promise.all([
+    siteNeedsPreview(c, project.id).catch(() => false),
+    markWidgetSeen(c.env, project.id).catch((err) => console.error('[boot] last seen', err)),
+  ]);
   return c.json<BootResponse>({ enabled: true, projectName: project.name, autoScreenshot: project.autoScreenshot, needsPreview });
 });
 

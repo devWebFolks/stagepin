@@ -7,7 +7,7 @@ import {
   type InvitePreviewResponse,
   type ProjectTeamResponse,
 } from '@stagepin/shared/schemas';
-import { requireSession } from '../auth';
+import { requireSession, requireSiteSession } from '../auth';
 import { nowIso, sha256Hex } from '../crypto';
 import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
@@ -23,9 +23,8 @@ const param = (c: Ctx, name: string) => c.req.param(name) ?? '';
 
 // Everyone on the project sees who else is on it; a member sees only the invites they sent.
 teamRoutes.get('/projects/:id/team', async (c) => {
-  const user = await session(c);
-  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
-  return c.json<ProjectTeamResponse>(await loadTeam(c.env, user.userId, project.id));
+  const user = await requireSiteSession(c.env, c.req.header('Authorization'), param(c, 'id'));
+  return c.json<ProjectTeamResponse>(await loadTeam(c.env, user.userId, param(c, 'id')));
 });
 
 // Anyone on the project invites by email; a link for nobody in particular is the owner's to make.

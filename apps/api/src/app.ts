@@ -1,4 +1,5 @@
 import { Hono, type MiddlewareHandler } from 'hono';
+import { etag, RETAINED_304_HEADERS } from 'hono/etag';
 import type { AppEnv } from './env';
 import { sha256Hex } from './crypto';
 import { runDigest } from './digest';
@@ -42,7 +43,8 @@ app.options('/*', async (c) => {
   }
   c.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
   c.header('Access-Control-Allow-Headers', 'Authorization, Content-Type');
-  c.header('Access-Control-Max-Age', '600');
+  // Every preflight is a function call of its own. Browsers keep the answer for up to two hours.
+  c.header('Access-Control-Max-Age', '7200');
   return c.body(null, 204);
 });
 
@@ -52,6 +54,19 @@ app.use('/projects/*', dashboardOnly);
 app.use('/widget/member-token', dashboardOnly);
 app.use('/invites/*', dashboardOnly);
 app.use('/open-link', dashboardOnly);
+
+/**
+ * Lists that open pages ask for again and again: an unchanged one is answered with an empty
+ * 304, and the browser shows its own copy. It still asks every time, with its own token.
+ */
+const revalidated: MiddlewareHandler<AppEnv> = async (c, next) => {
+  await next();
+  if (c.req.method === 'GET' && c.res.ok) c.header('Cache-Control', 'private, no-cache');
+};
+const unchanged = etag({ retainedHeaders: [...RETAINED_304_HEADERS, 'access-control-allow-origin', 'access-control-allow-credentials'] });
+for (const path of ['/projects', '/projects/:id/comments', '/projects/:id/comments/:commentId', '/projects/:id/team', '/comments']) {
+  app.use(path, unchanged, revalidated);
+}
 
 /** Scheduled jobs are called by GitHub Actions with a shared secret. */
 const cronOnly: MiddlewareHandler<AppEnv> = async (c, next) => {

@@ -414,11 +414,11 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
  * resolved goes too, unless `keepReview` takes a resolve back.
  */
 export function reopenStatement(env: Env, id: string, keepReview: boolean) {
-  const review = keepReview ? '' : ', review_by = NULL, review_at = NULL';
-  return env.DB.prepare(
-    `UPDATE comments SET status = 'open', resolved_by = NULL, resolved_by_guest = NULL, resolved_at = NULL${review} WHERE id = ?`,
-  ).bind(id);
+  return env.DB.prepare(`UPDATE comments SET ${reopenSet(keepReview)} WHERE id = ?`).bind(id);
 }
+
+const reopenSet = (keepReview: boolean) =>
+  `status = 'open', resolved_by = NULL, resolved_by_guest = NULL, resolved_at = NULL${keepReview ? '' : ', review_by = NULL, review_at = NULL'}`;
 
 /** Puts an open thread in review or takes it out. Who did it first stays on record. */
 export function reviewStatement(env: Env, id: string, userId: string, on: boolean) {
@@ -430,35 +430,49 @@ export function reviewStatement(env: Env, id: string, userId: string, on: boolea
 }
 
 /**
- * Dashboard actions on a root comment: resolve or reopen, put in review (same effect as in the widget).
- * Returns false when the project has no such root comment.
+ * Dashboard actions on root comments: resolve or reopen, put in review (same effect as in the
+ * widget). A fixed number of statements however many comments there are; ids the project does
+ * not have are skipped.
  */
-export async function updateRootComment(
+export async function updateRootComments(
   env: Env,
   projectId: string,
-  id: string,
+  ids: string[],
   userId: string,
   input: { status?: CommentStatus | undefined; inReview?: boolean | undefined },
-): Promise<boolean> {
-  const row = await env.DB.prepare(
-    'SELECT status FROM comments WHERE id = ? AND project_id = ? AND parent_id IS NULL',
-  )
-    .bind(id, projectId)
-    .first<{ status: CommentStatus }>();
-  if (!row) return false;
+): Promise<void> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return;
+  const where = `project_id = ? AND parent_id IS NULL AND id IN (${unique.map(() => '?').join(', ')})`;
+  const now = new Date().toISOString();
   const statements = [];
-  if (input.status === 'resolved' && row.status !== 'resolved') {
+  if (input.status === 'resolved') {
     statements.push(
-      env.DB.prepare("UPDATE comments SET status = 'resolved', resolved_by = ?, resolved_at = ? WHERE id = ?").bind(
+      env.DB.prepare(`UPDATE comments SET status = 'resolved', resolved_by = ?, resolved_at = ? WHERE ${where} AND status <> 'resolved'`).bind(
         userId,
-        new Date().toISOString(),
-        id,
+        now,
+        projectId,
+        ...unique,
       ),
     );
-  } else if (input.status === 'open' && row.status !== 'open') {
-    statements.push(reopenStatement(env, id, input.inReview === true));
+  } else if (input.status === 'open') {
+    statements.push(
+      env.DB.prepare(`UPDATE comments SET ${reopenSet(input.inReview === true)} WHERE ${where} AND status <> 'open'`).bind(projectId, ...unique),
+    );
   }
-  if (input.inReview !== undefined) statements.push(reviewStatement(env, id, userId, input.inReview));
+  if (input.inReview === true) {
+    statements.push(
+      env.DB.prepare(`UPDATE comments SET review_by = ?, review_at = ? WHERE ${where} AND status = 'open' AND review_at IS NULL`).bind(
+        userId,
+        now,
+        projectId,
+        ...unique,
+      ),
+    );
+  } else if (input.inReview === false) {
+    statements.push(
+      env.DB.prepare(`UPDATE comments SET review_by = NULL, review_at = NULL WHERE ${where} AND status = 'open'`).bind(projectId, ...unique),
+    );
+  }
   if (statements.length > 0) await env.DB.batch(statements);
-  return true;
 }
