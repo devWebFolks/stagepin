@@ -49,6 +49,13 @@ jobs:
           DASHBOARD_BASE: ${{ env.BASE }}
           VITE_API_URL: ${{ env.API_URL }}
           VITE_WIDGET_URL: ${{ env.DASHBOARD_URL }}/review.js
+      - name: Build Chrome extension
+        working-directory: apps/extension
+        run: node build.mjs && cd dist && zip -qr ../stagepin-extension.zip .
+        env:
+          STAGEPIN_API_URL: ${{ env.API_URL }}
+          STAGEPIN_DASHBOARD_URL: ${{ env.DASHBOARD_URL }}
+          STAGEPIN_SHADOW_MODE: closed
       - name: Assemble site
         run: |
           mkdir -p site
@@ -57,6 +64,7 @@ jobs:
           cp apps/widget/dist/review-capture.js site/review-capture.js
           cp apps/widget/dist/review-heic.js site/review-heic.js
           cp apps/widget/dist/review-share.js site/review-share.js
+          cp apps/extension/stagepin-extension.zip site/stagepin-extension.zip
           # GitHub Pages has no SPA routing: serve the app for unknown paths too.
           cp site/index.html site/404.html
           touch site/.nojekyll

@@ -15,6 +15,7 @@ The full MVP spec is in `Stagepin — MVP spec for Claude Code.md`. Work proceed
 - M3 adds: candidate-search fallback in anchor resolution, detached and hidden states, `fixtures/webflow-cms` (switches `?order=`, `?remove=work`, `?redesign=1` stand in for a CMS republish), `fixtures/spa` with single-page navigation, focus traps in the panel and composer, mobile tap polish, a budget check for globals and host CSS, and the one-click screenshot spike (`docs/spike-one-click-screenshot.md`, flag `STAGEPIN_SCREENSHOT_SPIKE=1`).
 - `apps/widget` — `review.js` (Preact, closed Shadow DOM, ~19 KB gzip): renders nothing without a session; `?review=` → guest session; name prompt on the first comment; `?stagepin=signin` or `__stagepin.signIn()` → dashboard popup for members.
 - `apps/dashboard` — React + Vite: sign-in, projects, setup (hosts, snippet, install check), review links, `/widget-auth` popup.
+- `apps/extension` — Chrome extension (Manifest V3): runs the same widget on a site without the head script, for the team. Holds its own copy of the widget, built with `__EXTENSION__` on; takes the list of sites from the signed-in dashboard; asks Chrome for access to one site at a time. Load `apps/extension/dist` at `chrome://extensions` with Developer mode on; Pages also serves it as `stagepin-extension.zip`.
 - `fixtures/plain`, `e2e/` (Playwright), `apps/api/test` (black-box authorization tests).
 
 ## Run locally

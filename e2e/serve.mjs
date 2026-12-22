@@ -8,11 +8,16 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const fixtures = join(root, 'fixtures');
 const widgetDist = join(root, 'apps/widget/dist');
 const port = Number(process.env.FIXTURES_PORT ?? 5174);
+// /strict/ is /plain/ on a site nobody could add the script to: no snippet, and a policy that
+// blocks foreign scripts, requests and images. For the Chrome extension.
+const STRICT_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'";
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', 'http://localhost');
+    const strict = url.pathname.startsWith('/strict/');
+    if (strict) url.pathname = url.pathname.replace('/strict/', '/plain/');
     let file;
     if (/^\/review(-capture|-heic|-share)?\.js$/.test(url.pathname)) {
       file = join(widgetDist, url.pathname.slice(1));
@@ -23,8 +28,13 @@ createServer(async (req, res) => {
       if (url.pathname.startsWith('/spa/') && !(await stat(file).catch(() => null))) file = join(fixtures, 'spa');
       if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
     }
-    const body = await readFile(file);
-    res.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
+    let body = await readFile(file);
+    if (strict) body = String(body).replace(/<script[^>]*data-project[^>]*><\/script>/g, '').replaceAll('/plain/', '/strict/');
+    res.writeHead(200, {
+      'Content-Type': types[extname(file)] ?? 'application/octet-stream',
+      'Cache-Control': 'no-store',
+      ...(strict ? { 'Content-Security-Policy': STRICT_CSP } : {}),
+    });
     res.end(body);
   } catch {
     res.writeHead(404).end('Not found');

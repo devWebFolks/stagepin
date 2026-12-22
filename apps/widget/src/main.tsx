@@ -49,6 +49,8 @@ function watchNavigation(onChange: () => void): void {
     };
   }
   window.addEventListener('popstate', check);
+  // An extension cannot see the page's own calls to history, only this event.
+  if (__EXTENSION__) window.navigation?.addEventListener('currententrychange', check);
 }
 
 class Widget {
@@ -156,8 +158,7 @@ class Widget {
   }
 }
 
-async function boot(script: HTMLScriptElement | null): Promise<void> {
-  const projectKey = script?.dataset.project;
+async function boot(projectKey: string | undefined): Promise<void> {
   if (!projectKey) return;
 
   const api = new WidgetApi(__API_URL__, projectKey);
@@ -210,7 +211,8 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
     widget.showSignIn();
   } else if (session && comments) {
     widget.showApp(session, comments);
-  } else if (wantsSignIn) {
+  } else if (wantsSignIn || __EXTENSION__) {
+    // Whoever turned the extension on here wants to comment: no need for ?stagepin=signin.
     widget.showSignIn();
   }
   // Otherwise: no session, render nothing.
@@ -219,9 +221,9 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
 function start() {
   if (window.__stagepin) return; // embedded twice
   window.__stagepin = { version: VERSION, signIn: () => {} };
-  const script = findScript();
+  const projectKey = __EXTENSION__ ? window.__stagepinProject : findScript()?.dataset.project;
   const run = () => {
-    boot(script).catch(() => {
+    boot(projectKey).catch(() => {
       // Never break the host page: boot failures leave the page untouched.
     });
   };

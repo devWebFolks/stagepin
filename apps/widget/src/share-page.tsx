@@ -211,9 +211,16 @@ function Share({ ask, who, link, failed, viewers }: ShareProps) {
           <h3>Link for reviewers</h3>
         </>
       )}
-      <p class="access">Anyone with the link can see the comments and add their own. No account needed.</p>
-      <CopyRow label="Review link" value={link} action="Copy link" primary={!ask} placeholder={failed ? '' : 'Loading…'} />
-      {failed && (
+      {__EXTENSION__ ? (
+        // Without the head script the link opens a site with no widget on it.
+        <p class="access">This site has no script, so only your team sees comments here, each with the extension. Add the script to share a link with anyone.</p>
+      ) : (
+        <>
+          <p class="access">Anyone with the link can see the comments and add their own. No account needed.</p>
+          <CopyRow label="Review link" value={link} action="Copy link" primary={!ask} placeholder={failed ? '' : 'Loading…'} />
+        </>
+      )}
+      {failed && !__EXTENSION__ && (
         <p class="error" role="alert">
           Could not get the link. Close this and try again.
         </p>

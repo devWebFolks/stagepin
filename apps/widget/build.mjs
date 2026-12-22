@@ -31,6 +31,8 @@ const options = {
     __DASHBOARD_URL__: JSON.stringify(dashboardUrl),
     __SHADOW_MODE__: JSON.stringify(shadowMode),
     __SCREENSHOT_SPIKE__: JSON.stringify(screenshotSpike),
+    // apps/extension builds its own copy with this on.
+    __EXTENSION__: 'false',
   },
   logLevel: 'info',
 };
