@@ -58,7 +58,8 @@ test('a developer opens the link, signs in and joins that project', async () => 
   const join = await teammate.newPage();
   await join.goto(inviteUrl);
   await join.getByRole('button', { name: 'Join site' }).click();
-  await expect(join.getByRole('heading', { name: 'Plain fixture' })).toBeVisible();
+  await expect(join.getByRole('heading', { name: 'Comments', exact: true })).toBeVisible();
+  await expect(join.getByRole('main')).toContainText('Plain fixture');
   await expect(join.getByText(/^Shared by /)).toBeVisible();
   // Settings stay with the owner.
   await expect(join.getByRole('link', { name: 'Settings' })).toHaveCount(0);

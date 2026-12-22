@@ -133,7 +133,8 @@ test('search, order and the view', async () => {
   await expect(page.getByRole('article')).toHaveCount(1);
   // Going into a site and back keeps the search.
   await page.getByRole('link', { name: 'Lumen Health' }).click();
-  await expect(page.getByRole('heading', { name: 'Lumen Health' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Comments', exact: true })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Lumen Health');
   await page.goBack();
   await expect(page.getByRole('article')).toHaveCount(1);
   await search.fill('nothing like it');
@@ -212,17 +213,18 @@ test('inside a site the sidebar holds its sections', async () => {
   for (const [link, heading] of [
     ['Team', 'People on this site'],
     ['Installation', 'Code snippet'],
-    ['Notifications', 'Notifications'],
+    ['Notifications', 'New comments'],
     ['Settings', 'General'],
   ] as const) {
     await nav.getByRole('link', { name: link }).click();
-    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: link, level: 1, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: heading, level: 2, exact: true })).toBeVisible();
     expect(await withoutHand(page)).toEqual([]);
     await shot(`site-${link.toLowerCase()}`);
   }
   await page.getByLabel('Site name').fill('Northwind Roasters');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Northwind Roasters' })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Northwind Roasters');
   await expect(nav).toContainText('Northwind Roasters');
   await nav.getByRole('link', { name: 'All sites' }).click();
   await expect(card('Northwind Roasters')).toContainText('2 open comments');

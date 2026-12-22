@@ -425,7 +425,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
                     <div className="flex items-center gap-3">
                       <Thumbnail projectId={project.id} row={r} />
                       <div className="min-w-0 flex-1">
-                        <p className="line-clamp-2 break-words">{r.body}</p>
+                        <p className="line-clamp-2 font-medium break-words">{r.body}</p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
                           <PageFilterLink path={r.pagePath} onPick={pickPage} />
                           <EnvironmentLine row={r} />

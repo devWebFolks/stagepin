@@ -232,7 +232,7 @@ export function SitesPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => toArchive && archive(toArchive)}>
+            <AlertDialogAction onClick={() => toArchive && archive(toArchive)}>
               Archive site
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -273,7 +273,7 @@ function SiteMenu({ site, onRename, onArchive }: { site: ProjectDTO; onRename: (
               Rename
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={onArchive}>
+            <DropdownMenuItem onClick={onArchive}>
               <ArchiveIcon />
               Archive
             </DropdownMenuItem>

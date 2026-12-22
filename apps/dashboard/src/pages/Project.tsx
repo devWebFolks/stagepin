@@ -17,6 +17,16 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { errorText } from '@/lib/errors';
 import { isInstalled, siteUrl } from '@/lib/install';
 import { useSites } from '@/lib/sites';
+import { cn } from '@/lib/utils';
+
+/** The page is named after its section; the site's own name is in the line under it. */
+const SECTION_TITLES: Record<SiteTab, string> = {
+  comments: 'Comments',
+  team: 'Team',
+  install: 'Installation',
+  notifications: 'Notifications',
+  settings: 'Settings',
+};
 
 /** One open site. Its sections are in the sidebar. `share` opens the Share dialog straight away. */
 export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteTab; share?: boolean }) {
@@ -46,13 +56,18 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
   // Invited members work on comments; the setup stays with the owner.
   const owner = project.role === 'owner';
   const section = owner || tab === 'team' ? tab : 'comments';
+  // Comments use the whole width; the other sections are one column, and their header keeps to it.
+  const wide = section === 'comments';
 
   return (
-    <section className="flex flex-col gap-6">
+    <section className={cn('flex flex-col gap-6', !wide && 'max-w-3xl')}>
       <PageHeader
-        title={project.name}
+        title={SECTION_TITLES[section]}
         description={
-          <span className="flex flex-wrap items-center gap-2">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="max-w-64 truncate font-medium text-foreground" title={project.name}>
+              {project.name}
+            </span>
             <InstallStatus project={project} />
             {!owner && <Badge variant="secondary">Shared by {project.ownerName}</Badge>}
           </span>
@@ -64,7 +79,8 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
             <div className="flex flex-wrap gap-2">
               <OpenSite site={project} />
               <Dialog open={shareOpen} onOpenChange={setShareOpen}>
-                <DialogTrigger render={<Button size="lg" />}>
+                {/* The main thing to do with comments is to ask for them. Elsewhere the section has its own main button. */}
+                <DialogTrigger render={<Button size="lg" variant={wide ? 'default' : 'outline'} />}>
                   <Share2Icon data-icon="inline-start" />
                   Share
                 </DialogTrigger>

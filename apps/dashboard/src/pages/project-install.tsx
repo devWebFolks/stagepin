@@ -67,11 +67,11 @@ export function useInstallWatch(project: ProjectDTO | null, onChange: (p: Projec
 
 /** One line for the project header: whether the widget runs, and when it last did. */
 export function InstallStatus({ project }: { project: ProjectDTO }) {
-  if (project.archivedAt) return <>Archived, the widget is off</>;
-  if (!isInstalled(project)) return <>Not installed yet</>;
+  if (project.archivedAt) return <span>Archived, the widget is off</span>;
+  if (!isInstalled(project)) return <span>Not installed yet</span>;
   return (
     <span className="inline-flex items-center gap-1.5" title={project.widgetSeenAt ? formatDateTime(project.widgetSeenAt) : undefined}>
-      <CircleCheckIcon className="size-4" aria-hidden="true" />
+      <CircleCheckIcon className="size-4 text-success" aria-hidden="true" />
       {project.widgetSeenAt ? `Installed, last seen ${formatRelative(project.widgetSeenAt)}` : 'Installed'}
     </span>
   );
@@ -208,20 +208,25 @@ export function InstallCode({ project, onChange }: ProjectProps) {
   );
 }
 
-function Step({ n, title, description, done, children }: { n: number; title: string; description: string; done: boolean; children?: ReactNode }) {
+type StepProps = { n: number; title: string; description: string; state: 'done' | 'current' | 'next'; children?: ReactNode };
+
+/** The accent is on the step to do now; a done one steps back. */
+function Step({ n, title, description, state, children }: StepProps) {
   return (
-    <li className="flex gap-3 border-t pt-4 first:border-t-0 first:pt-0">
+    <li aria-current={state === 'current' ? 'step' : undefined} className="flex gap-3 border-t pt-4 first:border-t-0 first:pt-0">
       <span
         className={cn(
           'flex size-6 flex-none items-center justify-center rounded-full text-xs font-medium tabular-nums',
-          done ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground',
+          state === 'done' && 'bg-success/10 text-success',
+          state === 'current' && 'bg-primary text-primary-foreground',
+          state === 'next' && 'bg-muted text-muted-foreground',
         )}
       >
-        {done ? <CheckIcon className="size-3.5" aria-label="Done" /> : n}
+        {state === 'done' ? <CheckIcon className="size-3.5" aria-label="Done" /> : n}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div>
-          <h3 className="font-medium">{title}</h3>
+          <h3 className={cn('font-medium', state === 'next' && 'text-muted-foreground')}>{title}</h3>
           <p className="text-muted-foreground">{description}</p>
         </div>
         {children}
@@ -232,6 +237,7 @@ function Step({ n, title, description, done, children }: { n: number; title: str
 
 /** What a new project shows in place of its comments until the widget runs on staging. */
 export function FirstSteps({ project, onChange }: ProjectProps) {
+  const hasAddress = project.allowedHosts.length > 0;
   return (
     <Card className="max-w-3xl">
       <CardHeader>
@@ -242,15 +248,15 @@ export function FirstSteps({ project, onChange }: ProjectProps) {
       </CardHeader>
       <CardContent>
         <ol className="flex flex-col gap-4">
-          <Step n={1} done={project.allowedHosts.length > 0} title="Add the URL address" description="The widget works only on the addresses listed here.">
-            {project.allowedHosts.length > 0 ? <HostsSummary project={project} /> : <HostsField project={project} onChange={onChange} />}
+          <Step n={1} state={hasAddress ? 'done' : 'current'} title="Add the URL address" description="The widget works only on the addresses listed here.">
+            {hasAddress ? <HostsSummary project={project} /> : <HostsField project={project} onChange={onChange} />}
           </Step>
-          <Step n={2} done={false} title="Paste the code" description={INSTALL_TEXT}>
+          <Step n={2} state={hasAddress ? 'current' : 'next'} title="Paste the code" description={INSTALL_TEXT}>
             <InstallCode project={project} onChange={onChange} />
           </Step>
           <Step
             n={3}
-            done={false}
+            state="next"
             title="Share the link"
             description="The Share button appears here once the widget is installed. Reviewers need no account, only a name and an email."
           />

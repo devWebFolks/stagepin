@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Loader2Icon, MailIcon, SendIcon, UnplugIcon } from 'lucide-react';
+import { CircleCheckIcon, Loader2Icon, MailIcon, SendIcon, UnplugIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ProjectDTO, ProjectNotificationsResponse, SlackAuthorizeResponse, SlackChannelDTO } from '@stagepin/shared/schemas';
 import { api } from '../api';
@@ -29,6 +29,9 @@ import { rememberSlackSite } from './SlackCallback';
 
 const SLACK_APPS_URL = 'https://api.slack.com/apps';
 
+/** Services as rows of one list, with a line between them. */
+const ROWS = 'divide-y *:py-4 *:first:pt-0 *:last:pb-0';
+
 /**
  * Where this project sends alerts about new comments. One row per channel: Slack works,
  * email is announced and joins later.
@@ -51,11 +54,11 @@ export function NotificationsCard({ project }: { project: ProjectDTO }) {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>Notifications</h2>
+          <h2>New comments</h2>
         </CardTitle>
         <CardDescription>Find out about new comments and replies on this site without opening it.</CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+      <CardContent className={ROWS}>
         {error && <ErrorText>{error}</ErrorText>}
         {!state && !error && <Skeleton className="h-14 w-full" />}
         {state && <SlackRow project={project} state={state} onChange={setState} />}
@@ -74,14 +77,14 @@ type SoonRowProps = { icon: ReactNode; title: string; children: ReactNode };
 /** A service that is announced but does not work yet: nothing to click. */
 function SoonRow({ icon, title, children }: SoonRowProps) {
   return (
-    <div className="flex items-center gap-3 rounded-lg border p-4">
+    <div className="flex items-center gap-3">
       <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted" aria-hidden="true">
         {icon}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex flex-wrap items-center gap-2 font-medium text-muted-foreground">
+        <div className="flex items-center justify-between gap-2 font-medium text-muted-foreground">
           {title}
-          <Badge variant="secondary" className="font-normal">
+          <Badge variant="secondary" className="font-normal text-muted-foreground">
             Coming soon
           </Badge>
         </div>
@@ -101,7 +104,7 @@ export function TrackersCard() {
         </CardTitle>
         <CardDescription>Turn comments on this site into tasks where your team already works.</CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
+      <CardContent className={ROWS}>
         <SoonRow icon={<JiraIcon className="size-4" />} title="Jira">
           Comments become issues in the project you pick.
         </SoonRow>
@@ -184,7 +187,7 @@ function SlackRow({ project, state, onChange }: RowProps) {
   };
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border p-4">
+    <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex size-9 items-center justify-center rounded-md bg-muted" aria-hidden="true">
           <SlackIcon className="size-4" />
@@ -192,7 +195,12 @@ function SlackRow({ project, state, onChange }: RowProps) {
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex items-center gap-2 font-medium">
             Slack
-            {slack.connected && <Badge variant="secondary">Connected</Badge>}
+            {slack.connected && (
+              <Badge variant="outline">
+                <CircleCheckIcon data-icon="inline-start" className="text-success" />
+                Connected
+              </Badge>
+            )}
           </div>
           <p className="text-sm text-muted-foreground">
             {slack.connected ? (
@@ -220,7 +228,7 @@ function SlackRow({ project, state, onChange }: RowProps) {
             </Button>
           </div>
         ) : (
-          <Button size="sm" disabled={busy !== null} onClick={connect}>
+          <Button disabled={busy !== null} onClick={connect}>
             {busy === 'connect' && <Loader2Icon data-icon="inline-start" className="animate-spin" />}
             Connect Slack
           </Button>

@@ -131,7 +131,7 @@ function TeamAccess({ project, access: { team, teamError, setTeam } }: { project
                 <span className="flex items-center gap-1.5 font-medium">
                   <span className="truncate">{m.name}</span>
                   {m.me && <Badge variant="secondary">You</Badge>}
-                  {m.role === 'owner' && <Badge>Owner</Badge>}
+                  {m.role === 'owner' && <Badge variant="secondary">Owner</Badge>}
                 </span>
                 <span className="truncate text-xs text-muted-foreground">{m.email}</span>
               </div>

@@ -4,7 +4,6 @@ import { siteAddress, type InstallCheckResponse, type ProjectDTO } from '@stagep
 import { api, WIDGET_URL } from '../api';
 import { CopyButton } from '@/components/copy-button';
 import { errorText } from '@/lib/errors';
-import { formatRelative } from '@/lib/format';
 import { isInstalled } from '@/lib/install';
 import { cn } from '@/lib/utils';
 
@@ -77,8 +76,7 @@ export function useInstallCheck(site: ProjectDTO, { watch = false, onFound }: { 
 export function InstallCheckStatus({ site, check, action }: { site: ProjectDTO; check: InstallCheck; action?: ReactNode }) {
   const hosts = site.allowedHosts;
   const where = hosts.length === 1 ? hosts[0] : `all ${hosts.length} addresses`;
-  const installed = check.state === 'idle' && isInstalled(site);
-  const good = check.state === 'found' || installed;
+  const good = check.state === 'found';
   const bad = check.state === 'missing';
 
   return (
@@ -109,18 +107,13 @@ export function InstallCheckStatus({ site, check, action }: { site: ProjectDTO; 
               <span className="font-medium">{hosts.length === 1 ? 'Not found yet.' : `Not found on ${check.host} yet.`}</span> {check.reason}
             </span>
           </>
-        ) : installed ? (
-          <>
-            <CircleCheckIcon className="text-success" aria-hidden="true" />
-            <span>
-              <span className="font-medium">The widget is installed.</span>
-              {site.widgetSeenAt && ` Last seen ${formatRelative(site.widgetSeenAt)}.`}
-            </span>
-          </>
         ) : (
           <>
             <InfoIcon className="text-muted-foreground" aria-hidden="true" />
-            <span className="text-muted-foreground">Once the site is published, check that the code is there.</span>
+            <span className="text-muted-foreground">
+              {/* That it is installed is in the page's header. */}
+              {isInstalled(site) ? 'Changed something on the site? Check that the code is still there.' : 'Once the site is published, check that the code is there.'}
+            </span>
           </>
         )}
       </div>

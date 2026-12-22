@@ -113,9 +113,9 @@ function Invites({
           Create invite link
         </Button>
         {team.invites.length > 0 && (
-          <ul className="flex flex-col gap-2" aria-label="Invite links not used yet">
+          <ul className="divide-y border-t" aria-label="Invite links not used yet">
             {team.invites.map((invite) => (
-              <li key={invite.id} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center">
+              <li key={invite.id} className="flex flex-col gap-2 py-4 last:pb-0 sm:flex-row sm:items-center sm:gap-3">
                 <LinkIcon className="hidden size-4 shrink-0 text-muted-foreground sm:block" aria-hidden="true" />
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <Input readOnly value={invite.url ?? ''} aria-label="Invite link" className="h-8 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
@@ -194,7 +194,7 @@ function Members({
                   {m.email} · {m.role === 'owner' ? 'added the site' : 'joined'} {formatDay(m.joinedAt)}
                 </span>
               </div>
-              <Badge variant={m.role === 'owner' ? 'default' : 'secondary'}>{m.role === 'owner' ? 'Owner' : 'Member'}</Badge>
+              <Badge variant={m.role === 'owner' ? 'secondary' : 'outline'}>{m.role === 'owner' ? 'Owner' : 'Member'}</Badge>
               {m.role === 'member' && (owner || m.me) && (
                 <Button variant="ghost" size="sm" onClick={() => setRemoving(m)}>
                   {m.me ? <LogOutIcon data-icon="inline-start" /> : <XIcon data-icon="inline-start" />}

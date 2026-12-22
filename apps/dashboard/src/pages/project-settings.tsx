@@ -32,7 +32,7 @@ export function InstallSection({ project, onChange }: SectionProps) {
     <div className="flex max-w-3xl flex-col gap-4">
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">
+          <CardTitle>
             <h2>Code snippet</h2>
           </CardTitle>
           <CardDescription>{INSTALL_TEXT}</CardDescription>
@@ -43,7 +43,7 @@ export function InstallSection({ project, onChange }: SectionProps) {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">
+          <CardTitle>
             <h2>URL addresses</h2>
           </CardTitle>
           <CardDescription>The widget works only on the addresses listed here.</CardDescription>
@@ -108,7 +108,7 @@ function NameCard({ project, onChange }: SectionProps) {
           <Label htmlFor="site-name">Site name</Label>
           <div className="flex gap-2">
             <Input id="site-name" required maxLength={120} className="max-w-sm" value={name} onChange={(e) => setName(e.target.value)} />
-            <Button type="submit" variant="outline" disabled={saving || !next || next === project.name}>
+            <Button type="submit" disabled={saving || !next || next === project.name}>
               Save
             </Button>
           </div>
@@ -197,7 +197,7 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
             Restore site
           </Button>
         ) : (
-          <Button variant="destructive" disabled={saving} onClick={() => setConfirming(true)}>
+          <Button variant="outline" disabled={saving} onClick={() => setConfirming(true)}>
             <ArchiveIcon data-icon="inline-start" />
             Archive site
           </Button>
@@ -212,7 +212,7 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => setArchived(true)}>
+            <AlertDialogAction onClick={() => setArchived(true)}>
               Archive site
             </AlertDialogAction>
           </AlertDialogFooter>
