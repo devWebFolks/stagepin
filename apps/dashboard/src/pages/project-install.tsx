@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { CheckIcon, CircleCheckIcon, GlobeIcon, PlusIcon, XIcon } from 'lucide-react';
+import { CheckIcon, CircleCheckIcon, GlobeIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { watchLive } from '@stagepin/shared/live';
 import {
@@ -10,11 +10,9 @@ import {
   type ProjectResponse,
 } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { AppLink } from '@/components/app-link';
-import { sitePath } from '@/components/app-sidebar';
 import { INSTALL_TEXT, InstallCheckStatus, SnippetField, useInstallCheck } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -77,45 +75,55 @@ export function InstallStatus({ project }: { project: ProjectDTO }) {
   );
 }
 
-/** Where the widget works: the list, and a field for one more. The last address cannot go, only be replaced. */
+/** What the list of addresses means, for one or several. */
+export const hostsText = (project: ProjectDTO) =>
+  project.allowedHosts.length > 1 ? 'The widget works only on these addresses.' : 'The widget works only on this address.';
+
+/** Where the widget works. An address changes in its own row; the field for a new one is there only while the site has none. */
 export function HostsField({ project, onChange }: ProjectProps) {
-  const [newHost, setNewHost] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const hosts = project.allowedHosts;
 
-  const save = async (next: string[]): Promise<boolean> => {
+  const save = async (next: string[]): Promise<void> => {
     setError(null);
     setSaving(true);
     try {
       onChange((await api<ProjectResponse>('PATCH', `/projects/${project.id}`, { allowedHosts: next })).project);
-      toast.success('Addresses saved');
-      return true;
+      toast.success('Address saved');
+      setEditing(null);
     } catch (err) {
-      setError(errorText(err, 'Could not save the addresses'));
-      return false;
+      setError(errorText(err, 'Could not save the address'));
     } finally {
       setSaving(false);
     }
   };
+  const edit = (host: string | null) => (setError(null), setEditing(host));
 
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    if (saving) return;
-    const host = HostnameSchema.safeParse(newHost);
-    if (!host.success) return setError(host.error.issues[0]?.message ?? 'That is not a site address');
-    // Sent as typed: the API also keeps http:// and the port, which the list does not show.
-    if (hosts.includes(host.data) || (await save([...hosts, newHost.trim()]))) setNewHost('');
-  };
-
+  if (hosts.length === 0) return <HostForm saving={saving} onSave={(typed) => void save([typed])} error={error} />;
   return (
-    <div className="flex flex-col gap-4">
-      {hosts.length > 0 && (
-        <ul data-testid="hosts" className="divide-y rounded-lg border">
-          {hosts.map((h) => (
-            <li key={h} className="flex min-h-11 items-center gap-3 py-1.5 pr-1.5 pl-3.5">
-              <GlobeIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    <div className="flex flex-col gap-2">
+      <ul data-testid="hosts" className="divide-y rounded-lg border">
+        {hosts.map((h) =>
+          h === editing ? (
+            <li key={h} className="p-3.5">
+              <HostForm
+                host={h}
+                saving={saving}
+                error={error}
+                onCancel={() => edit(null)}
+                // Sent as typed: the API also keeps http:// and the port, which the list does not show.
+                onSave={(typed) => (typed === h ? edit(null) : void save(hosts.map((x) => (x === h ? typed : x))))}
+              />
+            </li>
+          ) : (
+            <li key={h} className="flex min-h-11 items-center gap-1 py-1.5 pr-1.5 pl-3.5">
+              <GlobeIcon className="mr-2 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="min-w-0 flex-1 font-medium break-all">{h}</span>
+              <Button type="button" variant="ghost" size="sm" aria-label={`Change ${h}`} disabled={saving} onClick={() => edit(h)}>
+                Change
+              </Button>
               {hosts.length > 1 && (
                 <Button
                   type="button"
@@ -130,53 +138,59 @@ export function HostsField({ project, onChange }: ProjectProps) {
                 </Button>
               )}
             </li>
-          ))}
-        </ul>
-      )}
-      <form onSubmit={add} className="flex flex-col gap-2">
-        <Label htmlFor="new-host">{hosts.length > 0 ? 'Add another address' : 'URL address'}</Label>
-        <div className="flex gap-2">
-          <Input
-            id="new-host"
-            className="h-9"
-            value={newHost}
-            placeholder="acme.webflow.io"
-            autoCapitalize="none"
-            spellCheck={false}
-            aria-describedby="new-host-hint"
-            aria-invalid={error !== null}
-            onChange={(e) => (setNewHost(e.target.value), setError(null))}
-          />
-          <Button type="submit" variant="outline" size="lg" className="h-9" disabled={saving || !newHost.trim()}>
-            <PlusIcon data-icon="inline-start" />
-            Add
-          </Button>
-        </div>
-        {error && <ErrorText>{error}</ErrorText>}
-        <p id="new-host-hint" className="text-sm text-muted-foreground">
-          For one part of a site, add its path: user.github.io/site
-        </p>
-      </form>
+          ),
+        )}
+      </ul>
+      {error && !editing && <ErrorText>{error}</ErrorText>}
     </div>
   );
 }
 
-/** The addresses as the first steps show them: nothing to fill in, and the way to where they change. */
-function HostsSummary({ project }: { project: ProjectDTO }) {
+type HostFormProps = { host?: string; saving: boolean; error: string | null; onSave: (typed: string) => void; onCancel?: () => void };
+
+function HostForm({ host = '', saving, error, onSave, onCancel }: HostFormProps) {
+  const [value, setValue] = useState(host);
+  const [wrong, setWrong] = useState<string | null>(null);
+  const problem = wrong ?? error;
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+    const parsed = HostnameSchema.safeParse(value);
+    if (!parsed.success) return setWrong(parsed.error.issues[0]?.message ?? 'That is not a site address');
+    onSave(value.trim());
+  };
+
   return (
-    <ul data-testid="hosts" className="divide-y rounded-lg border">
-      {project.allowedHosts.map((h, i) => (
-        <li key={h} className="flex min-h-11 items-center gap-3 py-1.5 pr-1.5 pl-3.5">
-          <GlobeIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0 flex-1 font-medium break-all">{h}</span>
-          {i === 0 && (
-            <AppLink to={sitePath(project.id, 'install')} aria-label="Change URL address" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-              Change
-            </AppLink>
-          )}
-        </li>
-      ))}
-    </ul>
+    <form onSubmit={submit} className="flex flex-col gap-2" onKeyDown={(e) => e.key === 'Escape' && onCancel?.()}>
+      <Label htmlFor="host">URL address</Label>
+      <div className="flex flex-wrap gap-2">
+        <Input
+          id="host"
+          className="h-9 min-w-48 flex-1"
+          value={value}
+          placeholder="acme.webflow.io"
+          autoFocus={onCancel !== undefined}
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-describedby="host-hint"
+          aria-invalid={problem !== null}
+          onChange={(e) => (setValue(e.target.value), setWrong(null))}
+        />
+        <Button type="submit" className="h-9" disabled={saving || !value.trim()}>
+          Save
+        </Button>
+        {onCancel && (
+          <Button type="button" variant="ghost" className="h-9" disabled={saving} onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+      </div>
+      {problem && <ErrorText>{problem}</ErrorText>}
+      <p id="host-hint" className="text-sm text-muted-foreground">
+        For one part of a site, add its path: user.github.io/site
+      </p>
+    </form>
   );
 }
 
@@ -248,8 +262,8 @@ export function FirstSteps({ project, onChange }: ProjectProps) {
       </CardHeader>
       <CardContent>
         <ol className="flex flex-col gap-4">
-          <Step n={1} state={hasAddress ? 'done' : 'current'} title="Add the URL address" description="The widget works only on the addresses listed here.">
-            {hasAddress ? <HostsSummary project={project} /> : <HostsField project={project} onChange={onChange} />}
+          <Step n={1} state={hasAddress ? 'done' : 'current'} title="Add the URL address" description={hostsText(project)}>
+            <HostsField project={project} onChange={onChange} />
           </Step>
           <Step n={2} state={hasAddress ? 'current' : 'next'} title="Paste the code" description={INSTALL_TEXT}>
             <InstallCode project={project} onChange={onChange} />

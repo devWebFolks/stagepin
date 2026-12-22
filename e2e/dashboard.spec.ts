@@ -191,12 +191,26 @@ test('a new site takes a name and its URL address, then shows the code to paste 
   await install.getByRole('button', { name: 'I’ll do it later' }).click();
   await expect(page.getByRole('heading', { name: '3 steps to the first comment' })).toBeVisible();
   await expect(page.getByTestId('hosts')).toContainText('fjord-travel.webflow.io');
-  // The address is already given: the step shows it, and it changes on the Installation page.
-  await expect(page.getByLabel('Add another address')).toHaveCount(0);
+  // The address is already given: the step shows it, with no field for another one.
+  await expect(page.getByLabel('URL address')).toHaveCount(0);
   await shot('site-first-steps');
-  await page.getByRole('link', { name: 'Change URL address' }).click();
-  await expect(page.getByRole('heading', { name: 'URL addresses' })).toBeVisible();
-  await expect(page.getByLabel('Add another address')).toBeVisible();
+  // It changes in its own row, on the Installation page too.
+  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Installation' }).click();
+  await expect(page.getByRole('heading', { name: 'URL address', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Change fjord-travel.webflow.io' }).click();
+  const field = page.getByLabel('URL address');
+  await expect(field).toBeFocused();
+  await field.fill('fjord');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await shot('site-address-edit');
+  await field.press('Escape');
+  await expect(page.getByTestId('hosts')).toContainText('fjord-travel.webflow.io');
+  await page.getByRole('button', { name: 'Change fjord-travel.webflow.io' }).click();
+  await field.fill('https://fjord.webflow.io/');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByTestId('hosts')).toHaveText(/^fjord\.webflow\.io/);
+  await shot('site-address');
 });
 
 test('inside a site the sidebar holds its sections', async () => {

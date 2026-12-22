@@ -3,7 +3,7 @@ import { ArchiveIcon, ArchiveRestoreIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { HostsField, InstallCode } from './project-install';
+import { HostsField, hostsText, InstallCode } from './project-install';
 import { NotificationsCard, TrackersCard } from './project-notifications';
 import { INSTALL_TEXT } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
@@ -44,9 +44,9 @@ export function InstallSection({ project, onChange }: SectionProps) {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2>URL addresses</h2>
+            <h2>{project.allowedHosts.length > 1 ? 'URL addresses' : 'URL address'}</h2>
           </CardTitle>
-          <CardDescription>The widget works only on the addresses listed here.</CardDescription>
+          <CardDescription>{hostsText(project)}</CardDescription>
         </CardHeader>
         <CardContent>
           <HostsField project={project} onChange={onChange} />

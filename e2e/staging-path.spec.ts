@@ -26,17 +26,17 @@ async function openSettings(): Promise<Page> {
   return page;
 }
 
-async function addHost(page: Page, value: string) {
-  await page.getByLabel('Add another address').fill(value);
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+async function changeHost(page: Page, from: string, to: string) {
+  await page.getByRole('button', { name: `Change ${from}`, exact: true }).click();
+  await page.getByLabel('URL address').fill(to);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
 }
 
 test('a host with a path keeps the widget to that path and the pages under it', async () => {
   const page = await openSettings();
   // Pasted with a scheme and a trailing slash: kept as host plus path.
-  await addHost(page, 'http://localhost/plain/');
+  await changeHost(page, 'localhost', 'http://localhost/plain/');
   await expect(page.getByTestId('hosts')).toContainText('localhost/plain');
-  await page.getByRole('button', { name: 'Remove localhost', exact: true }).click();
   await expect(page.getByTestId('hosts').getByText('localhost', { exact: true })).toHaveCount(0);
 
   const site = await member.newPage();
@@ -50,8 +50,7 @@ test('a host with a path keeps the widget to that path and the pages under it', 
   await expect(other.getByRole('button', { name: /Sign in to Stagepin|Continue as/ })).toHaveCount(0);
 
   // Back to the whole host for the specs that follow.
-  await addHost(page, 'localhost');
-  await page.getByRole('button', { name: 'Remove localhost/plain' }).click();
+  await changeHost(page, 'localhost/plain', 'localhost');
   await expect(page.getByTestId('hosts').getByText('localhost', { exact: true })).toBeVisible();
   await expect(page.getByTestId('hosts')).not.toContainText('localhost/plain');
   await Promise.all([page.close(), site.close(), other.close()]);
