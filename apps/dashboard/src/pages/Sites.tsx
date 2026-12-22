@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArchiveIcon, ExternalLinkIcon, LayoutGridIcon, ListIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, SearchIcon, SearchXIcon, Share2Icon } from 'lucide-react';
+import { ArchiveIcon, ExternalLinkIcon, ImageIcon, LayoutGridIcon, ListIcon, MoreHorizontalIcon, PencilIcon, PlusIcon, SearchIcon, SearchXIcon, Share2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { BRAND } from '@stagepin/shared/brand';
 import { normalizeHost, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { navigate } from '../router';
 import { AppLink } from '@/components/app-link';
-import { WebsiteWithPin } from '@/components/illustrations';
 import { CardsSkeleton, EmptyState, ErrorText, PageHeader } from '@/components/page';
 import { SITE_GRID, SiteCard, SiteMarks, SiteStatus } from '@/components/site-card';
 import { SitePreview } from '@/components/site-preview';
@@ -424,16 +423,46 @@ function SiteDialog({ state, onClose }: { state: SiteDialogState | null; onClose
 function FirstSite({ onCreate }: { onCreate: () => void }) {
   return (
     <div className="flex flex-col items-center gap-10 py-2 md:flex-row md:gap-0">
-      <div className="flex w-full max-w-xs shrink-0 flex-col gap-3 rounded-2xl border-2 border-dashed p-3 md:w-72" aria-hidden="true">
-        <div className="flex aspect-[16/10] items-center justify-center rounded-xl bg-accent/60">
-          <WebsiteWithPin className="w-3/4" />
+      <div className="w-full max-w-xs shrink-0 overflow-hidden rounded-2xl border-2 border-dashed bg-muted/40 md:w-80 md:max-w-none" aria-hidden="true">
+        <div className="flex aspect-[16/11] flex-col border-b bg-muted/60">
+          <div className="flex items-center justify-between px-4 pt-2.5 pb-2">
+            <span className="size-6 rounded-md bg-border/80" />
+            <span className="flex gap-1.5">
+              <span className="h-1.5 w-7 rounded-full bg-border/80" />
+              <span className="h-1.5 w-7 rounded-full bg-border/80" />
+              <span className="h-1.5 w-7 rounded-full bg-border/80" />
+            </span>
+          </div>
+          <div className="mx-1.5 h-[30%] bg-border/60" />
+          <div className="flex flex-1 gap-4 px-8 pt-4">
+            <span className="w-2/5 rounded-t-sm bg-border/70" />
+            <span className="flex flex-1 flex-col gap-1.5 pt-2">
+              <span className="mb-1 h-3.5 w-1/2 rounded-md bg-border/70" />
+              <span className="h-1.5 w-4/5 rounded-full bg-border/70" />
+              <span className="h-1.5 w-full rounded-full bg-border/70" />
+              <span className="h-1.5 w-3/5 rounded-full bg-border/70" />
+            </span>
+          </div>
         </div>
-        <div className="flex flex-col gap-0.5 px-1 pb-1 text-muted-foreground">
-          <p className="font-medium">Your first site</p>
-          <p className="text-sm">staging.your-site.com</p>
-          <p className="flex items-center gap-1.5 text-sm">
-            <span className="size-2 rounded-full rounded-bl-[1px] bg-primary/60" />3 open comments
-          </p>
+        <div className="flex items-center gap-3 px-4 py-4 text-muted-foreground/80">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/5">
+            <span className="size-4 rotate-45 rounded-[3px] bg-primary/15" />
+          </span>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate font-medium">Marketing website</span>
+            <span className="truncate text-sm text-muted-foreground/70">staging.your-site.com</span>
+          </span>
+        </div>
+        <div className="mx-4 flex items-center justify-center gap-3 border-t py-3 text-sm text-muted-foreground/80 tabular-nums">
+          <span className="flex items-center gap-1.5">
+            <ImageIcon className="size-4 opacity-60" />
+            46
+          </span>
+          <span>·</span>
+          <span className="flex items-center gap-1.5">
+            <span className="flex size-4 items-center justify-center rounded-full rounded-bl-[3px] bg-primary/40 text-[10px] font-bold text-primary-foreground">!</span>
+            22 open
+          </span>
         </div>
       </div>
       <div className="flex flex-1 flex-col items-center text-center md:max-w-xl md:pl-12 lg:pl-16">
