@@ -56,7 +56,7 @@ test('the tools appear with the first character; emoji and a person go into the 
 
   await page.keyboard.type(' @mi');
   const people = form.getByRole('listbox', { name: 'People' });
-  await expect(people.getByRole('option', { name: /Mia Client/ })).toContainText('Client');
+  await expect(people.getByRole('option', { name: /Mia Client/ })).toContainText('Guest');
   await page.keyboard.press('Enter');
   await expect(people).toHaveCount(0);
   await expect(field).toHaveValue('Nice 👍 @Mia Client ');

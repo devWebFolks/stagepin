@@ -224,7 +224,7 @@ export function SitesPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Archive {toArchive?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              The widget turns off on the staging site, for your client too. Comments stay, and you can restore the site from Archive at any time.
+              The widget turns off on the staging site, for everyone with the link too. Comments stay, and you can restore the site from Archive at any time.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -429,8 +429,8 @@ function FirstSite({ onCreate }: { onCreate: () => void }) {
           <WebsiteWithPin className="w-3/4" />
         </div>
         <div className="flex flex-col gap-0.5 px-1 pb-1 text-muted-foreground">
-          <p className="font-medium">Your client&apos;s site</p>
-          <p className="text-sm">staging.client-site.com</p>
+          <p className="font-medium">Your first site</p>
+          <p className="text-sm">staging.your-site.com</p>
           <p className="flex items-center gap-1.5 text-sm">
             <span className="size-2 rounded-full rounded-bl-[1px] bg-primary/60" />3 open comments
           </p>
@@ -439,7 +439,7 @@ function FirstSite({ onCreate }: { onCreate: () => void }) {
       <div className="flex flex-1 flex-col items-center text-center md:max-w-xl md:pl-12 lg:pl-16">
         <h2 className="text-xl font-semibold tracking-tight text-balance">Add your first site</h2>
         <p className="mt-2 max-w-md text-balance text-muted-foreground">
-          Put one line of code on the staging site, send your client the link, and their comments land here, pinned to the page.
+          Put one line of code on the staging site, share the link with whoever should review it, and their comments land here, pinned to the page.
         </p>
         <div className="relative mt-6">
           <DrawnArrow className="absolute top-1/2 right-full mr-4 hidden w-28 text-primary md:block lg:w-36" />

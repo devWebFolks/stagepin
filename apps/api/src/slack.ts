@@ -30,7 +30,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 /** Builds the Slack message (plain text fallback plus one mrkdwn section). */
 export function slackMessage(alert: SlackCommentAlert, dashboardUrl: string): { text: string; blocks: unknown[] } {
   const project = escape(oneLine(alert.projectName));
-  const who = alert.authorEmail ? `client, ${alert.authorEmail}` : 'guest';
+  const who = alert.authorEmail ? `guest, ${alert.authorEmail}` : 'guest';
   const author = escape(oneLine(alert.author)) + (alert.isGuest ? ` (${escape(oneLine(who))})` : '');
   const body = oneLine(alert.body);
   const excerpt = escape(body.length > EXCERPT ? `${body.slice(0, EXCERPT)}…` : body);

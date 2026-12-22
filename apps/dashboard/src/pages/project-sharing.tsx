@@ -216,7 +216,7 @@ export function Sharing({ project, data }: { project: ProjectDTO; data: ShareDat
       </DialogHeader>
       <TeamAccess project={project} data={data} />
       <div className="flex flex-col gap-1 border-t pt-4">
-        <h3 className="font-medium">Link for your client</h3>
+        <h3 className="font-medium">Link for reviewers</h3>
         <DialogDescription>Anyone with the link can see the comments and add their own. No account needed.</DialogDescription>
       </div>
       {project.allowedHosts.length === 0 ? (

@@ -353,7 +353,7 @@ function Person({ id, person, active, onPick }: { id: string; person: PersonDTO;
     >
       <Avatar name={person.name} src={person.avatarUrl} />
       <span class="name">{person.name}</span>
-      <span class="muted">{person.isMember ? 'Team' : 'Client'}</span>
+      <span class="muted">{person.isMember ? 'Team' : 'Guest'}</span>
     </li>
   );
 }

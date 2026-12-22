@@ -43,7 +43,7 @@ export function TermsPage() {
     <LegalShell title="Terms of service">
       <p>
         {BRAND.name} is run by {LEGAL.operator}. It lets a team pin comments right on the pages of a website they are building
-        and invite clients to do the same. By creating an account or leaving a comment you agree to these terms.
+        and invite anyone else, a client or a colleague, to do the same through a link. By creating an account or leaving a comment you agree to these terms.
       </p>
       <h2>Your account</h2>
       <p>
@@ -94,7 +94,7 @@ export function PrivacyPage() {
           this off.
         </li>
         <li>Guests: the name and email of people who comment through a share link. Only the site's team sees that email.</li>
-        <li>Visits: when you last had a site open with the widget. The team and the clients of that site see it next to your name.</li>
+        <li>Visits: when you last had a site open with the widget. Everyone on that site sees it next to your name.</li>
         <li>Security records: the IP address of sign-in requests, kept to limit abuse.</li>
       </ul>
       <h2>Why we use it</h2>
@@ -108,7 +108,7 @@ export function PrivacyPage() {
         <li>Resend: delivery of our emails.</li>
         <li>Google: sign-in, only if you choose Continue with Google.</li>
         <li>GitHub Pages: hosting of this dashboard.</li>
-        <li>Slack: new comments and the name and email of the client who wrote them, only if the site's team connects a channel.</li>
+        <li>Slack: new comments and the name and email of whoever wrote them, only if the site's team connects a channel.</li>
       </ul>
       <h2>How long we keep it</h2>
       <p>

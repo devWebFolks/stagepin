@@ -110,11 +110,11 @@ describe('client profile by email', () => {
 });
 
 describe('Slack alert', () => {
-  it("shows a client's email next to the name", () => {
+  it("shows a guest's email next to the name", () => {
     const msg = slackMessage(
       { projectId: 'p', projectName: 'Site', number: 3, isReply: false, isGuest: true, author: 'Olena', authorEmail: 'olena@client.com', body: 'Hi', pageUrl: 'https://s/x', pagePath: '/x' },
       'https://dash',
     );
-    expect(JSON.stringify(msg.blocks)).toContain('Olena (client, olena@client.com)');
+    expect(JSON.stringify(msg.blocks)).toContain('Olena (guest, olena@client.com)');
   });
 });

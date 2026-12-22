@@ -203,7 +203,7 @@ export function InstallCheck({ project, onChange }: ProjectProps) {
           <Alert>
             <CircleCheckIcon />
             <AlertTitle>The snippet is installed</AlertTitle>
-            <AlertDescription>Open the site to comment, or share the link with your client.</AlertDescription>
+            <AlertDescription>Open the site to comment, or share the link with your reviewers.</AlertDescription>
           </Alert>
         ) : (
           <Alert variant="destructive">
@@ -266,7 +266,7 @@ export function FirstSteps({ project, onChange, onShare }: ProjectProps & { onSh
               </>
             )}
           </Step>
-          <Step n={3} done={false} title="Share the link" description="Your client needs no account, only a name and an email.">
+          <Step n={3} done={false} title="Share the link" description="Reviewers need no account, only a name and an email.">
             <div>
               <Button type="button" variant="outline" disabled={!hasHost} onClick={onShare}>
                 <Share2Icon data-icon="inline-start" />

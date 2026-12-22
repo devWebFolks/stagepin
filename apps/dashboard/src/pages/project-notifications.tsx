@@ -56,7 +56,7 @@ export function NotificationsCard({ project }: { project: ProjectDTO }) {
         {error && <ErrorText>{error}</ErrorText>}
         {!state && !error && <Skeleton className="h-14 w-full" />}
         {state && <SlackRow project={project} state={state} onChange={setState} />}
-        <p className="text-sm text-muted-foreground">The site's owner also gets an email when clients comment. It can arrive about an hour later.</p>
+        <p className="text-sm text-muted-foreground">The site's owner also gets an email when someone comments through a link. It can arrive about an hour later.</p>
       </CardContent>
     </Card>
   );

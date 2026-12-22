@@ -58,7 +58,7 @@ function resolvedBy(row: ResolverColumns & { status: CommentStatus | null }): Re
   if (row.status !== 'resolved') return null;
   if (row.resolver_member) return { name: row.resolver_member, avatar: avatarPath(row.resolved_by, row.resolver_avatar_v) };
   // A client may resolve before giving a name.
-  if (row.resolved_by_guest) return { name: row.resolver_guest ?? 'Client', avatar: null };
+  if (row.resolved_by_guest) return { name: row.resolver_guest ?? 'Guest', avatar: null };
   return null;
 }
 

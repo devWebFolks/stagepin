@@ -227,7 +227,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
           {project.archivedAt
             ? 'Nobody commented before this site was archived.'
             : isInstalled(project)
-              ? 'The widget is on the site. Send the link to your client, or open the site and leave the first comment.'
+              ? 'The widget is on the site. Share the link with your reviewers, or open the site and leave the first comment.'
               : 'The widget is not on the site yet. The owner can add it in Installation.'}
         </p>
         {!project.archivedAt && isInstalled(project) && (
@@ -358,7 +358,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
           icon={narrowed ? <SearchXIcon /> : filters.status === 'open' ? <CircleCheckIcon /> : filters.status === 'review' ? <EyeIcon /> : <MessageSquareIcon />}
           title={narrowed ? 'No comments match these filters' : filters.status === 'review' ? 'Nothing in review' : `No ${filters.status} comments`}
         >
-          {!narrowed && filters.status === 'review' && <p>When a fix is ready, mark its comment as in review, so the client knows to check it.</p>}
+          {!narrowed && filters.status === 'review' && <p>When a fix is ready, mark its comment as in review, so whoever left it knows to check it.</p>}
           {narrowed && (
             <Button variant="outline" className="mt-2" onClick={() => filter({ page: '', q: '' })}>
               Clear filters

@@ -153,7 +153,7 @@ function ScreenshotsCard({ project, onChange }: { project: ProjectDTO; onChange:
         </CardTitle>
         <CardDescription>
           Each new comment comes with a picture of what its author saw on the page. The comment form does not say so, so let
-          your client know.
+          your reviewers know.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -217,7 +217,7 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Archive {project.name}?</AlertDialogTitle>
-            <AlertDialogDescription>The widget turns off on the staging site, for your client too. Comments stay, and you can restore the site from Archive at any time.</AlertDialogDescription>
+            <AlertDialogDescription>The widget turns off on the staging site, for everyone with the link too. Comments stay, and you can restore the site from Archive at any time.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

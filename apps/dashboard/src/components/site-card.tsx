@@ -33,7 +33,7 @@ export function SiteMarks({ site }: { site: ProjectDTO }) {
   return (
     <>
       {!site.archivedAt && hasNews(site) && (
-        <Badge variant="outline" title="New comments from your client">
+        <Badge variant="outline" title="New comments from people with the link">
           <span className="size-1.5 rounded-full bg-spark" aria-hidden="true" />
           New
         </Badge>

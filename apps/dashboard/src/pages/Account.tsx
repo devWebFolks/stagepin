@@ -108,7 +108,7 @@ function Profile({ me, onSaved }: { me: MeResponse; onSaved: (me: MeResponse) =>
         <CardTitle>
           <h2>Profile</h2>
         </CardTitle>
-        <CardDescription>Your name and picture appear next to your comments, here and on the site. Clients see them too.</CardDescription>
+        <CardDescription>Your name and picture appear next to your comments, here and on the site. People who comment through a link see them too.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={save} className="flex flex-col gap-5">
