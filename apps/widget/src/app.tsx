@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BRAND } from '@stagepin/shared/brand';
-import { captureAnchor, isRenderedElement, type Anchor } from '@stagepin/shared/anchor';
+import { captureAnchor, isRenderedElement, showsSameContent, type Anchor } from '@stagepin/shared/anchor';
 import { DEFAULT_FILTERS, listComments, type CommentFilters } from '@stagepin/shared/comment-list';
 import { watchLive } from '@stagepin/shared/live';
-import { siteLink } from '@stagepin/shared/links';
+import { isWebUrl, siteLink } from '@stagepin/shared/links';
+import { pagePathOf, pageQueryOf } from '@stagepin/shared/page';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import { WidgetApiError, type WidgetApi } from './api';
 import { captureViewport } from './auto-capture';
@@ -11,6 +12,7 @@ import { Avatar } from './avatar';
 import { Composer } from './composer';
 import { captureContext } from './context';
 import { useDock } from './dock';
+import { saveDraft } from './draft';
 import { closeOnEscape } from './escape';
 import { inFrame, saveResponsive, takeResponsive, tell, useMessages, type FramedPage, type FrameMessage, type Responsive } from './frame';
 import { useFrameTick, useResolvedAnchors } from './hooks';
@@ -71,7 +73,7 @@ const DOCK_BREAKPOINT = 1024;
 const PIN_SIZE = 30;
 /** `x` and `y` are where the click was on the page, so they hold while it scrolls. */
 type Draft = { anchor: Anchor; element: Element; x: number; y: number; key: number };
-type Placement = { status: 'visible'; x: number; y: number } | { status: 'hidden' | 'detached' };
+type Placement = { status: 'visible'; x: number; y: number } | { status: 'hidden' | 'detached' | 'elsewhere' };
 
 type Props = {
   api: WidgetApi;
@@ -118,6 +120,15 @@ function place(anchor: Anchor, element: Element | undefined): Placement {
     x: Math.min(x, document.documentElement.clientWidth - PIN_SIZE - 4),
     y: Math.max(y, PIN_SIZE + 2 - window.scrollY),
   };
+}
+
+/** Left on this path with another query (?product=1), and what is here now is not what it is about. */
+function isAnotherPage(c: CommentDTO, element: Element | undefined): boolean {
+  if (!URL.canParse(c.pageUrl)) return false;
+  const query = pageQueryOf(new URL(c.pageUrl).search);
+  if (query === pageQueryOf(location.search)) return false;
+  // Missing here: on the plain page too, as far as anyone knows, unless its own page had a query.
+  return element ? !showsSameContent(element, c.anchor) : query !== '';
 }
 
 // ---- list updates shared by "this page" and "all pages" ----
@@ -168,6 +179,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const [dialog, setDialog] = useState<DialogName | null>(null);
   /** A guest gave this email and it is on the team: the dialog asks them to sign in. */
   const [teamEmail, setTeamEmail] = useState<string | null>(null);
+  /** They gave an email someone already comments under: the dialog asks for the code sent to it. */
+  const [codeFor, setCodeFor] = useState<GuestProfile | null>(null);
   const [removing, setRemoving] = useState<CommentDTO | CommentReplyDTO | null>(null);
   const viewers = useViewers(api, !inFrame);
   const [query, setQuery] = useState('');
@@ -184,7 +197,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   // Inside: the sidebar is outside, and says whether it lists resolved comments.
   const [resolvedPins, setResolvedPins] = useState(false);
   /** The page being commented on: the one in the frame when there is one. */
-  const path = framed?.path ?? location.pathname;
+  const path = framed?.path ?? pagePathOf(location.pathname);
   const pathRef = useRef(path);
   pathRef.current = path;
 
@@ -194,6 +207,10 @@ export function App({ api, host, session: initialSession, initialComments, onSes
 
   useFrameTick();
   const resolved = useResolvedAnchors(comments);
+  const others = useMemo(
+    () => new Set(comments.filter((c) => isAnotherPage(c, resolved.get(c.id)?.element)).map((c) => c.id)),
+    [comments, resolved, location.search],
+  );
   const isMember = session.kind === 'member';
   // A guest gives a name and an email once; the email makes them one client on any device.
   const needsProfile = session.kind === 'guest' && (!session.displayName || !session.email);
@@ -214,7 +231,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   // With the view open, the comments are in the frame.
   const onPage = commenting && !responsive;
   const pinned = onPage ? comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId) : [];
-  const placements = new Map(comments.map((c) => [c.id, place(c.anchor, resolved.get(c.id)?.element)] as const));
+  const placements = new Map<string, Placement>(comments.map((c) => [c.id, others.has(c.id) ? { status: 'elsewhere' } : place(c.anchor, resolved.get(c.id)?.element)]));
   // The spot being commented, marked from the click until the comment has its own pin there.
   const draftPin = draft ? place(draft.anchor, draft.element) : null;
   // The thread popover belongs to a comment of this page; the composer takes its place.
@@ -381,7 +398,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     }
   });
   useEffect(() => {
-    if (inFrame) tell(other(), { type: 'page', page: { path: location.pathname, url: currentPageUrl() } });
+    if (inFrame) tell(other(), { type: 'page', page: { path: pagePathOf(location.pathname), url: currentPageUrl() } });
   }, []);
   useEffect(() => {
     if (inFrame) tell(other(), { type: 'mode', commenting });
@@ -470,15 +487,19 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     return watchLive(() => refresh.current());
   }, [commenting]);
 
-  const ensureProfile = async (profile?: GuestProfile) => {
+  const ensureProfile = async (profile?: GuestProfile, code?: string) => {
     if (!profile) return;
-    const me = await api.updateGuest(profile.name, profile.email).catch((err) => {
+    const me = await api.updateGuest(profile.name, profile.email, code).catch((err) => {
       if (err instanceof WidgetApiError && err.code === 'team_email') {
         setTeamEmail(profile.email);
+        setDialog((open) => open ?? 'join');
+      } else if (err instanceof WidgetApiError && err.code === 'email_code') {
+        setCodeFor(profile);
         setDialog((open) => open ?? 'join');
       }
       throw err;
     });
+    setCodeFor(null);
     const next: Session = { ...session, displayName: me.displayName, ...(me.email ? { email: me.email } : {}) };
     setSession(next);
     onSessionChange(next);
@@ -600,12 +621,13 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     select: (c) => {
       setSelectedId(c.id);
       if (responsive) {
-        if (c.pagePath === path) return tell(other(), { type: 'select', id: c.id });
+        if (statusOf(c) !== 'elsewhere') return tell(other(), { type: 'select', id: c.id });
         // On this host whatever host the comment was left on, or the view could not reach into the page.
         const to = new URL(c.pageUrl);
         frame.current?.contentWindow?.location.assign(location.origin + to.pathname + to.search + pinHash(c.number));
-      } else if (c.pagePath === location.pathname) focusElement(c);
-      else location.assign(c.pageUrl + pinHash(c.number));
+      } else if (statusOf(c) !== 'elsewhere') focusElement(c);
+      // A stored address is never run: only a web page is opened.
+      else if (isWebUrl(c.pageUrl)) location.assign(c.pageUrl + pinHash(c.number));
     },
     highlight: (c) => setHighlighted(c?.id ?? null),
     setStatus: async (c, status) => {
@@ -727,7 +749,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           needsProfile={needsProfile}
           profile={guestProfile}
           loadPeople={loadPeople}
-          onCancel={() => setDraft(null)}
+          draftFor={path}
+          onCancel={() => {
+            saveDraft(path, '');
+            setDraft(null);
+          }}
           onOpen={() => {
             if (autoScreenshot) void takeShot(draft);
           }}
@@ -819,16 +845,21 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           joining={dialog === 'join'}
           profile={guestProfile}
           teamEmail={teamEmail}
+          codeFor={codeFor}
           onSignIn={onSignIn}
-          onOtherEmail={() => setTeamEmail(null)}
-          onSave={async (profile) => {
-            await ensureProfile(profile);
+          onOtherEmail={() => {
+            setTeamEmail(null);
+            setCodeFor(null);
+          }}
+          onSave={async (profile, code) => {
+            await ensureProfile(profile, code);
             setDialog(null);
             if (dialog === 'join') switchMode('comment');
           }}
           onClose={() => {
             setDialog(null);
             setTeamEmail(null);
+            setCodeFor(null);
           }}
         />
       )}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CheckIcon, CopyIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { copyText, offerToCopy } from '@/lib/copy';
 
 type Props = { text: string; label?: string; variant?: 'outline' | 'ghost' | 'default'; size?: 'sm' | 'default' };
 
@@ -12,7 +13,7 @@ export function CopyButton({ text, label = 'Copy', variant = 'outline', size = '
       variant={variant}
       size={size}
       onClick={async () => {
-        await navigator.clipboard.writeText(text).catch(() => {});
+        if (!(await copyText(text))) return offerToCopy(text);
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       }}

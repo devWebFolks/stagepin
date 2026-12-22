@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { CodeXmlIcon, Loader2Icon, PuzzleIcon, UploadIcon } from 'lucide-react';
-import { normalizeHost, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
+import { HostnameSchema, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { navigate } from '../router';
 import { INSTALL_TEXT, InstallCheckStatus, SnippetField, useInstallCheck } from '@/components/install-code';
@@ -72,16 +72,17 @@ function AboutStep({ onCreated }: { onCreated: (site: ProjectDTO) => void }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const host = normalizeHost(address);
-    if (!host) {
-      setAddressError('Enter the address, such as acme.webflow.io');
+    const host = HostnameSchema.safeParse(address);
+    if (!host.success) {
+      setAddressError(address.trim() ? (host.error.issues[0]?.message ?? 'That is not a site address') : 'Enter the address, such as acme.webflow.io');
       return;
     }
     setAddressError(null);
     setError(null);
     setSaving(true);
     try {
-      const { project } = await api<ProjectResponse>('POST', '/projects', { name: name.trim(), allowedHosts: [host] });
+      // As typed: the API also keeps http:// and the port.
+      const { project } = await api<ProjectResponse>('POST', '/projects', { name: name.trim(), allowedHosts: [address.trim()] });
       onCreated(project);
     } catch (err) {
       setError(errorText(err, 'Could not add the site'));

@@ -1,5 +1,6 @@
 import { BRAND } from '@stagepin/shared/brand';
-import { COMMENT_LINKS_LABEL, PROJECT_LINK_LABEL, sitesMatchUrl, type ProjectDTO } from '@stagepin/shared/schemas';
+import { isWebUrl, siteLink } from '@stagepin/shared/links';
+import { COMMENT_LINKS_LABEL, PROJECT_LINK_LABEL, siteAddress, sitesMatchUrl, type ProjectDTO, type SiteOrigins } from '@stagepin/shared/schemas';
 import { decryptText, encryptText, isoIn, nowIso, randomToken, sha256Hex } from './crypto';
 import type { Env, Project } from './env';
 
@@ -31,12 +32,18 @@ async function linkTokens(env: Env, projectIds: string[]): Promise<Map<string, s
   return tokens;
 }
 
+/** The project's one link as a page's address for the team: through the dashboard, which knows who they are. */
+export async function teamPageLink(env: Env, projectId: string, pageUrl: string): Promise<string> {
+  const token = (await linkTokens(env, [projectId])).get(projectId);
+  return token ? siteLink(env.DASHBOARD_URL, token, pageUrl) : pageUrl;
+}
+
 /** The review token of the project's one link, made when it has none yet. */
-export async function projectLinkToken(env: Env, project: { id: string; allowedHosts: string[] }, userId: string): Promise<string> {
+export async function projectLinkToken(env: Env, project: { id: string; allowedHosts: string[]; origins?: SiteOrigins }, userId: string): Promise<string> {
   const known = (await linkTokens(env, [project.id])).get(project.id);
   if (known) return known;
   const token = randomToken();
-  const target = new URL(`https://${project.allowedHosts[0]}/`);
+  const target = new URL(siteAddress(project.allowedHosts[0] ?? '', project.origins));
   target.searchParams.set('review', token);
   await env.DB.prepare('INSERT INTO review_links (id, project_id, token_hash, label, created_by, url_enc) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(crypto.randomUUID(), project.id, await sha256Hex(token), PROJECT_LINK_LABEL, userId, await encryptText(target.toString(), env.JWT_SECRET))
@@ -54,6 +61,13 @@ export async function withLinks(env: Env, projects: ProjectDTO[], userId: string
   );
 }
 
+/** An address made with https by default, moved to where its host really opens. */
+function onOrigin(address: string, origins: SiteOrigins): string {
+  const url = new URL(address);
+  const origin = origins[url.hostname];
+  return origin && url.origin === `https://${url.hostname}` ? origin + address.slice(url.origin.length) : address;
+}
+
 /**
  * Where a link leads: the page asked for when it is on the site, else the page the link was
  * made for, else the site's first address. Never anywhere but the project's own sites.
@@ -61,10 +75,10 @@ export async function withLinks(env: Env, projects: ProjectDTO[], userId: string
 export async function linkTarget(env: Env, project: Project, urlEnc: string | null, to: string | undefined): Promise<URL | null> {
   const made = await decryptText(urlEnc, env.JWT_SECRET);
   const [first] = project.allowedHosts;
-  for (const candidate of [to, made, first && `https://${first}/`]) {
+  for (const candidate of [to, made && onOrigin(made, project.origins), first && siteAddress(first, project.origins)]) {
     if (!candidate || !URL.canParse(candidate)) continue;
     const url = new URL(candidate);
-    if (!/^https?:$/.test(url.protocol) || !sitesMatchUrl(project.allowedHosts, url)) continue;
+    if (!isWebUrl(url) || !sitesMatchUrl(project.allowedHosts, url)) continue;
     url.username = url.password = '';
     url.searchParams.delete('review');
     url.searchParams.delete(BRAND.slug);

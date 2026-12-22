@@ -2,14 +2,14 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeftIcon, Loader2Icon, SparklesIcon } from 'lucide-react';
 import { BRAND } from '@stagepin/shared/brand';
 import type { PasswordLoginResponse } from '@stagepin/shared/schemas';
-import { api, RequestError, setSession } from '../api';
-import { navigate } from '../router';
+import { api, RequestError } from '../api';
 import { AppLink, AuthShell, GoogleButton, OrDivider, useProviders } from '@/components/auth-parts';
 import { ErrorText } from '@/components/page';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp';
 import { Label } from '@/components/ui/label';
+import { enter, rememberCodeAsked } from '@/lib/sign-in';
 
 type Step = { name: 'email' } | { name: 'code'; email: string } | { name: 'password' };
 
@@ -22,19 +22,12 @@ const ERRORS: Record<string, string> = {
 /** Seconds before the same email can ask for another code. */
 const RESEND_AFTER = 30;
 
-/** Stores the session and opens the app on the target page. */
-function enter(session: string, next: string | undefined) {
-  setSession(session);
-  // The app loads the signed-in user once on start, so reload on the target page.
-  navigate(next ?? '/', true);
-  location.reload();
-}
-
 const linkClass = 'font-medium text-primary underline-offset-4 hover:underline';
 
 /** Asks the API to email a code (and a link) to this address. */
 async function sendCode(email: string, next: string | undefined) {
   await api('POST', '/auth/magic-link', next ? { email, next } : { email });
+  rememberCodeAsked();
 }
 
 function sendError(err: unknown) {
@@ -302,9 +295,10 @@ function Agreement() {
 
 /**
  * One page for signing in and signing up: the first verified sign-in (Google or the
- * emailed code or link) creates the account and its workspace.
+ * emailed code or link) creates the account and its workspace. `ended` says that people were
+ * signed in until now.
  */
-export function SignIn({ next }: { next?: string }) {
+export function SignIn({ next, ended = false }: { next?: string; ended?: boolean }) {
   const providers = useProviders();
   const errorCode = new URLSearchParams(location.search).get('error');
   const errorText = errorCode ? ERRORS[errorCode] : undefined;
@@ -337,7 +331,11 @@ export function SignIn({ next }: { next?: string }) {
   }
 
   return (
-    <AuthShell title={`Sign in to ${BRAND.name}`} description="New here? Signing in creates your account." note={<Agreement />}>
+    <AuthShell
+      title={`Sign in to ${BRAND.name}`}
+      description={ended ? 'Your session has ended. Sign in to go on where you left off.' : 'New here? Signing in creates your account.'}
+      note={<Agreement />}
+    >
       {errorText && errorCode !== 'link_invalid' && <ErrorText>{errorText}</ErrorText>}
       {providers?.google && (
         <>

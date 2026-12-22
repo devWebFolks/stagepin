@@ -64,6 +64,11 @@ jobs:
           cp apps/widget/dist/review-share.js site/review-share.js
           # GitHub Pages has no SPA routing: serve the app for unknown paths too.
           cp site/index.html site/404.html
+          # Those come with a 404 status, so the fixed pages get files of their own.
+          for page in sign-in sign-up privacy terms projects archive billing settings widget-auth auth/callback auth/confirm slack/callback; do
+            mkdir -p "$(dirname "site/$page")"
+            cp site/index.html "site/$page.html"
+          done
           touch site/.nojekyll
       - uses: actions/upload-pages-artifact@v3
         with:

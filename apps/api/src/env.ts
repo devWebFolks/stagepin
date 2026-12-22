@@ -1,3 +1,4 @@
+import type { SiteOrigins } from '@stagepin/shared/schemas';
 import type { Db } from './db';
 import type { ScreenshotStore } from './storage';
 
@@ -56,6 +57,8 @@ export type WidgetPrincipal =
       reviewLinkId: string;
       /** The client profile (by email) this browser session belongs to; null until an email is given. */
       clientId: string | null;
+      /** They have shown that the email is theirs, so the client's other sessions are theirs too. */
+      verified: boolean;
     };
 
 export type SessionUser = { userId: string; email: string; workspaceId: string; sessionId: string };
@@ -66,6 +69,7 @@ export type Project = {
   name: string;
   publicKey: string;
   allowedHosts: string[];
+  origins: SiteOrigins;
   autoScreenshot: boolean;
 };
 

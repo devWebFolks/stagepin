@@ -165,7 +165,7 @@ test('a member on desktop lands on the element, sees the context and screenshot,
   // Who, when and what; the device is in the thread's details, for the team.
   await expect(card).not.toContainText('390 × 844');
   // The card is a compact summary; clicking it goes to the element and opens the thread.
-  await expect(card).toContainText(`#${pinNumber} · /plain/`);
+  await expect(card).toContainText(`#${pinNumber} · /plain`);
   // Images are only counted here, without the automatic screenshot.
   await expect(card.getByText('1 image', { exact: true })).toBeVisible();
   await expect(card.getByRole('img')).toHaveCount(0);
@@ -302,7 +302,7 @@ test('the dashboard comments table lists root comments with their viewport', asy
   await expect(page.getByRole('dialog', { name: `Comment #${pinNumber}` })).toContainText('iPhone (mobile), iOS 18.2');
   await expect(page.getByRole('dialog', { name: `Comment #${pinNumber}` }).getByRole('link', { name: 'Open on page' })).toHaveAttribute(
     'href',
-    `${STAGING}/plain/#stagepin-${pinNumber}`,
+    new RegExp(`&to=${STAGING}/plain/%23stagepin-${pinNumber}$`),
   );
   await page.close();
 });

@@ -4,6 +4,7 @@ import { ApiFailure } from './errors';
 import type { Env, Project, SessionUser } from './env';
 
 const HostsSchema = z.array(z.string());
+const OriginsSchema = z.record(z.string(), z.string());
 
 type ProjectRow = {
   id: string;
@@ -11,6 +12,7 @@ type ProjectRow = {
   name: string;
   public_key: string;
   allowed_hosts: string;
+  site_origins: string;
   archived_at: string | null;
   widget_seen_at: string | null;
   auto_screenshot: boolean;
@@ -26,6 +28,7 @@ function toProject(row: ProjectRow): Project {
     name: row.name,
     publicKey: row.public_key,
     allowedHosts: HostsSchema.parse(JSON.parse(row.allowed_hosts)),
+    origins: OriginsSchema.parse(JSON.parse(row.site_origins)),
     autoScreenshot: row.auto_screenshot,
   };
 }
@@ -121,6 +124,7 @@ function toDto(row: DashboardRow): ProjectDTO {
     name: row.name,
     publicKey: row.public_key,
     allowedHosts: HostsSchema.parse(JSON.parse(row.allowed_hosts)),
+    origins: OriginsSchema.parse(JSON.parse(row.site_origins)),
     archivedAt: row.archived_at,
     autoScreenshot: row.auto_screenshot,
     openComments: row.open_comments,

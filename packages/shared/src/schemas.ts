@@ -2,6 +2,7 @@ import { z } from 'zod';
 // By package name: the test server runs this file as it is, and Node needs a full path otherwise.
 import { MAX_IMAGES } from '@stagepin/shared/attachments';
 import { MAX_MENTIONS } from '@stagepin/shared/mentions';
+import { isWebUrl } from '@stagepin/shared/links';
 import type { Anchor } from './anchor/types';
 import type { Context } from './context';
 
@@ -85,6 +86,8 @@ export const ERROR_CODES = [
   'quota_exceeded',
   /** A guest gave the email of someone on the team: they sign in instead. */
   'team_email',
+  /** A guest gave an email someone already comments under: a code was sent to it, to be sent along. */
+  'email_code',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 export type ApiError = { error: { code: ErrorCode; message: string } };
@@ -255,6 +258,8 @@ export const COMMENT_LINKS_LABEL = 'Comment links';
 export const GuestMeRequestSchema = z.object({
   displayName: z.string().trim().min(1).max(60),
   email: z.string().trim().toLowerCase().max(320).pipe(z.email()).optional(),
+  /** From the email, after an `email_code` answer. */
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6 digits from the email').optional(),
 });
 export type GuestMeResponse = { guestId: string; displayName: string; email: string | null };
 
@@ -273,7 +278,8 @@ export type MemberTokenResponse = {
 /** The site's link, opened in the dashboard by anyone, signed in or not. `to` is the page to open. */
 export const OpenLinkRequestSchema = z.object({
   reviewToken: ReviewTokenSchema,
-  to: z.string().max(2000).optional(),
+  // As long as a comment's pageUrl can be, with room for its #hash.
+  to: z.string().max(4100).optional(),
 });
 /** Where to go next: the site, with what the widget needs to let this person in. */
 export type OpenLinkResponse = { url: string };
@@ -301,6 +307,9 @@ export const LoginCodeSchema = z.object({
   email: z.email().max(320),
   code: z.string().regex(/^\d{6}$/),
 });
+
+/** The token from the link in the sign-in email. */
+export const VerifyLinkSchema = z.object({ token: z.string().min(1).max(200) });
 
 export const PasswordLoginSchema = z.object({
   email: z.email().max(320),
@@ -348,6 +357,8 @@ export function normalizeHost(input: string): string {
   if (!raw) return raw;
   try {
     const url = new URL(raw.includes('://') ? raw : `http://${raw}`);
+    // An email is not a site: "qa@example.com" would read as example.com with a user name.
+    if (!isWebUrl(url) || (!raw.includes('://') && url.username)) return raw.toLowerCase();
     const host = url.hostname.replace(/\.$/, '');
     // Path case is kept: most static hosts (GitHub Pages among them) treat paths case-sensitively.
     const path = url.pathname.replace(/\/index\.html?$/i, '').replace(/\/+$/, '');
@@ -357,13 +368,41 @@ export function normalizeHost(input: string): string {
   }
 }
 
+/** Addresses by host, for sites that do not open on https and its usual port. */
+export type SiteOrigins = Record<string, string>;
+
+/**
+ * Picks out of what people typed the addresses with http:// or a port, which normalizeHost
+ * drops. A host that comes without either (as in the saved list) keeps what was known.
+ */
+export function siteOrigins(typed: readonly string[], known: SiteOrigins = {}): SiteOrigins {
+  const origins: SiteOrigins = {};
+  for (const input of typed) {
+    const raw = input.trim();
+    const full = raw.includes('://');
+    if (!URL.canParse(full ? raw : `http://${raw}`)) continue;
+    const url = new URL(full ? raw : `http://${raw}`);
+    const host = url.hostname.replace(/\.$/, '');
+    if (!isWebUrl(url)) continue;
+    if (full ? url.origin !== `https://${url.hostname}` : url.port !== '' && url.port !== '443') origins[host] = url.origin;
+    else if (!full && known[host]) origins[host] = known[host];
+  }
+  return origins;
+}
+
+/** The address a site opens on. */
+export function siteAddress(site: string, origins: SiteOrigins = {}): string {
+  const { host, path } = splitSite(site);
+  return `${origins[host] ?? `https://${host}`}${path}/`;
+}
+
 /** Splits a staging site entry into its host and path prefix ('' when the whole host). */
 export function splitSite(site: string): { host: string; path: string } {
   const slash = site.indexOf('/');
   return slash === -1 ? { host: site, path: '' } : { host: site.slice(0, slash), path: site.slice(slash) };
 }
 
-/** True when the page is on the site: same host and, for a path prefix, on a segment boundary. */
+/** True when the page is on the site: a web page on the same host and, for a path prefix, on a segment boundary. */
 export function siteMatchesUrl(site: string, url: URL | string): boolean {
   let page: URL;
   try {
@@ -371,6 +410,8 @@ export function siteMatchesUrl(site: string, url: URL | string): boolean {
   } catch {
     return false;
   }
+  // Any other scheme has a hostname too ("javascript://acme.com/...") but is not a page.
+  if (!isWebUrl(page)) return false;
   const { host, path } = splitSite(site);
   if (page.hostname !== host) return false;
   return path === '' || page.pathname === path || page.pathname.startsWith(`${path}/`);
@@ -403,7 +444,8 @@ export const HostnameSchema = z
       .regex(
         new RegExp(`^${HOST_PATTERN}${PATH_PATTERN}$`),
         'Enter a site address such as acme.webflow.io or user.github.io/site (no wildcards)',
-      ),
+      )
+      .refine((v) => splitSite(v).host.includes('.') || splitSite(v).host === 'localhost', 'Enter the whole address, such as acme.webflow.io'),
   );
 
 export const AllowedHostsSchema = z.array(HostnameSchema).max(50);
@@ -427,6 +469,8 @@ export type ProjectDTO = {
   name: string;
   publicKey: string;
   allowedHosts: string[];
+  /** Where a host opens when that is not https on the usual port, for siteAddress(). Absent from an older API. */
+  origins?: SiteOrigins;
   archivedAt: string | null;
   /** Comments get a screenshot of the reviewer's screen. Absent from an older API, where it is on. */
   autoScreenshot?: boolean;

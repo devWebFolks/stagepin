@@ -426,8 +426,8 @@ img.avatar { object-fit: cover; background: var(--line); }
   .menu.filters button { min-height: 44px; }
 }
 .panel ol { list-style: none; margin: 0; padding: 0 4px; overflow-y: auto; flex: 1; }
-/* A card in the list is Figma's: sizes, spacing and colours are measured from its comments sidebar. */
-.card { --ink: #1a1a1a; --muted: #7f7f7f; position: relative; border-radius: 8px; }
+/* A card in the list is Figma's: sizes, spacing and colours are measured from its comments sidebar; --muted is darker than there, for contrast. */
+.card { --ink: #1a1a1a; --muted: #6b6b6b; position: relative; border-radius: 8px; }
 .card:hover { background: #f9fafb; }
 .card.selected { background: var(--accent-soft); }
 .card .select {

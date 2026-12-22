@@ -24,6 +24,7 @@ import {
   type ReviewLinksResponse,
   type SlackAuthorizeResponse,
   sitesIncludeHost,
+  siteOrigins,
   sitesMatchUrl,
 } from '@stagepin/shared/schemas';
 import { memberSession, requireSession, requireSiteSession } from '../auth';
@@ -47,6 +48,9 @@ const param = (c: Ctx, name: string) => c.req.param(name) ?? '';
 /** For routes that only need to know the caller is on the site's team. */
 const siteSession = (c: Ctx) => requireSiteSession(c.env, c.req.header('Authorization'), param(c, 'id'));
 
+/** The addresses as they were typed, with the http:// or port that the schema drops. Call it on a body the schema has passed. */
+const typedHosts = (body: unknown) => (body as { allowedHosts?: string[] }).allowedHosts ?? [];
+
 /** A project as the dashboard shows it, with its link. */
 const projectFor = async (c: Ctx, user: SessionUser, id: string) =>
   (await withLinks(c.env, [await requireProjectAccess(c.env, user, id)], user.userId))[0]!;
@@ -58,12 +62,13 @@ dashboardRoutes.get('/projects', async (c) => {
 
 dashboardRoutes.post('/projects', async (c) => {
   const user = await session(c);
-  const input = parse(CreateProjectSchema, await readJson(c));
+  const body = await readJson(c);
+  const input = parse(CreateProjectSchema, body);
   const id = crypto.randomUUID();
   await c.env.DB.prepare(
-    'INSERT INTO projects (id, workspace_id, name, public_key, allowed_hosts) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO projects (id, workspace_id, name, public_key, allowed_hosts, site_origins) VALUES (?, ?, ?, ?, ?, ?)',
   )
-    .bind(id, user.workspaceId, input.name, randomProjectKey(), JSON.stringify([...new Set(input.allowedHosts)]))
+    .bind(id, user.workspaceId, input.name, randomProjectKey(), JSON.stringify([...new Set(input.allowedHosts)]), JSON.stringify(siteOrigins(typedHosts(body))))
     .run();
   return c.json<ProjectResponse>({ project: await projectFor(c, user, id) }, 201);
 });
@@ -76,12 +81,14 @@ dashboardRoutes.get('/projects/:id', async (c) => {
 dashboardRoutes.patch('/projects/:id', async (c) => {
   const user = await session(c);
   const project = await requireOwnerProject(c.env, user, param(c, 'id'));
-  const input = parse(UpdateProjectSchema, await readJson(c));
+  const body = await readJson(c);
+  const input = parse(UpdateProjectSchema, body);
   const name = input.name ?? project.name;
   const hosts = input.allowedHosts ? [...new Set(input.allowedHosts)] : project.allowedHosts;
+  const origins = input.allowedHosts ? siteOrigins(typedHosts(body), project.origins) : project.origins;
   const archivedAt = input.archived === undefined ? project.archivedAt : input.archived ? (project.archivedAt ?? nowIso()) : null;
-  await c.env.DB.prepare('UPDATE projects SET name = ?, allowed_hosts = ?, archived_at = ?, auto_screenshot = ? WHERE id = ?')
-    .bind(name, JSON.stringify(hosts), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, project.id)
+  await c.env.DB.prepare('UPDATE projects SET name = ?, allowed_hosts = ?, site_origins = ?, archived_at = ?, auto_screenshot = ? WHERE id = ?')
+    .bind(name, JSON.stringify(hosts), JSON.stringify(origins ?? {}), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, project.id)
     .run();
   return c.json<ProjectResponse>({ project: await projectFor(c, user, project.id) });
 });

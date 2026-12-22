@@ -153,14 +153,14 @@ describe('comments', () => {
 
   it('path omitted returns page counts and comments across pages', async () => {
     const res = await widget('GET', `/comments?projectKey=${project.publicKey}`, memberToken);
-    expect(res.body.pages).toEqual(expect.arrayContaining([expect.objectContaining({ pagePath: '/p/' })]));
+    expect(res.body.pages).toEqual(expect.arrayContaining([expect.objectContaining({ pagePath: '/p' })]));
     expect(res.body.comments.length).toBeGreaterThan(0);
   });
 
   it('the dashboard table lists root comments with their viewport', async () => {
     const res = await dash('GET', `/projects/${project.id}/comments`, owner);
     expect(res.body.comments[0]).toMatchObject({
-      pagePath: '/p/',
+      pagePath: '/p',
       viewport: { w: 390, h: 844 },
       browser: 'Safari 18.2',
       os: 'iOS 18.2',

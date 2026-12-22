@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import { BRAND } from '@stagepin/shared/brand';
+import { pagePathOf } from '@stagepin/shared/page';
 import type { CommentDTO } from '@stagepin/shared/schemas';
 import { WidgetApi, WidgetApiError } from './api';
 import { captureViewport } from './auto-capture';
@@ -36,10 +37,11 @@ function stripParam(name: string): string | null {
  * replaceState, plus popstate (spec section 6.1, step 5).
  */
 function watchNavigation(onChange: () => void): void {
-  let last = location.pathname;
+  let last = pagePathOf(location.pathname);
   const check = () => {
-    if (location.pathname === last) return;
-    last = location.pathname;
+    const now = pagePathOf(location.pathname);
+    if (now === last) return;
+    last = now;
     onChange();
   };
   for (const method of ['pushState', 'replaceState'] as const) {
@@ -86,7 +88,7 @@ class Widget {
   async loadComments(session: Session): Promise<CommentDTO[] | null> {
     this.api.setToken(session.token);
     try {
-      return (await this.api.listComments(location.pathname)).comments;
+      return (await this.api.listComments(pagePathOf(location.pathname))).comments;
     } catch (err) {
       if (err instanceof WidgetApiError && SESSION_ENDED.has(err.code)) {
         clearSession(this.api.projectKey);

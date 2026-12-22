@@ -403,11 +403,14 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  void navigator.clipboard
-                    ?.writeText(actions.linkTo(c))
-                    .then(() => setCopied(true))
-                    .catch(() => undefined);
+                  const link = actions.linkTo(c);
                   setMenu(false);
+                  setError(null);
+                  // Without access to the clipboard (a page on http) there is no such object.
+                  Promise.resolve()
+                    .then(() => navigator.clipboard.writeText(link))
+                    .then(() => setCopied(true))
+                    .catch(() => setError(`Could not copy. Here is the link: ${link}`));
                 }}
               >
                 Copy link
@@ -506,6 +509,7 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
             textRef={textRef}
             images={images}
             loadPeople={loadPeople}
+            draftFor={c.id}
             failed="Could not post. Try again."
             onSend={(written) => actions.reply(c, written, needsProfile ? { name: name.trim(), email: email.trim() } : undefined)}
           />

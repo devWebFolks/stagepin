@@ -30,7 +30,8 @@ import { Attachments } from '@/components/attachments';
 type SheetProps = {
   projectId: string;
   row: ProjectCommentRow | null;
-  url: string;
+  /** The page at the comment's pin, or null when its address is not a web page. */
+  url: string | null;
   /** Ids of the neighbours in the list, or null at its ends. */
   previous: string | null;
   next: string | null;
@@ -202,10 +203,12 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                 <Trash2Icon data-icon="inline-start" />
                 Delete
               </Button>
-              <a href={url} target="_blank" rel="noopener" className={cn(buttonVariants({ variant: 'ghost' }), 'ml-auto')}>
-                Open on page
-                <ExternalLinkIcon data-icon="inline-end" />
-              </a>
+              {url && (
+                <a href={url} target="_blank" rel="noopener" className={cn(buttonVariants({ variant: 'ghost' }), 'ml-auto')}>
+                  Open on page
+                  <ExternalLinkIcon data-icon="inline-end" />
+                </a>
+              )}
             </SheetFooter>
           </>
         )}

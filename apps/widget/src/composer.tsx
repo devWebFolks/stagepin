@@ -20,6 +20,8 @@ type Props = {
   /** A guest's current (or remembered) name and email; null for members. */
   profile: GuestProfile | null;
   loadPeople: LoadPeople;
+  /** Where unsent text is kept, see draft.ts. */
+  draftFor: string;
   onCancel: () => void;
   /** Called once per opened composer, while the page is as the reviewer saw it. */
   onOpen: () => void;
@@ -68,7 +70,7 @@ export function useHeight(ref: RefObject<HTMLElement | null>, first: number): nu
 }
 
 /** Popover next to the click point: a guest's name and email, then the comment. */
-export function Composer({ draft, host, leftEdge, needsProfile, profile, loadPeople, onCancel, onOpen, onSubmit }: Props) {
+export function Composer({ draft, host, leftEdge, needsProfile, profile, loadPeople, draftFor, onCancel, onOpen, onSubmit }: Props) {
   // A guest who has given their details sees "Commenting as …" and can change them.
   const [editing, setEditing] = useState(needsProfile);
   const [name, setName] = useState(profile?.name ?? '');
@@ -151,6 +153,7 @@ export function Composer({ draft, host, leftEdge, needsProfile, profile, loadPeo
         textRef={textRef}
         images={images}
         loadPeople={loadPeople}
+        draftFor={draftFor}
         failed="Could not post. Try again."
         onSend={(written) => onSubmit({ ...written, ...(editing ? { profile: { name: name.trim(), email: email.trim() } } : {}) })}
         tools={

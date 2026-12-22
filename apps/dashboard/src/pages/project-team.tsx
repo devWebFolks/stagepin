@@ -21,6 +21,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { copyText } from '@/lib/copy';
 import { errorText } from '@/lib/errors';
 import { useLive } from '@/lib/live';
 import { formatDay, formatRelative } from '@/lib/format';
@@ -76,8 +77,8 @@ function Invites({
     try {
       const res = await api<CreateInviteResponse>('POST', `/projects/${project.id}/invites`);
       onChange(res.team);
-      if (res.invite.url) await navigator.clipboard.writeText(res.invite.url).catch(() => {});
-      toast.success('Invite link copied');
+      const copied = res.invite.url !== null && (await copyText(res.invite.url));
+      toast.success(copied ? 'Invite link copied' : 'Invite link created. Copy it from the list.');
     } catch (err) {
       setError(errorText(err, 'Could not create the invite link'));
     } finally {

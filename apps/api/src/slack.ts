@@ -1,6 +1,7 @@
 import { BRAND } from '@stagepin/shared/brand';
 import { pageLabel } from '@stagepin/shared/page';
 import type { Env } from './env';
+import { teamPageLink } from './links';
 import { slackWebhookFor } from './notifications';
 
 /** Longest comment text shown in Slack; the rest is cut with an ellipsis. */
@@ -27,8 +28,8 @@ const escape = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;
 /** One line of text, so a comment cannot shape the message around it. */
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 
-/** Builds the Slack message (plain text fallback plus one mrkdwn section). */
-export function slackMessage(alert: SlackCommentAlert, dashboardUrl: string): { text: string; blocks: unknown[] } {
+/** Builds the Slack message (plain text fallback plus one mrkdwn section). `link` opens the page. */
+export function slackMessage(alert: SlackCommentAlert, dashboardUrl: string, link = alert.pageUrl): { text: string; blocks: unknown[] } {
   const project = escape(oneLine(alert.projectName));
   const who = alert.authorEmail ? `guest, ${alert.authorEmail}` : 'guest';
   const author = escape(oneLine(alert.author)) + (alert.isGuest ? ` (${escape(oneLine(who))})` : '');
@@ -40,7 +41,7 @@ export function slackMessage(alert: SlackCommentAlert, dashboardUrl: string): { 
 
   const text = `${oneLine(alert.projectName)}: ${oneLine(alert.author)} ${what} on ${pageLabel(alert.pagePath || '/')}`;
   const mrkdwn =
-    `*${project}* · ${author} ${what} on <${alert.pageUrl}|${page}>\n` +
+    `*${project}* · ${author} ${what} on <${escape(link)}|${page}>\n` +
     `>${excerpt}\n` +
     `<${dashboard}|Open in ${BRAND.name}>`;
   return { text, blocks: [{ type: 'section', text: { type: 'mrkdwn', text: mrkdwn } }] };
@@ -66,7 +67,9 @@ async function deliver(env: Env, alert: SlackCommentAlert): Promise<void> {
   try {
     const webhookUrl = await slackWebhookFor(env, alert.projectId);
     if (!webhookUrl) return;
-    await post(env, webhookUrl, { ...slackMessage(alert, env.DASHBOARD_URL), unfurl_links: false, unfurl_media: false });
+    // The team's channel: the link lets them in under their own names, at the comment.
+    const link = await teamPageLink(env, alert.projectId, `${alert.pageUrl}#${BRAND.slug}-${alert.number}`);
+    await post(env, webhookUrl, { ...slackMessage(alert, env.DASHBOARD_URL, link), unfurl_links: false, unfurl_media: false });
   } catch (error) {
     console.error('[slack] alert failed', error);
   }

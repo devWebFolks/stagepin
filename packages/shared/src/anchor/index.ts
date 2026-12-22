@@ -6,6 +6,7 @@ export {
   candidateSearch,
   selectorClasses,
   isRenderedElement,
+  showsSameContent,
   TEXT_MATCH_THRESHOLD,
   CANDIDATE_MIN_SCORE,
   CANDIDATE_MIN_LEAD,

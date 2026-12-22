@@ -55,7 +55,7 @@ describe('the list', () => {
       expect(page.body.comments[0].replies).toHaveLength(1);
       const all = await list(token, '');
       expect(ids(all)).toEqual([kept.id, shot.id, settled.id]);
-      expect(all.body.pages).toEqual([expect.objectContaining({ pagePath: '/v/', open: 1, total: 3 })]);
+      expect(all.body.pages).toEqual([expect.objectContaining({ pagePath: '/v', open: 1, total: 3 })]);
       expect((await widget('GET', q(`/comments/${shot.id}/screenshot`), token)).status).toBe(200);
     }
   });

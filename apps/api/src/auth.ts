@@ -65,15 +65,15 @@ export async function authenticateWidget(env: Env, authorization: string | undef
 
   if (claims.kind === 'guest' && typeof claims.rlid === 'string') {
     const row = await env.DB.prepare(
-      `SELECT review_links.revoked_at AS revoked_at, guests.client_id AS client_id FROM guests
+      `SELECT review_links.revoked_at AS revoked_at, guests.client_id AS client_id, guests.email_verified AS email_verified FROM guests
          JOIN review_links ON review_links.id = guests.review_link_id
         WHERE guests.id = ? AND guests.review_link_id = ? AND guests.project_id = ?`,
     )
       .bind(claims.sub, claims.rlid, project.id)
-      .first<{ revoked_at: string | null; client_id: string | null }>();
+      .first<{ revoked_at: string | null; client_id: string | null; email_verified: boolean }>();
     if (!row) throw new ApiFailure('unauthorized', 'Unknown guest');
     if (row.revoked_at) throw new ApiFailure('link_revoked', 'This review link was revoked');
-    return { kind: 'guest', guestId: claims.sub, projectId: project.id, reviewLinkId: claims.rlid, clientId: row.client_id };
+    return { kind: 'guest', guestId: claims.sub, projectId: project.id, reviewLinkId: claims.rlid, clientId: row.client_id, verified: row.email_verified };
   }
 
   throw new ApiFailure('unauthorized', 'Invalid token');

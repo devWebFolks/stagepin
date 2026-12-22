@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CLIENT_BRAND } from '@stagepin/shared/brand';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
+import { WidgetApiError } from './api';
 import { useFocusTrap } from './focus';
 import { loadSibling } from './lazy';
 import { looksLikeEmail, type GuestProfile } from './session';
@@ -55,8 +56,11 @@ function useSubmit(run: () => Promise<void>, fallback: string) {
     setError(null);
     try {
       await run();
+      setBusy(false);
     } catch (err) {
-      setError(errorMessage(err, fallback));
+      // For these the dialog goes on to another step, which says what to do.
+      const next = err instanceof WidgetApiError && (err.code === 'email_code' || err.code === 'team_email');
+      setError(next ? null : errorMessage(err, fallback));
       setBusy(false);
     }
   };
@@ -118,14 +122,17 @@ type ProfileProps = {
   profile: GuestProfile | null;
   /** The email they gave when it is on the team: then the way on is to sign in. */
   teamEmail: string | null;
+  /** What they gave when the email needs the code sent to it. */
+  codeFor: GuestProfile | null;
   onSignIn: () => Promise<void>;
   onOtherEmail: () => void;
-  onSave: (p: GuestProfile) => Promise<void>;
+  /** Without a code for an email in use, a code is sent (again). */
+  onSave: (p: GuestProfile, code?: string) => Promise<void>;
   onClose: () => void;
 };
 
 /** A guest's name and email, or the way in for someone on the team. */
-export function ProfileDialog({ joining, profile, teamEmail, onSignIn, onOtherEmail, onSave, onClose }: ProfileProps) {
+export function ProfileDialog({ joining, profile, teamEmail, codeFor, onSignIn, onOtherEmail, onSave, onClose }: ProfileProps) {
   const input = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(profile?.name ?? '');
   const [email, setEmail] = useState(profile?.email ?? '');
@@ -152,6 +159,7 @@ export function ProfileDialog({ joining, profile, teamEmail, onSignIn, onOtherEm
       </Modal>
     );
   }
+  if (codeFor) return <CodeStep profile={codeFor} branded={joining} onOtherEmail={onOtherEmail} onSave={onSave} onClose={onClose} />;
   return (
     <Modal title={joining ? 'Continue as guest' : 'Your details'} branded={joining} onClose={onClose}>
       <form class={joining ? 'join' : undefined} onSubmit={submit}>
@@ -183,6 +191,63 @@ export function ProfileDialog({ joining, profile, teamEmail, onSignIn, onOtherEm
           </button>
         </p>
         <ErrorLine error={signIn.error} />
+      </form>
+    </Modal>
+  );
+}
+
+type CodeProps = Pick<ProfileProps, 'onOtherEmail' | 'onSave' | 'onClose'> & { profile: GuestProfile; branded: boolean };
+
+/** Someone already comments under this email: the code sent to it shows that it is the same person. */
+function CodeStep({ profile, branded, onOtherEmail, onSave, onClose }: CodeProps) {
+  const input = useRef<HTMLInputElement>(null);
+  const [code, setCode] = useState('');
+  const [resent, setResent] = useState(false);
+  const { busy, error, submit } = useSubmit(() => onSave(profile, code), 'Could not check the code. Try again.');
+  const again = useSubmit(async () => {
+    setResent(false);
+    await onSave(profile).catch((err) => {
+      // The answer that says a new code is on its way.
+      if (!(err instanceof WidgetApiError && err.code === 'email_code')) throw err;
+      setResent(true);
+      setCode('');
+    });
+    input.current?.focus({ preventScroll: true });
+  }, 'Could not send the code. Try again.');
+  useEffect(() => input.current?.focus({ preventScroll: true }), []);
+  return (
+    <Modal title="Check your email" branded={branded} onClose={onClose}>
+      <form class="join" onSubmit={submit}>
+        <p>
+          <strong>{profile.email}</strong> already has comments here. We sent it a 6-digit code to make sure it's you.
+        </p>
+        <label class="field">
+          Code
+          <input
+            ref={input}
+            type="text"
+            inputMode="numeric"
+            autocomplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onInput={(e) => setCode((e.currentTarget.value = e.currentTarget.value.replace(/\D/g, '')))}
+          />
+        </label>
+        <ErrorLine error={error ?? again.error} />
+        <div class="modal-actions">
+          <button type="submit" class="btn primary" disabled={busy || code.length !== 6}>
+            Continue
+          </button>
+          <button type="button" class="btn" onClick={onOtherEmail}>
+            Use another email
+          </button>
+        </div>
+        <p class="team-line" role="status">
+          {resent ? 'We sent a new code. ' : "Didn't get it? Check your spam folder. "}
+          <button type="button" class="link" disabled={again.busy} onClick={again.submit}>
+            Send a new code
+          </button>
+        </p>
       </form>
     </Modal>
   );

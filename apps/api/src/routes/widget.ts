@@ -27,9 +27,12 @@ import {
   SiteCodeRequestSchema,
   sitesMatchUrl,
 } from '@stagepin/shared/schemas';
+import { pagePathOf } from '@stagepin/shared/page';
 import { z } from 'zod';
 import { authenticateWidget, authorIdentity, issueGuestToken, memberSession } from '../auth';
-import { saveClientProfile } from '../clients';
+import { needsEmailCode, saveClientProfile } from '../clients';
+import { clientSubject, issueCode, takeCode } from '../email-codes';
+import { sendGuestCode } from '../mail';
 import {
   authorOf,
   findComment,
@@ -40,6 +43,7 @@ import {
   listPageComments,
   listPages,
   loadThread,
+  recentGuestWrites,
   recentWrites,
   reopenStatement,
   replyDto,
@@ -50,7 +54,7 @@ import { deleteComments } from '../deletion';
 import { imagePosition, recentUploads, requireOwnUpload, sendImage, storeUpload, UPLOADS_PER_MINUTE } from '../uploads';
 import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
-import { parse, readJson, setCors, type Ctx } from '../http';
+import { clientIp, parse, readJson, setCors, type Ctx } from '../http';
 import { projectLinkToken, takeSiteCode, tokenOfLink } from '../links';
 import { canUseProject, isTeamEmail, markWidgetSeen, originHost, requireWidgetProject } from '../projects';
 import { listPeople, mentionedPeople, notifyMentioned, personDto } from '../people';
@@ -66,6 +70,11 @@ async function commentFor(c: Ctx, projectId: string, id: string) {
 }
 
 export const COMMENT_WRITES_PER_MINUTE = 30;
+/** All guests of one site together. */
+export const GUEST_WRITES_PER_MINUTE = 120;
+/** New guest sessions in an hour: from one address (an office shares one), and by one link. */
+export const GUEST_SESSIONS_PER_IP = 40;
+export const GUEST_SESSIONS_PER_LINK = 400;
 
 /** Loads the project, verifies the Origin host, and opens CORS for that origin only. */
 async function widgetProject(c: Ctx, projectKey: string) {
@@ -138,9 +147,22 @@ widgetRoutes.post('/guest/session', async (c) => {
   if (!link) throw new ApiFailure('unauthorized', 'Unknown review link');
   if (link.revoked_at) throw new ApiFailure('link_revoked', 'This review link was revoked');
 
+  // Without an address (a local run) only the limit per link applies.
+  const ip = clientIp(c);
+  const ipHash = ip === 'unknown' ? null : await sha256Hex(`${c.env.JWT_SECRET}:${ip}`);
+  const recent = await c.env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM guests WHERE ip_hash = ?1 AND created_at > ?3) AS by_ip,
+            (SELECT COUNT(*) FROM guests WHERE review_link_id = ?2 AND created_at > ?3) AS by_link`,
+  )
+    .bind(ipHash, link.id, new Date(Date.now() - 60 * 60 * 1000).toISOString())
+    .first<{ by_ip: number; by_link: number }>();
+  if ((recent?.by_ip ?? 0) >= GUEST_SESSIONS_PER_IP || (recent?.by_link ?? 0) >= GUEST_SESSIONS_PER_LINK) {
+    throw new ApiFailure('rate_limited', 'This link was opened too many times. Try again in an hour.');
+  }
+
   const guestId = crypto.randomUUID();
-  await c.env.DB.prepare('INSERT INTO guests (id, project_id, review_link_id) VALUES (?, ?, ?)')
-    .bind(guestId, project.id, link.id)
+  await c.env.DB.prepare('INSERT INTO guests (id, project_id, review_link_id, ip_hash) VALUES (?, ?, ?, ?)')
+    .bind(guestId, project.id, link.id, ipHash)
     .run();
   const token = await issueGuestToken(c.env, guestId, project.id, link.id);
   return c.json<GuestSessionResponse>({ token, guestId }, 201);
@@ -157,7 +179,18 @@ widgetRoutes.patch('/guest/me', async (c) => {
   if (input.email && (await isTeamEmail(c.env, project, input.email))) {
     throw new ApiFailure('team_email', 'This email is on the team. Sign in to comment.');
   }
-  const me = await saveClientProfile(c.env, project, principal.guestId, input.displayName, input.email);
+  // Someone else may already comment under this email: the code shows that it is the same person.
+  const taken = await needsEmailCode(c.env, project, principal, input.email);
+  if (taken) {
+    const subject = clientSubject(project.workspaceId, taken);
+    if (!input.code) {
+      const { code } = await issueCode(c.env, subject, clientIp(c));
+      await sendGuestCode(c.env, taken, code);
+      throw new ApiFailure('email_code', `We sent a 6-digit code to ${taken}. Enter it to go on.`);
+    }
+    if (!(await takeCode(c.env, subject, input.code))) throw new ApiFailure('validation', 'That code is wrong or has expired');
+  }
+  const me = await saveClientProfile(c.env, project, principal.guestId, input.displayName, input.email, taken !== null);
   return c.json<GuestMeResponse>({ guestId: principal.guestId, ...me });
 });
 
@@ -241,7 +274,7 @@ widgetRoutes.get('/comments', async (c) => {
     ]);
     return c.json<ListPagesResponse>({ pages, comments });
   }
-  return c.json<ListCommentsResponse>({ comments: await listPageComments(c.env, project.id, query.path, viewer) });
+  return c.json<ListCommentsResponse>({ comments: await listPageComments(c.env, project.id, pagePathOf(query.path), viewer) });
 });
 
 widgetRoutes.post('/comments', async (c) => {
@@ -252,6 +285,9 @@ widgetRoutes.post('/comments', async (c) => {
 
   if ((await recentWrites(c.env, author)) >= COMMENT_WRITES_PER_MINUTE) {
     throw new ApiFailure('rate_limited', 'Too many comments, try again in a minute');
+  }
+  if (principal.kind === 'guest' && (await recentGuestWrites(c.env, project.id)) >= GUEST_WRITES_PER_MINUTE) {
+    throw new ApiFailure('rate_limited', 'Too many comments on this site, try again in a minute');
   }
   const imagePaths = input.imagePaths ?? [];
   for (const path of input.screenshotPath ? [...imagePaths, input.screenshotPath] : imagePaths) {
@@ -299,7 +335,7 @@ widgetRoutes.post('/comments', async (c) => {
   const comment = await insertRoot(c.env, {
     projectId: project.id,
     pageUrl: pageUrl.toString(),
-    pagePath: pageUrl.pathname,
+    pagePath: pagePathOf(pageUrl.pathname),
     author,
     authorName: name,
     body: input.body,
@@ -320,7 +356,7 @@ widgetRoutes.post('/comments', async (c) => {
     authorEmail,
     body: input.body,
     pageUrl: pageUrl.toString(),
-    pagePath: pageUrl.pathname,
+    pagePath: pagePathOf(pageUrl.pathname),
   });
   return c.json<CreateCommentResponse>({ comment }, 201);
 });

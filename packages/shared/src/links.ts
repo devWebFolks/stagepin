@@ -10,3 +10,13 @@ export function siteLink(dashboardUrl: string, reviewToken: string, to?: string)
   const page = to ? `&to=${encodeURIComponent(to).replace(/%2F/g, '/').replace(/%3A/g, ':')}` : '';
   return `${dashboardUrl.replace(/\/+$/, '')}/?review=${reviewToken}${page}`;
 }
+
+/** Only http and https lead to a page. Checked before any stored address is opened or linked. */
+export function isWebUrl(url: URL | string): boolean {
+  try {
+    const { protocol } = typeof url === 'string' ? new URL(url) : url;
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}

@@ -117,8 +117,9 @@ export class WidgetApi {
     return res.reviewToken;
   }
 
-  updateGuest(displayName: string, email: string): Promise<GuestMeResponse> {
-    return this.change('PATCH', '/guest/me', { projectKey: this.projectKey, displayName, email });
+  /** `code` is from the email the API sends when someone already comments under this address. */
+  updateGuest(displayName: string, email: string, code?: string): Promise<GuestMeResponse> {
+    return this.change('PATCH', '/guest/me', { projectKey: this.projectKey, displayName, email, ...(code ? { code } : {}) });
   }
 
   listComments(path: string): Promise<ListCommentsResponse> {

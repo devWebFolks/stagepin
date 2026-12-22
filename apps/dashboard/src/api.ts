@@ -35,6 +35,22 @@ export function setSession(token: string | null) {
 
 const endpoint = (path: string) => inRegion(`${API_URL}/v1${path}`, import.meta.env.VITE_API_REGION);
 
+// Codes and passwords answer 401 when they are wrong, which says nothing about the session.
+const SIGN_IN = /^\/auth\/(code|password|verify|logout)$/;
+
+let sessionLost: () => void = () => {};
+/** Called when the API no longer knows the session: it has expired, or was ended elsewhere. */
+export function onSessionLost(listener: () => void) {
+  sessionLost = listener;
+}
+
+function checkSession(status: number, path: string, session: string | null) {
+  // An answer to a request from before a new sign-in is about the old session.
+  if (status !== 401 || !session || session !== getSession() || SIGN_IN.test(path)) return;
+  setSession(null);
+  sessionLost();
+}
+
 let writes = 0;
 /** Moves on when a change is sent and again when it is answered. */
 export const writeCount = () => writes;
@@ -67,6 +83,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
+    checkSession(res.status, path, session);
     const err = (data as ApiError | null)?.error;
     throw new RequestError(err?.code ?? 'internal', err?.message ?? `HTTP ${res.status}`, res.status);
   }
@@ -99,6 +116,7 @@ async function fetchBlob(path: string): Promise<Blob> {
   } catch {
     throw new RequestError('network', 'Could not reach the server. Check your connection and try again.', 0);
   }
+  checkSession(res.status, path, session);
   if (!res.ok) throw new RequestError('internal', `HTTP ${res.status}`, res.status);
   return res.blob();
 }

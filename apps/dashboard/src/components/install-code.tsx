@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CircleCheckIcon, InfoIcon, Loader2Icon } from 'lucide-react';
-import type { InstallCheckResponse, ProjectDTO } from '@stagepin/shared/schemas';
+import { siteAddress, type InstallCheckResponse, type ProjectDTO } from '@stagepin/shared/schemas';
 import { api, WIDGET_URL } from '../api';
 import { CopyButton } from '@/components/copy-button';
 import { errorText } from '@/lib/errors';
@@ -31,7 +31,7 @@ export type InstallCheck = { state: 'idle' } | { state: 'checking' } | { state: 
 
 async function look(site: ProjectDTO, host: string): Promise<InstallCheck> {
   try {
-    const result = await api<InstallCheckResponse>('POST', `/projects/${site.id}/install-check`, { url: `https://${host}/` });
+    const result = await api<InstallCheckResponse>('POST', `/projects/${site.id}/install-check`, { url: siteAddress(host, site.origins) });
     return result.installed ? { state: 'found' } : { state: 'missing', host, reason: result.reason ?? 'The code is not on that page yet.' };
   } catch (err) {
     return { state: 'missing', host, reason: errorText(err, 'The check did not finish. Try again.') };

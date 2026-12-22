@@ -67,8 +67,8 @@ function inReview(row: ResolverColumns & { status: CommentStatus | null }): InRe
   return { name: row.reviewer_name ?? 'the team', avatar: avatarPath(row.review_by, row.reviewer_avatar_v), at: row.review_at };
 }
 
-/** A guest's clientId lets the same client on another browser or device own their comments. */
-export type Author = { userId: string } | { guestId: string; clientId?: string | null };
+/** A guest's clientId is who they are by email; `verified` lets them own what that client wrote on other devices. */
+export type Author = { userId: string } | { guestId: string; clientId?: string | null; verified?: boolean };
 
 const RESOLVER = `(SELECT COALESCE(ru.display_name, split_part(ru.email, '@', 1)) FROM users ru WHERE ru.id = comments.resolved_by) AS resolver_member,
   (SELECT ru.avatar_updated_at FROM users ru WHERE ru.id = comments.resolved_by) AS resolver_avatar_v,
@@ -87,13 +87,13 @@ const COLUMNS = `id, project_id, parent_id, number, page_url, page_path, author_
 export function authorOf(principal: WidgetPrincipal): Author {
   return principal.kind === 'member'
     ? { userId: principal.userId }
-    : { guestId: principal.guestId, clientId: principal.clientId };
+    : { guestId: principal.guestId, clientId: principal.clientId, verified: principal.verified };
 }
 
 export function isMine(row: CommentRow, viewer: Author): boolean {
   if ('userId' in viewer) return row.author_user_id === viewer.userId;
   if (row.author_guest_id === viewer.guestId) return true;
-  return !!viewer.clientId && row.author_client_id === viewer.clientId;
+  return !!viewer.verified && !!viewer.clientId && row.author_client_id === viewer.clientId;
 }
 
 function parseContext(raw: string | null) {
@@ -343,6 +343,14 @@ export async function recentWrites(env: Env, author: Author): Promise<number> {
   const since = new Date(Date.now() - 60_000).toISOString();
   const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM comment_log WHERE author_id = ? AND created_at > ?')
     .bind('userId' in author ? author.userId : author.guestId, since)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+/** What all guests of the site wrote in the last minute: many new sessions must not get around the limit per guest. */
+export async function recentGuestWrites(env: Env, projectId: string): Promise<number> {
+  const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM comments WHERE project_id = ? AND author_guest_id IS NOT NULL AND created_at > ?')
+    .bind(projectId, new Date(Date.now() - 60_000).toISOString())
     .first<{ n: number }>();
   return row?.n ?? 0;
 }

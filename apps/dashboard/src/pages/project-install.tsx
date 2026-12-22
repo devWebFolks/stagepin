@@ -3,7 +3,8 @@ import { CheckIcon, CircleCheckIcon, GlobeIcon, Loader2Icon, PlusIcon, Share2Ico
 import { toast } from 'sonner';
 import { watchLive } from '@stagepin/shared/live';
 import {
-  normalizeHost,
+  HostnameSchema,
+  siteAddress,
   type InstallCheckResponse,
   type ProjectDTO,
   type ProjectResponse,
@@ -33,7 +34,8 @@ type ProjectProps = { project: ProjectDTO; onChange: (p: ProjectDTO) => void };
 export function useInstallWatch(project: ProjectDTO | null, onChange: (p: ProjectDTO) => void) {
   const id = project?.id;
   const host = project?.allowedHosts[0];
-  const waiting = project !== null && !project.archivedAt && !isInstalled(project) && host !== undefined;
+  const url = host && siteAddress(host, project?.origins);
+  const waiting = project !== null && !project.archivedAt && !isInstalled(project) && url !== undefined;
   const latest = useRef(onChange);
   latest.current = onChange;
 
@@ -45,7 +47,7 @@ export function useInstallWatch(project: ProjectDTO | null, onChange: (p: Projec
       if (alive && isInstalled(next)) latest.current(next);
     };
     const look = async () => {
-      const { installed } = await api<InstallCheckResponse>('POST', `/projects/${id}/install-check`, { url: `https://${host}/` });
+      const { installed } = await api<InstallCheckResponse>('POST', `/projects/${id}/install-check`, { url });
       if (alive && installed) await refresh();
     };
     const quietly = (job: () => Promise<void>) => void job().catch(() => undefined);
@@ -58,7 +60,7 @@ export function useInstallWatch(project: ProjectDTO | null, onChange: (p: Projec
       stop();
       window.removeEventListener('focus', onFocus);
     };
-  }, [waiting, id, host]);
+  }, [waiting, id, url]);
 }
 
 /** One line for the project header: whether the widget runs, and when it last did. */
@@ -97,9 +99,11 @@ export function HostsField({ project, onChange }: ProjectProps) {
 
   const add = async (e: FormEvent) => {
     e.preventDefault();
-    const host = normalizeHost(newHost);
-    if (!host || saving) return;
-    if (hosts.includes(host) || (await save([...hosts, host]))) setNewHost('');
+    if (saving) return;
+    const host = HostnameSchema.safeParse(newHost);
+    if (!host.success) return setError(host.error.issues[0]?.message ?? 'That is not a site address');
+    // Sent as typed: the API also keeps http:// and the port, which the list does not show.
+    if (hosts.includes(host.data) || (await save([...hosts, newHost.trim()]))) setNewHost('');
   };
 
   return (

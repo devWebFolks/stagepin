@@ -1,6 +1,6 @@
 import { BRAND } from '@stagepin/shared/brand';
 import { siteLink } from '@stagepin/shared/links';
-import type { ProjectDTO } from '@stagepin/shared/schemas';
+import { siteAddress, type ProjectDTO } from '@stagepin/shared/schemas';
 import { BASE } from '../router';
 
 /** The widget has run on staging. A project with comments counts, whenever the widget was last seen. */
@@ -14,6 +14,6 @@ export function isInstalled(project: ProjectDTO): boolean {
  */
 export function siteUrl(site: ProjectDTO, host?: string): string {
   // From an API that does not send the link yet: the site with the widget's own sign-in.
-  if (!site.linkToken) return `https://${host ?? site.allowedHosts[0]}/?${BRAND.slug}=signin`;
-  return siteLink(location.origin + BASE, site.linkToken, host && `https://${host}/`);
+  if (!site.linkToken) return `${siteAddress(host ?? site.allowedHosts[0] ?? '', site.origins)}?${BRAND.slug}=signin`;
+  return siteLink(location.origin + BASE, site.linkToken, host && siteAddress(host, site.origins));
 }

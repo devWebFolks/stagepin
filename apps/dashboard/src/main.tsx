@@ -1,9 +1,11 @@
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { RotateCwIcon } from 'lucide-react';
 import { BRAND } from '@stagepin/shared/brand';
 import { NextPathSchema, type MeResponse } from '@stagepin/shared/schemas';
-import { api, RequestError, setSession } from './api';
+import { api, onSessionLost, RequestError, setSession } from './api';
 import { currentPath, navigate, usePath } from './router';
+import { AuthConfirm } from './pages/AuthConfirm';
 import { AuthCallback, takeSessionFromFragment } from './pages/AuthCallback';
 import { SignIn } from './pages/SignIn';
 import { NotFoundPage, PrivacyPage, TermsPage } from './pages/Legal';
@@ -16,9 +18,11 @@ import { WidgetAuth } from './pages/WidgetAuth';
 import { InvitePage } from './pages/Invite';
 import { OpenLink } from './pages/OpenLink';
 import { SlackCallback } from './pages/SlackCallback';
+import { AuthShell } from '@/components/auth-parts';
 import { AppSidebar, type Place, type SiteTab } from '@/components/app-sidebar';
 import { Logo } from '@/components/logo';
 import { forgetPreviews } from '@/components/site-preview';
+import { Button } from '@/components/ui/button';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -26,7 +30,12 @@ import { MeContext } from '@/lib/me';
 import { SitesProvider } from '@/lib/sites';
 import './styles.css';
 
-type MeState = { status: 'loading' } | { status: 'signed-out' } | { status: 'signed-in'; me: MeResponse };
+type MeState =
+  | { status: 'loading' }
+  /** The API did not answer, so it is not known who is signed in. */
+  | { status: 'failed' }
+  | { status: 'signed-out'; ended?: boolean }
+  | { status: 'signed-in'; me: MeResponse };
 
 const SITE_PATH = /^\/projects\/([^/]+)(?:\/(comments|team|install|notifications|settings|links))?$/;
 const MAIN_PAGES = ['archive', 'billing', 'settings'] as const;
@@ -51,15 +60,24 @@ function App() {
   const path = usePath();
   const [me, setMe] = useState<MeState>({ status: 'loading' });
 
-  useEffect(() => {
+  const loadMe = () => {
+    setMe({ status: 'loading' });
     // Arriving from a magic link: store the session from the fragment first.
     takeSessionFromFragment();
     api<MeResponse>('GET', '/auth/me')
       .then((data) => setMe({ status: 'signed-in', me: data }))
       .catch((err) => {
-        if (err instanceof RequestError && err.status === 401) setSession(null);
-        setMe({ status: 'signed-out' });
+        // A lost session has been reported by now, see onSessionLost.
+        if (err instanceof RequestError && err.status === 401) setMe((now) => (now.status === 'signed-out' ? now : { status: 'signed-out' }));
+        else setMe({ status: 'failed' });
       });
+  };
+  useEffect(() => {
+    onSessionLost(() => {
+      forgetPreviews();
+      setMe({ status: 'signed-out', ended: true });
+    });
+    loadMe();
   }, []);
 
   const place = placeOf(path);
@@ -79,11 +97,23 @@ function App() {
     if (me.status === 'signed-in' && (path === '/sign-in' || path === '/sign-up')) navigate('/', true);
   }, [me.status, path]);
 
+  // The link in a sign-in email, whoever is signed in here now.
+  if (path === '/auth/confirm') return <AuthConfirm />;
   if (me.status === 'loading' || path === '/auth/callback') return <AuthCallback loading={me.status === 'loading'} />;
 
   // The legal pages are open to everyone, signed in or not.
   if (path === '/terms') return <TermsPage />;
   if (path === '/privacy') return <PrivacyPage />;
+  if (me.status === 'failed') {
+    return (
+      <AuthShell title={`${BRAND.name} did not open`} description="Check your connection and try again.">
+        <Button size="lg" className="h-11 text-base" onClick={loadMe}>
+          <RotateCwIcon data-icon="inline-start" />
+          Try again
+        </Button>
+      </AuthShell>
+    );
+  }
   if (path === '/widget-auth') {
     return (
       <WidgetAuth
@@ -99,9 +129,10 @@ function App() {
   const invite = path.match(/^\/invite\/([A-Za-z0-9_-]+)$/)?.[1];
   if (invite) return <InvitePage token={invite} signedIn={me.status === 'signed-in'} />;
   if (me.status === 'signed-out') {
-    // `?next=` brings people back where they came from, such as an invite link.
-    const next = NextPathSchema.safeParse(new URLSearchParams(location.search).get('next'));
-    return <SignIn {...(next.success ? { next: next.data } : {})} />;
+    // Back to where they came from, such as an invite link, or to the page that is open here.
+    const here = path === '/sign-in' || path === '/sign-up' ? new URLSearchParams(location.search).get('next') : path + location.search;
+    const next = NextPathSchema.safeParse(here);
+    return <SignIn {...(next.success ? { next: next.data } : {})} ended={me.ended ?? false} />;
   }
 
   // Back from Slack's consent screen, with the answer in the address.
