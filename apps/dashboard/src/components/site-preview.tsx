@@ -56,7 +56,7 @@ export function SitePreview({ site, className }: { site: ProjectDTO; className?:
 }
 
 /** A page in outline with the pin of the logo, for a site nobody has commented on yet. */
-function DrawnPage() {
+export function DrawnPage() {
   return (
     <svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMin slice" className="size-full">
       <g className="fill-card">

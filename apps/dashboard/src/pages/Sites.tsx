@@ -9,7 +9,7 @@ import { AddIcon } from '@/components/add-icon';
 import { AppLink } from '@/components/app-link';
 import { CardsSkeleton, EmptyState, ErrorText, PageHeader } from '@/components/page';
 import { SITE_GRID, SiteCard, SiteMarks, SiteStatus } from '@/components/site-card';
-import { SitePreview } from '@/components/site-preview';
+import { DrawnPage, SitePreview } from '@/components/site-preview';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -425,25 +425,8 @@ function FirstSite({ onCreate }: { onCreate: () => void }) {
   return (
     <div className="flex flex-col items-center gap-10 py-2 md:flex-row md:gap-0">
       <div className="w-full max-w-xs shrink-0 overflow-hidden rounded-2xl border-2 border-dashed bg-muted/40 md:w-80 md:max-w-none" aria-hidden="true">
-        <div className="flex aspect-[16/11] flex-col border-b bg-muted/60">
-          <div className="flex items-center justify-between px-4 pt-2.5 pb-2">
-            <span className="size-6 rounded-md bg-border/80" />
-            <span className="flex gap-1.5">
-              <span className="h-1.5 w-7 rounded-full bg-border/80" />
-              <span className="h-1.5 w-7 rounded-full bg-border/80" />
-              <span className="h-1.5 w-7 rounded-full bg-border/80" />
-            </span>
-          </div>
-          <div className="mx-1.5 h-[30%] bg-border/60" />
-          <div className="flex flex-1 gap-4 px-8 pt-4">
-            <span className="w-2/5 rounded-t-sm bg-border/70" />
-            <span className="flex flex-1 flex-col gap-1.5 pt-2">
-              <span className="mb-1 h-3.5 w-1/2 rounded-md bg-border/70" />
-              <span className="h-1.5 w-4/5 rounded-full bg-border/70" />
-              <span className="h-1.5 w-full rounded-full bg-border/70" />
-              <span className="h-1.5 w-3/5 rounded-full bg-border/70" />
-            </span>
-          </div>
+        <div className="aspect-[16/10] overflow-hidden border-b bg-accent">
+          <DrawnPage />
         </div>
         <div className="flex items-center gap-3 px-4 py-4 text-muted-foreground/80">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/5">
