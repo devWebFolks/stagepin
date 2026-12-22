@@ -7,7 +7,7 @@ import { api } from '../api';
 import { navigate } from '../router';
 import { AppLink } from '@/components/app-link';
 import { WebsiteWithPin } from '@/components/illustrations';
-import { CardsSkeleton, EmptyPage, EmptyState, ErrorText, PageHeader } from '@/components/page';
+import { CardsSkeleton, EmptyState, ErrorText, PageHeader } from '@/components/page';
 import { SITE_GRID, SiteCard, SiteMarks, SiteStatus } from '@/components/site-card';
 import { SitePreview } from '@/components/site-preview';
 import {
@@ -141,18 +141,7 @@ export function SitesPage() {
       {sites === null ? (
         !error && <CardsSkeleton />
       ) : active.length === 0 ? (
-        <EmptyPage
-          art={<WebsiteWithPin />}
-          title="Add your first site"
-          action={
-            <Button size="lg" onClick={() => setDialog({ mode: 'create' })}>
-              <PlusIcon data-icon="inline-start" />
-              New site
-            </Button>
-          }
-        >
-          Put one line of code on the staging site, send your client the link, and their comments land here, pinned to the page.
-        </EmptyPage>
+        <FirstSite onCreate={() => setDialog({ mode: 'create' })} />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
@@ -425,5 +414,51 @@ function SiteDialog({ state, onClose }: { state: SiteDialogState | null; onClose
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * No sites yet: an outline of the card the first site will get, in the place it will take, and an
+ * arrow from the button to it.
+ */
+function FirstSite({ onCreate }: { onCreate: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-10 py-2 md:flex-row md:gap-0">
+      <div className="flex w-full max-w-xs shrink-0 flex-col gap-3 rounded-2xl border-2 border-dashed p-3 md:w-72" aria-hidden="true">
+        <div className="flex aspect-[16/10] items-center justify-center rounded-xl bg-accent/60">
+          <WebsiteWithPin className="w-3/4" />
+        </div>
+        <div className="flex flex-col gap-0.5 px-1 pb-1 text-muted-foreground">
+          <p className="font-medium">Your client&apos;s site</p>
+          <p className="text-sm">staging.client-site.com</p>
+          <p className="flex items-center gap-1.5 text-sm">
+            <span className="size-2 rounded-full rounded-bl-[1px] bg-primary/60" />3 open comments
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-1 flex-col items-center text-center md:max-w-xl md:pl-12 lg:pl-16">
+        <h2 className="text-xl font-semibold tracking-tight text-balance">Add your first site</h2>
+        <p className="mt-2 max-w-md text-balance text-muted-foreground">
+          Put one line of code on the staging site, send your client the link, and their comments land here, pinned to the page.
+        </p>
+        <div className="relative mt-6">
+          <DrawnArrow className="absolute top-1/2 right-full mr-4 hidden w-28 text-primary md:block lg:w-36" />
+          <Button size="lg" onClick={onCreate}>
+            <PlusIcon data-icon="inline-start" />
+            New site
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A hand-drawn arrow from the button back to the outline of the card. */
+function DrawnArrow({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 120 50" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M116 6C92 40 42 47 8 24" />
+      <path d="M13.5 35.8 8 24l12.9 1.1" />
+    </svg>
   );
 }
