@@ -8,10 +8,13 @@ let number = 0;
 
 const field = (page: Page) => page.getByRole('textbox', { name: 'Comment', exact: true });
 
+/** Each comment to the left of the last one: a click on a pin that is already there opens its thread. */
+let shift = 40;
 async function compose(page: Page, body: string) {
   await pickMode(page);
   const { x, y } = await center(page.getByRole('button', { name: 'Get started' }));
-  await page.mouse.click(x, y);
+  await page.mouse.click(x + shift, y);
+  shift -= 40;
   await field(page).fill(body);
 }
 

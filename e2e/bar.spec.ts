@@ -115,6 +115,28 @@ test('the pill grows into a bar along the edge and back, also when hurried', asy
   await page.close();
 });
 
+test('a picture and a letter stand at one height among the people in the bar', async () => {
+  const page = await member.newPage();
+  const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="navy"/></svg>';
+  await page.route('**/v1/avatars/pictured*', (route) => route.fulfill({ contentType: 'image/svg+xml', body: picture }));
+  await page.route(/\/v1\/viewers/, async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const extra = (id: string, avatarUrl: string | null) => ({ id, name: id, kind: 'member', isYou: false, online: true, seenAt: new Date().toISOString(), avatarUrl });
+    await route.fulfill({ response: res, json: { ...json, viewers: [...(json.viewers ?? []), extra('Pictured', '/v1/avatars/pictured?v=1'), extra('Lettered', null)] } });
+  });
+  await page.goto('/plain/');
+  await commentMode(page);
+  const faces = page.getByRole('button', { name: /^Viewed by .*Pictured/ }).locator('.avatar');
+  await expect(faces.and(page.locator('img'))).toHaveCount(1);
+  await shot(page, 'bar-people');
+  const tops = await faces.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().top));
+  expect(tops.length).toBeGreaterThan(1);
+  expect(new Set(tops).size).toBe(1);
+  await browseMode(page);
+  await page.close();
+});
+
 test('people on the site see each other in the bar; Share copies a link that works', async ({ browser }) => {
   await member.grantPermissions(['clipboard-read', 'clipboard-write']);
   const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });

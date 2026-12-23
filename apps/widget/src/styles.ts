@@ -148,6 +148,8 @@ select { cursor: pointer; }
 .bar-btn:hover, .viewers:hover { background-color: #f3f4f6; }
 .bar-btn[aria-expanded="true"], .bar-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .viewers { display: inline-flex; align-items: center; flex: none; min-height: var(--control); padding: 0 4px; border: 0; border-radius: 6px; background: transparent; }
+/* Not lined up by the text: a picture has none, and would sit higher than a letter. */
+.viewers > span { display: flex; }
 .viewers > span + span { margin-left: -6px; }
 .viewer { position: relative; display: inline-flex; flex: none; }
 .viewer .avatar { width: 26px; height: 26px; font-size: 11px; border: 2px solid var(--surface); }
