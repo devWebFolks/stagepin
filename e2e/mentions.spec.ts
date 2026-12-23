@@ -38,7 +38,14 @@ test('the tools appear with the first character; emoji and a person go into the 
   await page.mouse.click(x, y);
   const form = page.getByRole('form', { name: 'New comment' });
   const field = form.getByRole('textbox', { name: 'Comment' });
-  await expect(form.getByRole('button', { name: 'Emoji' })).toHaveCount(0);
+  // The tools are there before anything is typed.
+  await expect(form.getByRole('button', { name: 'Mention someone' })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Add images' })).toBeEnabled();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/composer-empty.png` });
+  await form.getByRole('button', { name: 'Emoji' }).click();
+  await page.keyboard.press('Enter');
+  await expect(field).toHaveValue('👍');
+  await field.fill('');
 
   await page.keyboard.type('Nice ');
   await form.getByRole('button', { name: 'Emoji' }).click();

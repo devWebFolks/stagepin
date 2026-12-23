@@ -72,7 +72,6 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
   // Before anything else can close the form.
   useLayoutEffect(() => saveDraft(draftFor, body), [body]);
 
-  const open = body.length > 0 || images.list.length > 0 || images.adding;
   const typed = TYPING.exec(body.slice(0, caret));
   const at = typed ? caret - typed[1]!.length - 1 : -1;
   const asking = typed !== null && at !== dismissed;
@@ -98,7 +97,7 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
-  }, [body, open]);
+  }, [body]);
 
   /** Where the caret goes once the new text is in the field. */
   const moveTo = useRef<number | null>(null);
@@ -206,7 +205,7 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
   const problem = error ?? images.error;
   return (
     <div ref={rootRef} class="write-wrap">
-      <div class={`write${open ? ' open' : ''}`}>
+      <div class="write">
         <textarea
           ref={textRef}
           aria-label={label}
@@ -262,53 +261,51 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
             e.currentTarget.value = '';
           }}
         />
-        {open && (
-          <div class="write-tools">
-            <button type="button" class={`tool${emoji ? ' on' : ''}`} aria-label="Emoji" title="Emoji" aria-haspopup="dialog" aria-expanded={emoji} onClick={() => setEmoji(!emoji)}>
-              <svg {...icon}>
-                <circle cx="8" cy="8" r="6.3" />
-                <path d="M5.3 9.6a3.2 3.2 0 0 0 5.4 0M6 6.2v.4M10 6.2v.4" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              class="tool"
-              aria-label="Mention someone"
-              title="Mention someone"
-              onClick={() => {
-                setEmoji(false);
-                setDismissed(-1);
-                const before = body.slice(0, textRef.current?.selectionStart ?? body.length);
-                insert(/[\p{L}\p{N}_.]$/u.test(before) ? ' @' : '@');
-              }}
-            >
-              <svg {...icon}>
-                <circle cx="8" cy="8" r="2.6" />
-                <path d="M10.6 5.4v3.4a1.7 1.7 0 0 0 3.4 0V8a6 6 0 1 0-2.4 4.8" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              class="tool"
-              aria-label="Add images"
-              title={images.list.length >= MAX_IMAGES ? `Up to ${MAX_IMAGES} images` : 'Add images'}
-              disabled={busy || images.list.length >= MAX_IMAGES}
-              onClick={() => fileRef.current?.click()}
-            >
-              <svg {...icon}>
-                <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                <circle cx="5.6" cy="6" r="1.1" />
-                <path d="M2.4 11.6l3.2-2.8 2.2 1.8 3-3 3 2.8" />
-              </svg>
-            </button>
-            {(images.list.length > 0 || images.adding) && (
-              <span class="count" role="status" aria-label={images.adding ? undefined : `${images.list.length} of ${MAX_IMAGES} images`}>
-                {images.adding ? 'Adding…' : `${images.list.length}/${MAX_IMAGES}`}
-              </span>
-            )}
-            {tools}
-          </div>
-        )}
+        <div class="write-tools">
+          <button type="button" class={`tool${emoji ? ' on' : ''}`} aria-label="Emoji" title="Emoji" aria-haspopup="dialog" aria-expanded={emoji} onClick={() => setEmoji(!emoji)}>
+            <svg {...icon}>
+              <circle cx="8" cy="8" r="6.3" />
+              <path d="M5.3 9.6a3.2 3.2 0 0 0 5.4 0M6 6.2v.4M10 6.2v.4" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="tool"
+            aria-label="Mention someone"
+            title="Mention someone"
+            onClick={() => {
+              setEmoji(false);
+              setDismissed(-1);
+              const before = body.slice(0, textRef.current?.selectionStart ?? body.length);
+              insert(/[\p{L}\p{N}_.]$/u.test(before) ? ' @' : '@');
+            }}
+          >
+            <svg {...icon}>
+              <circle cx="8" cy="8" r="2.6" />
+              <path d="M10.6 5.4v3.4a1.7 1.7 0 0 0 3.4 0V8a6 6 0 1 0-2.4 4.8" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="tool"
+            aria-label="Add images"
+            title={images.list.length >= MAX_IMAGES ? `Up to ${MAX_IMAGES} images` : 'Add images'}
+            disabled={busy || images.list.length >= MAX_IMAGES}
+            onClick={() => fileRef.current?.click()}
+          >
+            <svg {...icon}>
+              <rect x="2" y="2.5" width="12" height="11" rx="2" />
+              <circle cx="5.6" cy="6" r="1.1" />
+              <path d="M2.4 11.6l3.2-2.8 2.2 1.8 3-3 3 2.8" />
+            </svg>
+          </button>
+          {(images.list.length > 0 || images.adding) && (
+            <span class="count" role="status" aria-label={images.adding ? undefined : `${images.list.length} of ${MAX_IMAGES} images`}>
+              {images.adding ? 'Adding…' : `${images.list.length}/${MAX_IMAGES}`}
+            </span>
+          )}
+          {tools}
+        </div>
         <button type="button" class="send" aria-label={sendLabel} title={`${sendLabel} (${enterSends ? 'Enter' : SEND_SHORTCUT})`} aria-keyshortcuts="Meta+Enter Control+Enter" aria-busy={sending} disabled={!canSend} onClick={() => void send()}>
           {sending ? (
             <span class="spinner" />

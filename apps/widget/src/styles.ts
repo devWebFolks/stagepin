@@ -573,30 +573,26 @@ img.avatar { object-fit: cover; background: var(--line); }
 .reply-fields input, .edit textarea {
   font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; width: 100%;
 }
-/* The field of a comment or a reply: one line, and a row of tools once there is something in it. */
+/* The field of a comment or a reply: the text, and a row of tools under it. */
 .write-wrap { position: relative; }
 .write {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; column-gap: 6px;
-  padding: 3px 3px 3px 12px; background: #f3f4f6; border: 1px solid transparent; border-radius: 18px;
+  padding: 3px 3px 0 12px; background: #f3f4f6; border: 1px solid transparent; border-radius: 14px; overflow: hidden;
 }
 .write:focus-within { border-color: var(--accent); background: var(--surface); }
 .write textarea {
-  display: block; width: 100%; max-height: 160px; overflow-y: auto; resize: none;
-  border: 0; outline: none; background: transparent; font: inherit; color: inherit; line-height: 20px; padding: 4px 0;
+  grid-column: 1 / -1; display: block; width: 100%; max-height: 160px; overflow-y: auto; resize: none;
+  border: 0; outline: none; background: transparent; font: inherit; color: inherit; line-height: 20px; padding: 6px 12px 8px 0;
 }
 .composer .write { font-size: 13px; }
-.write.open { border-radius: 14px; padding-bottom: 0; }
-.write.open textarea { grid-column: 1 / -1; padding: 6px 12px 8px 0; }
 .write .picked { grid-column: 1 / -1; padding-right: 12px; }
-.write-tools { display: flex; align-items: center; gap: 2px; margin-left: -8px; animation: tools-in 0.18s ease-out; }
-.write.open .write-tools, .write.open .send { position: relative; margin-top: 4px; margin-bottom: 3px; }
+.write-tools { display: flex; align-items: center; gap: 2px; margin-left: -8px; }
+.write-tools, .write .send { position: relative; margin-top: 4px; margin-bottom: 3px; }
 /* The line above the tools, across the whole field. */
-.write.open .write-tools::before { content: ''; position: absolute; top: -4px; left: -4px; width: 100vw; border-top: 1px solid var(--line); }
-.write.open { overflow: hidden; }
+.write-tools::before { content: ''; position: absolute; top: -4px; left: -4px; width: 100vw; border-top: 1px solid var(--line); }
 .write-tools .tool { width: var(--control); height: var(--control); color: #4b5563; }
 .write-tools .tool.on { color: var(--accent); background: var(--accent-soft); }
 .write-tools .count { margin-left: 4px; }
-@keyframes tools-in { from { opacity: 0; transform: translateY(-4px); } }
 .send {
   display: inline-flex; align-items: center; justify-content: center; flex: none; align-self: end;
   width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--brand); color: var(--accent-ink); padding: 0;
@@ -608,7 +604,7 @@ img.avatar { object-fit: cover; background: var(--line); }
   animation: spin 0.8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (pointer: coarse) { .send { width: 36px; height: 36px; } .write textarea { line-height: 24px; padding: 6px 0; } }
+@media (pointer: coarse) { .send { width: 36px; height: 36px; } .write textarea { line-height: 24px; } }
 /* Emoji and people, over the field. */
 .pop {
   position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 3; overflow-y: auto; overscroll-behavior: contain; padding: 4px;
@@ -628,7 +624,6 @@ img.avatar { object-fit: cover; background: var(--line); }
 .pop li .muted { font-size: 12px; }
 .mention { color: var(--accent); font-weight: 500; }
 .mention.you { padding: 0 3px; border-radius: 4px; background: var(--accent-soft); }
-@media (prefers-reduced-motion: reduce) { .write-tools { animation: none; } }
 .edit textarea { display: block; margin-top: 6px; min-height: 60px; resize: vertical; }
 .thread > .error, .thread > .note { padding: 0 16px 12px; margin: 0; font-size: 12px; }
 .note { color: var(--muted); }

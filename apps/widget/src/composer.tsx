@@ -90,7 +90,7 @@ export function Composer({ draft, host, leftEdge, needsProfile, profile, loadPeo
 
   useEffect(onOpen, [draft.key]);
 
-  const height = useHeight(formRef, 100);
+  const height = useHeight(formRef, 130);
   const { left, top } = besidePin(draft, height, leftEdge);
 
   return (
