@@ -54,7 +54,7 @@ async function addSite(name: string, host: string, look?: { title: string; colou
     expect(res.status()).toBe(201);
     return (await res.json()).screenshotPath;
   };
-  await call('POST', `/site-preview?projectKey=${project.publicKey}`, { screenshotPath: await upload() }, STAGING, widget);
+  await call('POST', `/site-preview?projectKey=${project.publicKey}`, { screenshotPath: await upload(), width: 1440 }, STAGING, widget);
   const screenshotPath = await upload();
   const fallback = { pageX: 1, pageY: 1, docWidth: 100, docHeight: 100 };
   for (let i = 0; i < look.comments; i++) {

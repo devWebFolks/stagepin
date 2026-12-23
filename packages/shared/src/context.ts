@@ -38,6 +38,9 @@ export function screenKind(deviceType: DeviceType, viewportWidth: number): Devic
   return breakpoint === 'desktop' || breakpoint === 'tablet' ? breakpoint : 'mobile';
 }
 
+/** The site card shows the page as on a computer: a screenshot of a narrower window does not count. */
+export const SITE_PICTURE_MIN_WIDTH = 992;
+
 export type ParsedUserAgent = {
   browser?: { name: string; version: string };
   os?: { name: string; version?: string };

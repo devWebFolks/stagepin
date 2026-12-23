@@ -28,6 +28,7 @@ import {
   sitesMatchUrl,
   splitSite,
 } from '@stagepin/shared/schemas';
+import { SITE_PICTURE_MIN_WIDTH } from '@stagepin/shared/context';
 import { pagePathOf } from '@stagepin/shared/page';
 import { z } from 'zod';
 import { authenticateWidget, authorIdentity, issueGuestToken, memberSession } from '../auth';
@@ -98,10 +99,19 @@ widgetRoutes.post('/widget/boot', async (c) => {
   }
   // The dashboard shows this as "Installed"; the widget must start even if the write fails.
   const [needsPreview] = await Promise.all([
-    isHomePage(project.allowedHosts, pageUrl) && siteNeedsPreview(c, project.id).catch(() => false),
+    siteNeedsPreview(c, project.id).catch(() => false),
     markWidgetSeen(c.env, project.id).catch((err) => console.error('[boot] last seen', err)),
   ]);
-  return c.json<BootResponse>({ enabled: true, projectName: project.name, autoScreenshot: project.autoScreenshot, needsPreview });
+  if (needsPreview) {
+    const looking = findSharingPicture(c, project).catch((err) => console.error('[boot] og:image', err));
+    c.env.waitUntil?.(looking);
+  }
+  return c.json<BootResponse>({
+    enabled: true,
+    projectName: project.name,
+    autoScreenshot: project.autoScreenshot,
+    needsPreview: needsPreview && isHomePage(project.allowedHosts, pageUrl),
+  });
 });
 
 /** The page a site opens on: the site card shows its hero, not some page further in. */
@@ -121,25 +131,32 @@ async function siteNeedsPreview(c: Ctx, projectId: string): Promise<boolean> {
   return !!row;
 }
 
+/** Keeps the og:image of the site's home page for its card, whatever page the widget started on. */
+async function findSharingPicture(c: Ctx, project: Awaited<ReturnType<typeof widgetProject>>): Promise<void> {
+  const host = originHost(c.req.header('Origin'));
+  const site = project.allowedHosts.find((s) => splitSite(s).host === host);
+  const picture = site ? await fetchPreviewImage(siteAddress(site, project.origins)) : null;
+  if (!picture) return;
+  await c.env.DB.prepare('UPDATE projects SET preview_image_url = ? WHERE id = ? AND preview_image_url IS NULL').bind(picture, project.id).run();
+}
+
 /**
- * The screenshot the widget took for the site card, after uploading it. Only the first one
- * counts, and only from someone signed in: a member or a guest with a review link. The site's
- * og:image is looked up at the same time and goes first; the screenshot stands in without it.
+ * The screenshot the widget took for the site card, after uploading it, for a site without an
+ * og:image. Only the first one from a wide window counts, and only from someone signed in: a
+ * member or a guest with a review link.
  */
 widgetRoutes.post('/site-preview', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   const author = authorOf(await authenticateWidget(c.env, c.req.header('Authorization'), project));
-  const { screenshotPath } = parse(z.object({ screenshotPath: z.string().min(1).max(300) }), await readJson(c));
+  const { screenshotPath, width } = parse(
+    z.object({ screenshotPath: z.string().min(1).max(300), width: z.number().optional() }),
+    await readJson(c),
+  );
   await requireOwnUpload(c.env, project.id, author, screenshotPath);
-  if (!(await siteNeedsPreview(c, project.id))) return c.json({ ok: true });
-  const host = originHost(c.req.header('Origin'));
-  const site = project.allowedHosts.find((s) => splitSite(s).host === host);
-  const picture = site ? await fetchPreviewImage(siteAddress(site, project.origins)) : null;
-  await c.env.DB.prepare(
-    `UPDATE projects SET preview_shot_path = ?, preview_image_url = COALESCE(preview_image_url, ?)
-      WHERE id = ? AND preview_shot_path IS NULL`,
-  )
-    .bind(screenshotPath, picture, project.id)
+  // Widgets from before the width was sent took it on phones too.
+  if (width === undefined || width < SITE_PICTURE_MIN_WIDTH) return c.json({ ok: true });
+  await c.env.DB.prepare('UPDATE projects SET preview_shot_path = ? WHERE id = ? AND preview_shot_path IS NULL')
+    .bind(screenshotPath, project.id)
     .run();
   return c.json({ ok: true });
 });

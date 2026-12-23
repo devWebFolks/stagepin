@@ -28,12 +28,19 @@ describe('site preview', () => {
     // Somebody else's upload cannot become the picture.
     expect((await widget('POST', path, member, { screenshotPath: 'not-mine.png' })).status).toBeGreaterThanOrEqual(400);
 
+    // From a phone, or from a widget that does not say, it is not kept.
+    for (const width of [390, undefined]) {
+      const narrow = (await upload(project.publicKey, member, PNG)).body.screenshotPath as string;
+      expect((await widget('POST', path, member, { screenshotPath: narrow, width })).status).toBe(200);
+      expect((await boot()).needsPreview).toBe(true);
+    }
+
     const first = (await upload(project.publicKey, member, PNG)).body.screenshotPath as string;
-    expect((await widget('POST', path, member, { screenshotPath: first })).status).toBe(200);
+    expect((await widget('POST', path, member, { screenshotPath: first, width: 1440 })).status).toBe(200);
     expect((await boot()).needsPreview).toBe(false);
 
     const second = (await upload(project.publicKey, member, PNG)).body.screenshotPath as string;
-    await widget('POST', path, member, { screenshotPath: second });
+    await widget('POST', path, member, { screenshotPath: second, width: 1440 });
 
     const site = (await dash('GET', '/projects', owner)).body.projects.find((p: { id: string }) => p.id === project.id);
     expect(site.hasPreviewShot).toBe(true);
@@ -55,17 +62,16 @@ describe('site preview', () => {
     expect(needsPreview).toBe(true);
   });
 
-  it("the site's og:image is found along with the screenshot", async () => {
+  it("the site's og:image is found when the widget starts, on any page", async () => {
     const page = createServer((_, res) => res.end('<head><meta property="og:image" content="https://cdn.example.com/og.png"></head>'));
     await new Promise<void>((done) => page.listen(0, 'localhost', done));
     const origin = `http://localhost:${(page.address() as AddressInfo).port}`;
     try {
       const site = (await dash('POST', '/projects', owner, { name: 'Shared', allowedHosts: [origin] })).body.project;
-      const token = (await dash('POST', '/widget/member-token', owner, { projectKey: site.publicKey, origin })).body.token;
-      const { screenshotPath } = (await upload(site.publicKey, token, PNG, 'image/png', origin)).body;
-      expect((await widget('POST', `/site-preview?projectKey=${site.publicKey}`, token, { screenshotPath }, origin)).status).toBe(200);
-      const after = (await dash('GET', `/projects/${site.id}`, owner)).body.project;
-      expect(after).toMatchObject({ previewImageUrl: 'https://cdn.example.com/og.png', hasPreviewShot: true });
+      await widget('POST', '/widget/boot', undefined, { projectKey: site.publicKey, pageUrl: `${origin}/about` }, origin);
+      await expect
+        .poll(async () => (await dash('GET', `/projects/${site.id}`, owner)).body.project.previewImageUrl)
+        .toBe('https://cdn.example.com/og.png');
     } finally {
       page.close();
     }

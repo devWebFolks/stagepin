@@ -1,12 +1,13 @@
 import { render } from 'preact';
 import { BRAND } from '@stagepin/shared/brand';
+import { SITE_PICTURE_MIN_WIDTH } from '@stagepin/shared/context';
 import { pagePathOf } from '@stagepin/shared/page';
 import type { CommentDTO } from '@stagepin/shared/schemas';
 import { WidgetApi, WidgetApiError } from './api';
 import { captureViewport } from './auto-capture';
 import { prepareScreenshot } from './image';
 import { App, SignInPrompt, storeMode, type Mode } from './app';
-import { warmUpContext } from './context';
+import { captureContext, warmUpContext } from './context';
 import { clearSession, isQuiet, loadKnownMember, loadSession, saveKnownMember, saveSession, setQuiet, tokenKind, type KnownMember, type Session } from './session';
 import { openMemberSignIn, type MemberSignIn } from './signin';
 import { STYLES } from './styles';
@@ -144,9 +145,14 @@ class Widget {
     await new Promise((r) => setTimeout(r, 1500));
     // A page opened to one comment is scrolled somewhere in the middle; the top shows the site.
     if (scrollY > 0 || document.visibilityState !== 'visible') return;
+    // The card shows the site as on a computer, not from a phone, the responsive view or a narrow window.
+    const width = window.innerWidth;
+    if (width < SITE_PICTURE_MIN_WIDTH || captureContext().deviceType !== 'desktop') return;
+    // An open sidebar pushes the page aside and would leave an empty strip.
+    if (parseFloat(getComputedStyle(document.documentElement).marginLeft) > 0) return;
     const shot = await prepareScreenshot(await captureViewport(host, null, { left: 0, bottom: 0 }));
     const { screenshotPath } = await this.api.upload(shot);
-    await this.api.sitePreview(screenshotPath);
+    await this.api.sitePreview(screenshotPath, width);
   }
 
   /** Single-page navigation: fetch the new path's comments. A later navigation wins. */

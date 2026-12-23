@@ -155,8 +155,8 @@ export class WidgetApi {
   }
 
   /** Hands the uploaded screenshot to the site card. */
-  sitePreview(screenshotPath: string): Promise<{ ok: true }> {
-    return this.request('POST', this.withKey('/site-preview'), { screenshotPath });
+  sitePreview(screenshotPath: string, width: number): Promise<{ ok: true }> {
+    return this.request('POST', this.withKey('/site-preview'), { screenshotPath, width });
   }
 
   async upload(image: Blob): Promise<UploadResponse> {

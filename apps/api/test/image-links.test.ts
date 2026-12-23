@@ -33,7 +33,7 @@ beforeAll(async () => {
   });
   expect(made.status).toBe(201);
   comment = made.body.comment.id;
-  expect((await widget('POST', `/site-preview?projectKey=${project.publicKey}`, member, { screenshotPath: paths[3] })).status).toBe(200);
+  expect((await widget('POST', `/site-preview?projectKey=${project.publicKey}`, member, { screenshotPath: paths[3], width: 1440 })).status).toBe(200);
 });
 
 it('gives the dashboard a working link for each picture of its sites, in one request', async () => {

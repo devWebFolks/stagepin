@@ -40,9 +40,17 @@ test('a host with a path keeps the widget to that path and the pages under it', 
   await expect(page.getByTestId('hosts').getByText('localhost', { exact: true })).toHaveCount(0);
 
   // It is the page the site opens on, so its one picture for the site card is taken here.
+  // A phone comes first, and its narrow picture is not wanted.
   const site = await member.newPage();
-  const picture = site.waitForResponse((r) => r.url().includes('/site-preview') && r.request().method() === 'POST', { timeout: 20_000 });
+  await site.setViewportSize({ width: 390, height: 800 });
+  let sent = 0;
+  site.on('request', (r) => { if (r.url().includes('/site-preview')) sent++; });
   await widgetSignIn(site, '/plain/');
+  await site.waitForTimeout(3000);
+  expect(sent).toBe(0);
+  await site.setViewportSize({ width: 1280, height: 800 });
+  const picture = site.waitForResponse((r) => r.url().includes('/site-preview') && r.request().method() === 'POST', { timeout: 20_000 });
+  await site.goto('/plain/');
   expect((await picture).status()).toBe(200);
   const sites = await member.newPage();
   await sites.goto(`${DASHBOARD}/projects`);
