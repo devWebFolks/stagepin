@@ -9,7 +9,7 @@ import { AddIcon } from '@/components/add-icon';
 import { NewSiteDialog } from '@/components/new-site-dialog';
 import { AppLink } from '@/components/app-link';
 import { CardsSkeleton, EmptyState, ErrorText, PageHeader } from '@/components/page';
-import { SITE_GRID, SiteCard, SiteMarks, SiteStatus } from '@/components/site-card';
+import { SITE_GRID, SiteCard, SiteHost, SiteMarks, SiteStatus } from '@/components/site-card';
 import { DrawnPage, SitePreview } from '@/components/site-preview';
 import {
   AlertDialog,
@@ -318,8 +318,7 @@ function SiteTable({ sites, menu }: { sites: ProjectDTO[]; menu: (site: ProjectD
                 </span>
               </TableCell>
               <TableCell className="text-muted-foreground" title={site.allowedHosts.join(', ')}>
-                {site.allowedHosts[0] ?? 'None'}
-                {site.allowedHosts.length > 1 && ` +${site.allowedHosts.length - 1}`}
+                <SiteHost site={site} />
               </TableCell>
               <TableCell className="text-muted-foreground">
                 <SiteStatus site={site} />

@@ -111,12 +111,27 @@ test('a card shows the picture of the site and where it stands', async () => {
   await expect(says('Northwind Coffee', 'View comments')).toHaveCSS('opacity', '1');
   await expect(says('Halden Architects', 'View comments')).toHaveCSS('opacity', '0');
   await shot('sites-grid');
+  // Copying the link and opening the site do not open the comments, which the rest of the card does.
+  const link = (await card('Northwind Coffee').getByRole('link', { name: 'Open site' }).getAttribute('href'))!;
+  await member.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await card('Northwind Coffee').getByRole('button', { name: 'Copy link' }).click();
+  await expect(card('Northwind Coffee').getByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+  await shot('sites-copied');
+  const address = card('Northwind Coffee').getByRole('link', { name: 'northwind.webflow.io' });
+  await expect(address).toHaveAttribute('href', link);
+  const opened = member.waitForEvent('page');
+  await address.click();
+  await (await opened).close();
+  await expect(page).toHaveURL(`${DASHBOARD}/projects`);
+  // The code is not on this one yet, so there is no site to open.
+  await expect(card('Lumen Health').getByRole('link', { name: 'lumen-health.webflow.io' })).toHaveCount(0);
   await card('Lumen Health').hover();
   await expect(says('Northwind Coffee', 'View comments')).toHaveCSS('opacity', '0');
   // Without the code on the site there are no comments yet: the click leads to the first steps.
   const setup = card('Lumen Health').locator('[aria-hidden]').getByText('Finish setup', { exact: true });
   await expect(setup.locator('..')).toHaveCSS('opacity', '1');
-  await expect(card('Lumen Health').getByText(/^(Open site|Share)$/)).toHaveCount(0);
+  await expect(card('Lumen Health').getByText(/^(Open site|Copy link)$/)).toHaveCount(0);
   await shot('sites-grid-setup');
   // The same for the keyboard.
   await page.mouse.move(0, 0);
