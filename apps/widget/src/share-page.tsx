@@ -2,6 +2,8 @@
 // Loaded when the bar with its Share button appears, so the main bundle does not carry it.
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { BRAND } from '@stagepin/shared/brand';
+import { looksLikeEmail, splitEmails } from '@stagepin/shared/emails';
 import type { ProjectTeamResponse, ViewerDTO } from '@stagepin/shared/schemas';
 import { Avatar, ViewerAvatar, viewerName } from './avatar';
 import { errorMessage, exactTime, relativeTime } from './util';
@@ -29,9 +31,10 @@ const CSS = `
 .copy-link:disabled { opacity: 0.5; cursor: default; }
 .modal .by-hand { margin: 0 0 16px; }
 .by-hand input { text-overflow: ellipsis; }
-.access-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
-.modal .access-head h3 { margin: 0; }
-.access-head .btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.invite { display: flex; gap: 8px; }
+.modal .invite .field { flex: 1; min-width: 0; margin: 0; }
+.modal .invite input { margin-top: 0; }
+.modal .access-title { margin: 16px 0 4px; }
 .access { max-height: 220px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .access li { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .access .avatar, .access .globe { flex: none; width: 28px; height: 28px; }
@@ -87,6 +90,9 @@ function CopyLink({ link }: { link: string | null }) {
   );
 }
 
+/** The most that the window to confirm takes at once. */
+const MAX_EMAILS = 10;
+
 const seen = (v: ViewerDTO) => (v.online ? 'here now' : relativeTime(v.seenAt));
 
 /** The team as last seen, so that the dialog opens with it. */
@@ -110,10 +116,71 @@ function loadTeam(ask: Ask, who: string): Promise<ProjectTeamResponse> {
   return request.team;
 }
 
-/** The site in the dashboard with its Share open, which invites by email. Only there can people be invited: this site's scripts can read the widget's token. */
-function invitePage(token: string): string {
+/**
+ * Opens the small dashboard window that sends the invites once the person agrees there. The
+ * widget cannot send them itself: this site's scripts can read its token.
+ */
+function openConfirm(token: string, emails: string[]): Window | null {
   const { pid } = JSON.parse(atob((token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/'))) as { pid: string };
-  return `${__DASHBOARD_URL__.replace(/\/$/, '')}/projects/${pid}/links`;
+  const query = new URLSearchParams({ project: pid, emails: emails.join(',') });
+  return window.open(`${__DASHBOARD_URL__.replace(/\/$/, '')}/confirm-invite?${query}`, `${BRAND.slug}-invite`, 'popup,width=480,height=560');
+}
+
+/** Emails of people to add to the team, as in the dashboard. `onInvited` follows once some were sent. */
+function Invite({ who, onInvited }: { who: string; onInvited: () => void }) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const popup = useRef<Window | null>(null);
+  const emails = splitEmails(text);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== new URL(__DASHBOARD_URL__).origin || event.source !== popup.current) return;
+      const data = event.data as { type?: unknown; left?: unknown } | null;
+      if (data?.type !== `${BRAND.slug}:invited`) return;
+      // What did not go through stays in the field.
+      setText(Array.isArray(data.left) ? data.left.join(', ') : '');
+      onInvited();
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
+  const submit = (e: Event) => {
+    e.preventDefault();
+    if (emails.length === 0) return;
+    const wrong = emails.find((email) => !looksLikeEmail(email));
+    if (wrong) return setError(`“${wrong}” is not a valid email`);
+    if (emails.length > MAX_EMAILS) return setError(`Invite up to ${MAX_EMAILS} people at once`);
+    popup.current = openConfirm(who, emails);
+    setError(popup.current ? null : 'Allow pop-ups for this site to invite people.');
+  };
+
+  return (
+    <form onSubmit={submit} noValidate>
+      <div class="invite">
+        <div class="field">
+          <input
+            type="text"
+            inputMode="email"
+            autoComplete="off"
+            aria-label="Emails to invite"
+            placeholder="Add emails to invite"
+            value={text}
+            onInput={(e) => setText(e.currentTarget.value)}
+          />
+        </div>
+        <button type="submit" class="btn primary" disabled={emails.length === 0}>
+          Invite
+        </button>
+      </div>
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      )}
+    </form>
+  );
 }
 
 const AnyoneRow = () => (
@@ -132,21 +199,19 @@ function Access({ ask, who, viewers }: { ask: Ask; who: string; viewers: ViewerD
   const [team, setTeam] = useState(known?.who === who ? known.team : null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    // Someone may have joined since: checked behind the list that is already there.
+  const refresh = () =>
     loadTeam(ask, who)
       .then(setTeam)
       .catch((err) => team || setError(errorMessage(err, 'Could not load the team')));
+  useEffect(() => {
+    // Someone may have joined since: checked behind the list that is already there.
+    void refresh();
   }, []);
 
   return (
     <>
-      <div class="access-head">
-        <h3>Who has access</h3>
-        <a class="btn" href={invitePage(who)} target="_blank" rel="noopener" aria-label="Invite people, opens Stagepin in a new tab">
-          Invite
-        </a>
-      </div>
+      <Invite who={who} onInvited={refresh} />
+      <h3 class="access-title">Who has access</h3>
       <ul class="access" aria-label="Who has access" tabIndex={0}>
         <AnyoneRow />
         {team?.members.map((m) => {

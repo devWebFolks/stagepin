@@ -34,7 +34,7 @@ test('someone on the team lands on the site signed in', async () => {
   // No question about a name: the bar is there at once, with what only the team has.
   await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('button', { name: 'Share' }).click();
-  await expect(page.getByRole('dialog', { name: 'Share this site' }).getByRole('link', { name: /^Invite people/ })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Share this site' }).getByLabel('Emails to invite')).toBeVisible();
   await shot(page, 'link-member-share');
   await page.close();
 });
@@ -93,7 +93,7 @@ test('a teammate who is not signed in is asked to sign in, and comes back ready 
   await expect(join).toHaveCount(0);
   await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'true');
   await page.getByRole('button', { name: 'Share' }).click();
-  await expect(page.getByRole('dialog', { name: 'Share this site' }).getByRole('link', { name: /^Invite people/ })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Share this site' }).getByLabel('Emails to invite')).toBeVisible();
   await context.close();
 });
 

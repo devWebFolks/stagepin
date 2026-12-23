@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDownIcon, GlobeIcon, LinkIcon, Loader2Icon, PlusIcon } from 'lucide-react';
 import { toast } from 'sonner';
+import { splitEmails } from '@stagepin/shared/emails';
 import { RETURN_GAP_MS } from '@stagepin/shared/live';
 import type { CreateInviteResponse, ProjectDTO, ProjectMemberDTO, ProjectResponse, ProjectTeamResponse } from '@stagepin/shared/schemas';
 import { api, load } from '../api';
@@ -64,9 +65,6 @@ export function useTeam(project: ProjectDTO | null, open: boolean): TeamAccessDa
 
   return { team, teamError, setTeam };
 }
-
-/** Addresses typed or pasted together: commas, semicolons, spaces and new lines all part them. */
-const splitEmails = (text: string) => [...new Set(text.split(/[\s,;]+/).filter(Boolean))];
 
 /** One line of "Who has access": who, and on the right what they are, with a menu when something can be done. */
 function AccessRow({
