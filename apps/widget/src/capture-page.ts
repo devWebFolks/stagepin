@@ -1,15 +1,19 @@
-// Separate bundle (review-capture.js), loaded only while the automatic screenshot is on.
-// Draws the visible part of the page without a browser prompt, so it works on mobile too.
+// Separate bundle (review-capture.js), loaded when Comment mode is turned on: the automatic
+// screenshot, what the pins need to know about the page (cover.ts, reveal.ts) and the emoji.
+// The screenshot draws the visible part of the page without a browser prompt, so it works on mobile too.
+import { isCovered } from './cover';
 import { renderComputed } from './capture-fallback';
 import { freezePage } from './capture-freeze';
+import { EMOJI } from './emoji';
 import { MAX_EDGE } from './image';
+import { reveal } from './reveal';
 
 /**
  * Takes the page as it is at the moment of the call and draws it afterwards.
  * mark: the commented element, outlined on the image.
  * room: the strips of the window that the widget has taken from the page, cut off.
  */
-export type CaptureViewport = (exclude: Element, mark?: Element | null, room?: { left: number; bottom: number }) => Promise<Blob>;
+type CaptureViewport = (exclude: Element, mark?: Element | null, room?: { left: number; bottom: number }) => Promise<Blob>;
 
 const MARK_COLOR = '#1f5fe0';
 
@@ -47,4 +51,7 @@ const captureViewport: CaptureViewport = async (exclude, mark, room = { left: 0,
   );
 };
 
-(window as unknown as { __stagepinCapture?: CaptureViewport }).__stagepinCapture = captureViewport;
+const tools = { captureViewport, isCovered, reveal, EMOJI };
+export type PageTools = typeof tools;
+
+Object.assign(window, { __stagepinPage: tools });

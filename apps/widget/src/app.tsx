@@ -7,15 +7,16 @@ import { isWebUrl, siteLink } from '@stagepin/shared/links';
 import { pagePathOf, pageQueryOf } from '@stagepin/shared/page';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import { WidgetApiError, type WidgetApi } from './api';
-import { captureViewport } from './auto-capture';
+import { captureViewport, loadPageTools } from './auto-capture';
 import { Avatar } from './avatar';
+import type { PageTools } from './capture-page';
 import { Composer } from './composer';
 import { captureContext } from './context';
 import { useDock } from './dock';
 import { saveDraft } from './draft';
 import { closeOnEscape } from './escape';
 import { inFrame, saveResponsive, takeResponsive, tell, useMessages, type FramedPage, type FrameMessage, type Responsive } from './frame';
-import { useFrameTick, useResolvedAnchors } from './hooks';
+import { useFrameTick, useMovingSpots, useResolvedAnchors } from './hooks';
 import { prepareScreenshot } from './image';
 import { Panel, type CardActions, type PlacementStatus } from './panel';
 import { useLinger } from './motion';
@@ -72,7 +73,7 @@ const PANEL_WIDTH = 240;
 const DOCK_BREAKPOINT = 1024;
 const PIN_SIZE = 30;
 /** `x` and `y` are where the click was on the page, so they hold while it scrolls. */
-type Draft = { anchor: Anchor; element: Element; x: number; y: number; key: number };
+type Draft = { anchor: Anchor; element: Element; x: number; y: number; scroll: { x: number; y: number }; key: number };
 type Placement = { status: 'visible'; x: number; y: number } | { status: 'hidden' | 'detached' | 'elsewhere' };
 
 type Props = {
@@ -103,6 +104,12 @@ function pickElement(host: HTMLElement, x: number, y: number): Element | null {
   return null;
 }
 
+/** The spot that was clicked, in the viewport. */
+function spotOf(anchor: Anchor, element: Element) {
+  const r = element.getBoundingClientRect();
+  return { x: r.left + anchor.offset.x * r.width, y: r.top + anchor.offset.y * r.height };
+}
+
 /**
  * Where a comment's pin tip goes in the viewport: the spot that was clicked, kept as a
  * share of the element's box so it follows the element when the layout changes.
@@ -110,15 +117,15 @@ function pickElement(host: HTMLElement, x: number, y: number): Element | null {
 function place(anchor: Anchor, element: Element | undefined): Placement {
   if (!element) return { status: 'detached' };
   if (!isRenderedElement(element)) return { status: 'hidden' };
-  const r = element.getBoundingClientRect();
-  const x = r.left + anchor.offset.x * r.width;
-  const y = r.top + anchor.offset.y * r.height;
+  const { x, y } = spotOf(anchor, element);
   // The bubble grows up and right from its tip: by the top and right edges of the document
   // it moves just enough to stay whole, as no scrolling would bring the rest into view.
+  // A spot past those edges, as in a slider or a page scrolled by a script, takes its pin along.
+  const width = document.documentElement.clientWidth;
   return {
     status: 'visible',
-    x: Math.min(x, document.documentElement.clientWidth - PIN_SIZE - 4),
-    y: Math.max(y, PIN_SIZE + 2 - window.scrollY),
+    x: x > width ? x : Math.min(x, width - PIN_SIZE - 4),
+    y: y < 0 ? y : Math.max(y, PIN_SIZE + 2 - window.scrollY),
   };
 }
 
@@ -205,6 +212,12 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const asking = useRef(false);
   const [noLink, setNoLink] = useState(false);
 
+  // Without them (blocked, offline) the pins still stand on their spots, but are never covered.
+  const [tools, setTools] = useState<PageTools | null>(null);
+  useEffect(() => {
+    if (mode === 'comment') loadPageTools().then(setTools, () => undefined);
+  }, [mode]);
+
   useFrameTick();
   const resolved = useResolvedAnchors(comments);
   const others = useMemo(
@@ -234,6 +247,16 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const placements = new Map<string, Placement>(comments.map((c) => [c.id, others.has(c.id) ? { status: 'elsewhere' } : place(c.anchor, resolved.get(c.id)?.element)]));
   // The spot being commented, marked from the click until the comment has its own pin there.
   const draftPin = draft ? place(draft.anchor, draft.element) : null;
+  /** The page has slid over the spot, as over a sticky hero: its pin goes with it. */
+  const covered = (anchor: Anchor, element?: Element) => !!element && !!tools?.isCovered(host, element, spotOf(anchor, element));
+  useMovingSpots(onPage && (pinned.length > 0 || draft !== null), (cover) =>
+    [...pinned.map((c) => ({ anchor: c.anchor, element: resolved.get(c.id)?.element })), ...(draft ? [draft] : [])]
+      .map(({ anchor, element }) => {
+        const p = place(anchor, element);
+        return p.status === 'visible' ? `${p.x.toFixed(1)} ${p.y.toFixed(1)} ${cover && covered(anchor, element)}` : p.status;
+      })
+      .join(),
+  );
   // The thread popover belongs to a comment of this page; the composer takes its place.
   const openComment = draft || responsive ? undefined : comments.find((c) => c.id === selectedId);
   const openPlacement = openComment ? placements.get(openComment.id) : undefined;
@@ -260,7 +283,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const listed = listComments(filters.page ? comments : (all ?? []), filters, query);
   // Only for a card that is still in the list: it may have been resolved away under the pointer.
   const pointedAt = inFrame || (panelOpen && listed.some((c) => c.id === highlighted)) ? highlighted : null;
-  const highlightedEl = pointedAt && !responsive ? resolved.get(pointedAt)?.element : undefined;
+  const pointedEl = pointedAt && !responsive ? resolved.get(pointedAt)?.element : undefined;
+  const highlightedEl = pointedEl && !covered(comments.find((c) => c.id === pointedAt)!.anchor, pointedEl) ? pointedEl : undefined;
 
   const update = (fn: (list: CommentDTO[]) => CommentDTO[]) => {
     setComments(fn);
@@ -274,8 +298,23 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     let el: Element | null = resolved.get(c.id)?.element ?? null;
     while (el && !isRenderedElement(el)) el = el.parentElement;
     if (!el || el === document.body || el === document.documentElement) return;
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    setFlash({ el, key: Date.now() });
+    const at = el;
+    const flashIt = () => setFlash({ el: at, key: Date.now() });
+    const spot = () => spotOf(c.anchor, at);
+    const { breakpoint } = captureContext(dock.left);
+    loadPageTools()
+      .then(async (page) => {
+        const seen = () => !page.isCovered(host, at, spot());
+        // Under another section now: marked once the page has got there.
+        const now = seen();
+        if (now) flashIt();
+        await page.reveal(at, spot, seen, c.context?.breakpoint === breakpoint ? c.context.scroll.y : undefined);
+        if (!now) flashIt();
+      })
+      .catch(() => {
+        at.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        flashIt();
+      });
   };
 
   const openThread = (c: CommentDTO) => {
@@ -705,6 +744,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
               element: el,
               x: e.clientX + window.scrollX,
               y: e.clientY + window.scrollY,
+              scroll: { x: Math.round(window.scrollX), y: Math.round(window.scrollY) },
               key: Date.now(),
             });
           }}
@@ -725,13 +765,14 @@ export function App({ api, host, session: initialSession, initialComments, onSes
               comment={c}
               x={p.x}
               y={p.y}
+              covered={covered(c.anchor, resolved.get(c.id)?.element)}
               selected={c.id === selectedId}
               onToggle={() => setSelectedId(c.id === selectedId ? null : c.id)}
             />
           );
         })}
         {draft && draftPin?.status === 'visible' && (
-          <span key={draft.key} class="pin draft" aria-hidden="true" style={{ translate: `${draftPin.x}px ${draftPin.y}px` }} />
+          <span key={draft.key} class={`pin draft${covered(draft.anchor, draft.element) ? ' covered' : ''}`} aria-hidden="true" style={{ translate: `${draftPin.x}px ${draftPin.y}px` }} />
         )}
       </div>
 
@@ -743,7 +784,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
 
       {draft && (
         <Composer
-          draft={{ key: draft.key, x: draft.x - window.scrollX, y: draft.y - window.scrollY }}
+          // Beside the element where it is now; where the click was, if the page has removed it.
+          draft={{
+            key: draft.key,
+            ...(draftPin?.status === 'visible' ? spotOf(draft.anchor, draft.element) : { x: draft.x - window.scrollX, y: draft.y - window.scrollY }),
+          }}
           host={host}
           leftEdge={panelWidth}
           needsProfile={needsProfile}
@@ -763,7 +808,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
             const { comment } = await api.createComment({
               pageUrl: currentPageUrl(),
               anchor: draft.anchor,
-              context: captureContext(dock.left),
+              // The page may have been scrolled while the comment was being written.
+              context: { ...captureContext(dock.left), scroll: draft.scroll },
               ...(await ready(written)),
             });
             if (shot) void attachShot(comment.id, shot);

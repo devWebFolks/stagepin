@@ -81,6 +81,10 @@ select { cursor: pointer; }
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
+/* The page has slid over the spot: the pin leaves with it, and cannot be clicked or focused. */
+.pin { transition: opacity 0.12s, visibility 0.12s; }
+.pin.covered { opacity: 0; visibility: hidden; }
+
 /* Where the comment being written will go: the same bubble, still empty. Placed with translate,
    not transform: scale would shrink the distance of a transform too, and the bubble would fly in. */
 .pin.draft { pointer-events: none; transform-origin: 0 100%; animation: pin-drop 0.16s ease-out; }
@@ -244,7 +248,7 @@ select { cursor: pointer; }
 @keyframes sheet-out { to { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) {
   .panel, .panel.leaving, .modal, .pin.draft, .peek { animation: none; }
-  .toolbar::before, .launch, .launch span, .stage { transition: none; }
+  .toolbar::before, .launch, .launch span, .stage, .pin { transition: none; }
 }
 
 .composer {

@@ -1,5 +1,5 @@
 // On-demand bundles that sit next to review.js (review-capture.js, review-heic.js, review-share.js).
-// Each one registers a single function on window; this loads it once and returns it.
+// Each one registers a single value on window; this loads it once and returns it.
 
 // document.currentScript is only set while review.js first runs, so read it now.
 const ownSrc = (() => {

@@ -3,9 +3,10 @@ import { MAX_MENTIONS, mentionedNames } from '@stagepin/shared/mentions';
 import type { PersonDTO } from '@stagepin/shared/schemas';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { loadPageTools } from './auto-capture';
 import { Avatar } from './avatar';
+import type { PageTools } from './capture-page';
 import { loadDraft, saveDraft } from './draft';
-import { EMOJI } from './emoji';
 import { onEscapeFirst } from './escape';
 import { ACCEPTED_TYPES } from './image';
 import type { Images } from './images';
@@ -390,7 +391,10 @@ function Popup({ class: name, children, ...rest }: { class: string; children: Co
 
 function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => ref.current?.querySelector('button')?.focus({ preventScroll: true }), []);
+  // Loaded with Comment mode, so it is there by now.
+  const [list, setList] = useState<PageTools['EMOJI']>([]);
+  useLayoutEffect(() => void loadPageTools().then((tools) => setList(tools.EMOJI), () => undefined), []);
+  useLayoutEffect(() => ref.current?.querySelector('button')?.focus({ preventScroll: true }), [list]);
   // Arrows walk the grid; its width in columns depends on the size of the buttons.
   const onKeyDown = (e: KeyboardEvent) => {
     const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 2, ArrowUp: -2 }[e.key];
@@ -409,12 +413,12 @@ function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
   return (
     <Popup class="emoji-pop" role="dialog" aria-label="Emoji">
       <div ref={ref} onKeyDown={onKeyDown}>
-        {EMOJI.map((group) => (
+        {list.map((group) => (
           <section key={group.title} aria-label={group.title}>
             <p class="muted">{group.title}</p>
             <div class="emoji-grid">
               {group.items.map(([emoji, name]) => (
-                <button key={emoji} type="button" tabIndex={emoji === EMOJI[0]!.items[0]![0] ? 0 : -1} aria-label={name} title={name} onClick={() => onPick(emoji)}>
+                <button key={emoji} type="button" tabIndex={emoji === list[0]!.items[0]![0] ? 0 : -1} aria-label={name} title={name} onClick={() => onPick(emoji)}>
                   {emoji}
                 </button>
               ))}

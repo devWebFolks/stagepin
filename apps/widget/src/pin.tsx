@@ -18,11 +18,13 @@ type Props = {
   x: number;
   y: number;
   selected: boolean;
+  /** Something of the page lies over the spot. */
+  covered: boolean;
   onToggle: () => void;
 };
 
 /** A comment's bubble on the page. Pointing at it shows the comment, a click opens the whole thread. */
-export function Pin({ comment: c, x, y, selected, onToggle }: Props) {
+export function Pin({ comment: c, x, y, selected, covered, onToggle }: Props) {
   const [peek, setPeek] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const stop = () => {
@@ -34,7 +36,7 @@ export function Pin({ comment: c, x, y, selected, onToggle }: Props) {
   return (
     <button
       type="button"
-      class={`pin${c.status === 'resolved' ? ' resolved' : ''}${selected ? ' selected' : ''}`}
+      class={`pin${c.status === 'resolved' ? ' resolved' : ''}${selected ? ' selected' : ''}${covered ? ' covered' : ''}`}
       data-pin-number={c.number}
       aria-label={`Comment ${c.number} by ${c.authorName}`}
       style={{ transform: `translate(${x}px, ${y}px)`, background: avatarColor(c.authorName) }}

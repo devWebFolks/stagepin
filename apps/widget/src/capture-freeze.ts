@@ -367,8 +367,13 @@ export function freezePage(exclude: Element, beside = 0): (scale: number) => Pro
     if (el !== root && el !== document.body && (el.scrollTop || el.scrollLeft)) {
       for (const child of Array.from(el.children)) {
         const c = copyOf.get(child) as Styled | undefined;
-        if (c?.style) important(c, { translate: `${-el.scrollLeft}px ${-el.scrollTop}px` });
+        if (!c?.style) continue;
+        important(c, { translate: `${-el.scrollLeft}px ${-el.scrollTop}px` });
+        // The shift makes a layer of it, which must stay under the positioned ones around it,
+        // such as a header that sticks to the top of this box.
+        if (getComputedStyle(child).position === 'static') important(c, { position: 'relative', inset: 'auto', 'z-index': '-1' });
       }
+      if (copy.style) important(copy, { isolation: 'isolate' });
     }
 
     if (el instanceof HTMLImageElement) {
@@ -588,7 +593,9 @@ async function settle(
     for (const el of [inner.documentElement, inner.body]) {
       el.style.cssText = `all:initial !important;display:block !important;font-size:${rem} !important`;
     }
-    for (const { el } of sticky) important(el, { position: 'relative', inset: 'auto' });
+    // A sticky element is a layer by itself, a relative one is not: without "isolate" whatever
+    // has a z-index inside a sticky hero would lie over the sections that have covered it.
+    for (const { el } of sticky) important(el, { position: 'relative', inset: 'auto', isolation: 'isolate' });
     inner.body.append(inner.adoptNode(svg));
     // Fonts start loading with the first layout; until then "ready" says yes.
     svg.getBoundingClientRect();

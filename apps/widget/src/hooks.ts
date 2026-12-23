@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { resolveAnchor, type ResolveResult } from '@stagepin/shared/anchor';
 import type { CommentDTO } from '@stagepin/shared/schemas';
 
@@ -29,6 +29,33 @@ export function useFrameTick(): number {
     };
   }, []);
   return tick;
+}
+
+/** Coverage is looked up less often than positions: it costs a hit test for every pin. */
+const COVER_EVERY = 12;
+
+/**
+ * Re-renders when the pinned spots move or get covered without a scroll event: smooth
+ * scrolling and parallax go on after it, sliders and animations never send one.
+ * spots: the places as text; with `true`, also which of them are covered.
+ */
+export function useMovingSpots(active: boolean, spots: (cover: boolean) => string) {
+  const [, setTick] = useState(0);
+  const latest = useRef(spots);
+  latest.current = spots;
+  useEffect(() => {
+    if (!active) return;
+    let frame = 0;
+    const last = ['', ''];
+    let raf = requestAnimationFrame(function look() {
+      raf = requestAnimationFrame(look);
+      const kind = frame++ % COVER_EVERY ? 0 : 1;
+      const now = latest.current(kind === 1);
+      if (now !== last[kind]) setTick((t) => t + 1);
+      last[kind] = now;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [active]);
 }
 
 /** Bumps a counter at most every 250 ms while the host page DOM changes. */
