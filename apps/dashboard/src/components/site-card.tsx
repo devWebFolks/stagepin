@@ -16,7 +16,11 @@ const comments = (n: number) => `${n} open ${n === 1 ? 'comment' : 'comments'}`;
 export function SiteStatus({ site }: { site: ProjectDTO }) {
   if (site.archivedAt) {
     const when = formatRelative(site.archivedAt);
-    return <span title={formatDateTime(site.archivedAt)}>{site.autoArchived ? `Not used for ${AUTO_ARCHIVE_DAYS} days, archived ${when}` : `Archived ${when}`}</span>;
+    return site.autoArchived ? (
+      <span title={`Nobody used it for ${AUTO_ARCHIVE_DAYS} days. ${formatDateTime(site.archivedAt)}`}>Archived automatically {when}</span>
+    ) : (
+      <span title={formatDateTime(site.archivedAt)}>Archived {when}</span>
+    );
   }
   if (!isInstalled(site)) {
     return <span className="font-medium text-primary">{site.role === 'owner' ? 'Finish setup' : 'Not installed yet'}</span>;

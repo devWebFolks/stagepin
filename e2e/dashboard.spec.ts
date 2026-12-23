@@ -256,7 +256,7 @@ test('a site archived for lack of use says so', async () => {
     await route.fulfill({ response, json: body });
   });
   await page.goto(`${DASHBOARD}/archive`);
-  await expect(card('Halden Architects')).toContainText('Not used for 30 days, archived 2 days ago');
+  await expect(card('Halden Architects')).toContainText('Archived automatically 2 days ago');
   await shot('archive-auto');
   await page.unroute(pattern);
   await page.goto(`${DASHBOARD}/projects`);
