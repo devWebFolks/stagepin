@@ -172,17 +172,8 @@ test('search, order and the view', async () => {
   await page.getByRole('button', { name: 'Show all sites' }).click();
   await expect(page.getByRole('article')).toHaveCount(3);
 
-  const show = page.getByRole('group', { name: 'Show' });
-  await show.getByRole('button', { name: 'Shared with me' }).click();
-  await expect(page.getByText('Nothing shared with you yet')).toBeVisible();
-  await shot('sites-shared-empty');
-  // The filter is in the address, so a reload keeps it.
-  await page.reload();
-  await expect(page.getByText('Nothing shared with you yet')).toBeVisible();
-  await show.getByRole('button', { name: 'Created by me' }).click();
-  await expect(page.getByRole('article')).toHaveCount(3);
-  await shot('sites-created-by-me');
-  await show.getByRole('button', { name: 'All' }).click();
+  // All three are one's own, so there is nothing to tell apart.
+  await expect(page.getByRole('group', { name: 'Show' })).toHaveCount(0);
 
   await page.getByRole('combobox', { name: 'Sort by' }).click();
   await expect(page.getByRole('option', { name: 'Name' })).toBeVisible();
@@ -196,6 +187,57 @@ test('search, order and the view', async () => {
   await page.reload();
   await expect(page.getByRole('table')).toBeVisible();
   await view.getByRole('button', { name: 'Grid' }).click();
+});
+
+test('search, order and the filter show once they have something to do', async () => {
+  const list = /\/v1\/projects(\?.*)?$/;
+  /** The first `count` sites by name; the ones in `shared` as if someone else had invited this person. */
+  const having = async (count: number, shared: string[] = []) => {
+    await page.unroute(list);
+    await page.route(list, async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      const projects = (json.projects as { name: string }[])
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .slice(0, count)
+        .map((p) => (shared.includes(p.name) ? { ...p, role: 'member', ownerName: 'Mia' } : p));
+      await route.fulfill({ response: res, json: { ...json, projects } });
+    });
+  };
+  const search = page.getByRole('searchbox', { name: 'Search sites' });
+  const sort = page.getByRole('combobox', { name: 'Sort by' });
+  const show = page.getByRole('group', { name: 'Show' });
+
+  // One site: only its card, whatever the address says.
+  await having(1);
+  await page.goto(`${DASHBOARD}/projects?q=nothing&show=shared`);
+  await expect(page.getByRole('article')).toHaveCount(1);
+  for (const control of [search, sort, show, page.getByRole('group', { name: 'View' })]) await expect(control).toHaveCount(0);
+  await shot('sites-one');
+
+  await having(2);
+  await page.goto(`${DASHBOARD}/projects?show=shared`);
+  await expect(page.getByRole('article')).toHaveCount(2);
+  await expect(search).toBeVisible();
+  await expect(sort).toBeVisible();
+  await expect(show).toHaveCount(0);
+  await shot('sites-two');
+
+  // One's own and someone else's.
+  await having(3, ['Lumen Health']);
+  await page.goto(`${DASHBOARD}/projects`);
+  await show.getByRole('button', { name: 'Created by me' }).click();
+  await expect(page.getByRole('article')).toHaveCount(2);
+  await show.getByRole('button', { name: 'Shared with me' }).click();
+  await expect(page.getByRole('article')).toHaveCount(1);
+  // The filter is in the address, so a reload keeps it.
+  await page.reload();
+  await expect(show.locator('[aria-pressed=true]')).toHaveText('Shared with me');
+  await expect(card('Lumen Health')).toBeVisible();
+  await shot('sites-shared-with-me');
+  await page.unroute(list);
+  await page.goto(`${DASHBOARD}/projects`);
+  await expect(page.getByRole('article')).toHaveCount(3);
 });
 
 test('a new site takes a name and its URL address, then shows the code to paste and checks for it', async () => {

@@ -112,14 +112,10 @@ test('a developer opens the link, signs in and joins that project', async () => 
   await join.goto(`${DASHBOARD}/projects`);
   await expect(join.getByText(/^Shared by /)).toBeVisible();
   await shot(join, 'projects-shared');
-  // Their own sites and the ones they were invited to can be told apart.
-  const show = join.getByRole('group', { name: 'Show' });
-  await show.getByRole('button', { name: 'Created by me' }).click();
-  await expect(join.getByText('You have not added a site yet')).toBeVisible();
-  await show.getByRole('button', { name: 'Shared with me' }).click();
+  // One site: nothing to search or to tell apart yet.
   await expect(join.getByRole('article', { name: 'Plain fixture' })).toBeVisible();
-  await expect(show.locator('[aria-pressed=true]')).toHaveText('Shared with me');
-  await shot(join, 'sites-shared-with-me');
+  await expect(join.getByRole('searchbox', { name: 'Search sites' })).toHaveCount(0);
+  await expect(join.getByRole('group', { name: 'Show' })).toHaveCount(0);
   await join.close();
 });
 

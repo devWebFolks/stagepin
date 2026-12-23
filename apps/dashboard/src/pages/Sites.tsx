@@ -118,9 +118,14 @@ export function SitesPage() {
   };
 
   const active = sites?.filter((s) => !s.archivedAt) ?? [];
-  const words = search.query.trim().toLowerCase();
+  // Each control shows once it has something to do, and what is not on screen does not count.
+  const several = active.length > 1;
+  const mixed = active.some((s) => s.role === 'owner') && active.some((s) => s.role === 'member');
+  const show = mixed ? search.show : 'all';
+  const view = several ? prefs.view : 'grid';
+  const words = several ? search.query.trim().toLowerCase() : '';
   const visible = active
-    .filter((s) => FILTERS.find((f) => f.value === search.show)!.has(s))
+    .filter((s) => FILTERS.find((f) => f.value === show)!.has(s))
     .filter((s) => !words || [s.name, ...s.allowedHosts].some((text) => text.toLowerCase().includes(words)))
     .sort(COMPARE[prefs.sort]);
 
@@ -146,68 +151,66 @@ export function SitesPage() {
         <FirstSite onCreate={() => setCreating(true)} />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-64">
-              <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-              <Input
-                type="search"
-                aria-label="Search sites"
-                placeholder="Search sites"
-                className="pl-8"
-                value={search.query}
-                onChange={(e) => find({ query: e.target.value })}
-              />
-            </div>
-            <ToggleGroup aria-label="Show" spacing={1} value={[search.show]} onValueChange={([value]) => value && find({ show: value as Show })}>
-              {FILTERS.map((f) => (
-                <ToggleGroupItem key={f.value} value={f.value}>
-                  {f.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            <div className="ml-auto flex items-center gap-2">
-              <Select items={SORTS} value={prefs.sort} onValueChange={(sort) => sort && savePrefs({ sort })}>
-                <SelectTrigger aria-label="Sort by">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SORTS.map((s) => (
-                    <SelectItem key={s.value} value={s.value}>
-                      {s.label}
-                    </SelectItem>
+          {several && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-64">
+                <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input
+                  type="search"
+                  aria-label="Search sites"
+                  placeholder="Search sites"
+                  className="pl-8"
+                  value={search.query}
+                  onChange={(e) => find({ query: e.target.value })}
+                />
+              </div>
+              {mixed && (
+                <ToggleGroup aria-label="Show" spacing={1} value={[show]} onValueChange={([value]) => value && find({ show: value as Show })}>
+                  {FILTERS.map((f) => (
+                    <ToggleGroupItem key={f.value} value={f.value}>
+                      {f.label}
+                    </ToggleGroupItem>
                   ))}
-                </SelectContent>
-              </Select>
-              <ToggleGroup aria-label="View" variant="outline" spacing={0} value={[prefs.view]} onValueChange={([value]) => value && savePrefs({ view: value as View })}>
-                <ToggleGroupItem value="grid" aria-label="Grid" title="Grid">
-                  <LayoutGridIcon />
-                </ToggleGroupItem>
-                <ToggleGroupItem value="list" aria-label="List" title="List">
-                  <ListIcon />
-                </ToggleGroupItem>
-              </ToggleGroup>
+                </ToggleGroup>
+              )}
+              <div className="ml-auto flex items-center gap-2">
+                <Select items={SORTS} value={prefs.sort} onValueChange={(sort) => sort && savePrefs({ sort })}>
+                  <SelectTrigger aria-label="Sort by">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SORTS.map((s) => (
+                      <SelectItem key={s.value} value={s.value}>
+                        {s.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <ToggleGroup aria-label="View" variant="outline" spacing={0} value={[prefs.view]} onValueChange={([value]) => value && savePrefs({ view: value as View })}>
+                  <ToggleGroupItem value="grid" aria-label="Grid" title="Grid">
+                    <LayoutGridIcon />
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="list" aria-label="List" title="List">
+                    <ListIcon />
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
             </div>
-          </div>
+          )}
 
           {visible.length === 0 ? (
             <EmptyState
               icon={<SearchXIcon />}
-              title={
-                words ? `Nothing found for “${search.query.trim()}”` : search.show === 'mine' ? 'You have not added a site yet' : 'Nothing shared with you yet'
-              }
+              title={`Nothing found for “${search.query.trim()}”`}
               action={
                 <Button variant="outline" onClick={() => find({ query: '', show: 'all' })}>
                   Show all sites
                 </Button>
               }
             >
-              {words
-                ? 'Search looks at names and addresses.'
-                : search.show === 'mine'
-                  ? 'Sites you create with “New site” show up here.'
-                  : 'When someone invites you to their site, it shows up here.'}
+              Search looks at names and addresses.
             </EmptyState>
-          ) : prefs.view === 'grid' ? (
+          ) : view === 'grid' ? (
             <div className={SITE_GRID}>
               {visible.map((site) => (
                 <SiteCard key={site.id} site={site} menu={menu(site)} />
