@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowRightIcon, CircleCheckIcon, ExternalLinkIcon, LinkIcon } from 'lucide-react';
+import { ArrowRightIcon, CircleCheckIcon, LinkIcon } from 'lucide-react';
 import { AUTO_ARCHIVE_DAYS, type ProjectDTO } from '@stagepin/shared/schemas';
 import { AppLink } from '@/components/app-link';
 import { CopyButton } from '@/components/copy-button';
@@ -55,7 +55,7 @@ export function SiteMarks({ site }: { site: ProjectDTO }) {
   );
 }
 
-/** The site's address. Once the widget runs there it opens the site, with the same link as Open site. */
+/** The site's address. Once the widget runs there it opens the site, with the link that Copy link gives. */
 export function SiteHost({ site }: { site: ProjectDTO }) {
   const [host, ...others] = site.allowedHosts;
   if (!host) return <>No address</>;
@@ -79,16 +79,15 @@ export function SiteHost({ site }: { site: ProjectDTO }) {
   );
 }
 
-/** The whole card opens the site's comments; the buttons on the picture are shortcuts for a mouse or keyboard. */
+/** The whole card opens the site's comments; Copy link on the picture is a shortcut for a mouse or keyboard. */
 export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode }) {
   const host = site.allowedHosts[0];
   const archived = site.archivedAt !== null;
-  // Said in the words of what the click brings up, so it does not read like Open site next to it.
+  // Said in the words of what the click brings up, so it does not read as opening the site itself.
   const action = !archived && !isInstalled(site) && site.role === 'owner' ? 'Finish setup' : 'View comments';
   // A mouse over the card or the keyboard in it. Not plain focus: that stays on the menu button after a click.
   const reveal =
     'opacity-0 transition-opacity duration-150 group-hover/site:opacity-100 group-has-focus-visible/site:opacity-100 pointer-fine:flex';
-  const shortcut = cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'shadow-sm');
   return (
     <article
       className="group/site relative flex min-w-0 flex-col rounded-xl border bg-card transition-[border-color,box-shadow] duration-200 hover:border-primary/60 hover:shadow-lg hover:shadow-primary/10"
@@ -124,12 +123,8 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
           </span>
         )}
         {!archived && host && isInstalled(site) && (
-          <div className={cn('absolute right-3 bottom-3 z-10 hidden gap-2', reveal)}>
+          <div className={cn('absolute right-3 bottom-3 z-10 hidden', reveal)}>
             <CopyButton text={siteUrl(site)} label="Copy link" icon={<LinkIcon data-icon="inline-start" />} className="shadow-sm" />
-            <a href={siteUrl(site)} target="_blank" rel="noopener" className={shortcut}>
-              Open site
-              <ExternalLinkIcon data-icon="inline-end" />
-            </a>
           </div>
         )}
       </div>
