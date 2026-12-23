@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { sampleFile, zip } from '../packages/shared/test/sample-files';
 import { API, center, commentMode, DASHBOARD, DEV_EMAIL, openThread, pickMode, signInDashboard, widgetSignIn } from './helpers';
 
 // The paperclip: files of many kinds go with a comment or a reply and open from the widget and the dashboard.
@@ -7,7 +8,7 @@ import { API, center, commentMode, DASHBOARD, DEV_EMAIL, openThread, pickMode, s
 test.describe.configure({ mode: 'serial' });
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-const file = (name: string, size = 2048) => ({ name, mimeType: '', buffer: Buffer.alloc(size, 'a') });
+const file = (name: string, size = 2048) => ({ name, mimeType: '', buffer: Buffer.from(sampleFile(name, size)) });
 const shot = (page: Page, name: string) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : undefined);
 
 let member: BrowserContext;
@@ -46,6 +47,15 @@ test('files go with a comment, up to five and 10 MB together', async () => {
   await expect(list).toHaveCount(0);
   await expect(form.getByRole('alert')).toHaveCount(0);
 
+  // What is inside counts too, and is told before anything is sent.
+  await input.setInputFiles([
+    { name: 'brief.pdf', mimeType: 'application/pdf', buffer: Buffer.from('MZ program') },
+    { name: 'photos.zip', mimeType: 'application/zip', buffer: Buffer.from(zip({ 'photo.jpg.exe': 'x' })) },
+  ]);
+  await expect(form.getByRole('alert')).toContainText("brief.pdf is not a real PDF file. photos.zip has photo.jpg.exe inside, which can't be added");
+  await expect(list).toHaveCount(0);
+  await shot(page, 'files-unsafe');
+
   await input.setInputFiles([
     file('Brand guidelines and all the texts for the new website, final version.pdf', 2.4 * MB),
     { name: 'photo.png', mimeType: 'image/png', buffer: PNG },
@@ -76,7 +86,7 @@ test('in the thread a file is saved under its name, and a PDF opens in a tab', a
   await thread.getByRole('button', { name: 'Download prices.xlsx' }).click();
   const download = await saved;
   expect(download.suggestedFilename()).toBe('prices.xlsx');
-  expect((await readFile(await download.path())).length).toBe(46_000);
+  expect((await readFile(await download.path())).equals(file('prices.xlsx', 46_000).buffer)).toBe(true);
 
   const opened = page.waitForEvent('popup');
   await thread.getByRole('button', { name: /^Open Brand/ }).click();

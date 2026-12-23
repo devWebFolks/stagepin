@@ -1,6 +1,7 @@
 import { screenshotStore } from './storage';
 import type { ImageLinksResponse } from '@stagepin/shared/image-links';
 import { ATTACHMENTS_MAX_BYTES, isFileType } from '@stagepin/shared/attachments';
+import { fileProblem } from '@stagepin/shared/file-check';
 import { SCREENSHOT_TYPES } from '@stagepin/shared/schemas';
 import type { Author } from './comments';
 import type { Env } from './env';
@@ -66,6 +67,8 @@ export const TOO_LARGE = 'Files can take up to 10 MB';
 function kindOf(body: ArrayBuffer, extension: string | undefined): { type: string; extension: string } {
   if (extension !== undefined) {
     if (!isFileType(extension)) throw new ApiFailure('validation', 'This type of file is not accepted');
+    const problem = fileProblem(new Uint8Array(body), extension);
+    if (problem) throw new ApiFailure('validation', `The file ${problem}`);
     return { type: SHOWN_TYPES[extension] ?? 'application/octet-stream', extension };
   }
   const type = sniffImage(new Uint8Array(body, 0, Math.min(16, body.byteLength)));

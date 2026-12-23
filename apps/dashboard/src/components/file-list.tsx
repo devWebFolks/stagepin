@@ -10,7 +10,7 @@ import { errorText } from '@/lib/errors';
 const ICONS = [
   { icon: FileTextIcon, of: 'pdf doc docx odt rtf pages txt md' },
   { icon: FileSpreadsheetIcon, of: 'xls xlsx ods csv tsv numbers' },
-  { icon: FileArchiveIcon, of: 'zip rar 7z' },
+  { icon: FileArchiveIcon, of: 'zip rar' },
   { icon: FileVideoIcon, of: 'mp4 m4v mov webm avi mkv' },
   { icon: ImageIcon, of: 'gif svg ai eps psd tif tiff bmp' },
 ].flatMap(({ icon, of }) => of.split(' ').map((extension) => [extension, icon] as const));

@@ -36,10 +36,13 @@ const SHOWN = /\.(pdf|gif|mp4|m4v|mov|webm)$/i;
 /** Whether a browser shows the file by itself; the others are only saved. */
 export const isShown = (name: string): boolean => SHOWN.test(name);
 
-/** Files that are only saved. Web pages, programs and Office files with macros are not taken. */
+/**
+ * Files that are only saved. Web pages, programs and Office files with macros are not taken, nor is
+ * 7z: what is in it cannot be listed, see file-check.ts.
+ */
 const SAVED = new Set(
   (
-    'doc docx odt rtf pages txt md xls xlsx ods csv tsv numbers ppt pptx odp key zip rar 7z json xml ' +
+    'doc docx odt rtf pages txt md xls xlsx ods csv tsv numbers ppt pptx odp key zip rar json xml ' +
     'svg ai eps psd fig sketch xd tif tiff bmp ttf otf woff woff2 mp3 m4a wav avi mkv'
   ).split(' '),
 );
