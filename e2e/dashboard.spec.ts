@@ -142,6 +142,12 @@ test('a card shows the picture of the site and where it stands', async () => {
   await card('Lumen Health').getByRole('button', { name: 'Actions for Lumen Health' }).click();
   await expect(page.getByRole('menuitem')).toHaveText(['Rename', 'Archive']);
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  // Share is on the page of the site.
+  await card('Northwind Coffee').getByRole('button', { name: 'Actions for Northwind Coffee' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Open site', 'Rename', 'Archive']);
+  await shot('sites-menu');
+  await page.keyboard.press('Escape');
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
 });
 

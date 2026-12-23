@@ -1,10 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArchiveIcon, ExternalLinkIcon, LayoutGridIcon, ListIcon, MoreHorizontalIcon, PencilIcon, SearchIcon, SearchXIcon, Share2Icon } from 'lucide-react';
+import { ArchiveIcon, ExternalLinkIcon, LayoutGridIcon, ListIcon, MoreHorizontalIcon, PencilIcon, SearchIcon, SearchXIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { BRAND } from '@stagepin/shared/brand';
 import type { ProjectDTO } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { navigate } from '../router';
 import { AddIcon } from '@/components/add-icon';
 import { NewSiteDialog } from '@/components/new-site-dialog';
 import { AppLink } from '@/components/app-link';
@@ -248,7 +247,7 @@ export function SitesPage() {
 function SiteMenu({ site, onRename, onArchive }: { site: ProjectDTO; onRename: () => void; onArchive: () => void }) {
   const host = site.allowedHosts[0];
   const owner = site.role === 'owner';
-  // Until the widget runs there is nothing to open or to share, and a teammate has no other actions.
+  // Until the widget runs there is nothing to open, and a teammate has no other actions.
   const ready = isInstalled(site);
   if (!ready && !owner) return null;
   return (
@@ -261,12 +260,6 @@ function SiteMenu({ site, onRename, onArchive }: { site: ProjectDTO; onRename: (
           <DropdownMenuItem render={<a href={siteUrl(site)} target="_blank" rel="noopener" />}>
             <ExternalLinkIcon />
             Open site
-          </DropdownMenuItem>
-        )}
-        {ready && (
-          <DropdownMenuItem onClick={() => navigate(`/projects/${site.id}/links`)}>
-            <Share2Icon />
-            Share
           </DropdownMenuItem>
         )}
         {owner && (
