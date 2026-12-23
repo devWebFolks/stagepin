@@ -26,6 +26,7 @@ import { formatDateTime, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { PersonAvatar } from '@/components/person-avatar';
 import { Attachments } from '@/components/attachments';
+import { FileList } from '@/components/file-list';
 
 type SheetProps = {
   projectId: string;
@@ -121,6 +122,7 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
               {thread && (
                 <Attachments key={thread.id} base={`/projects/${projectId}/comments/${thread.id}`} number={row.number} list={imagesOf(thread)} />
               )}
+              {thread && <FileList key={`${thread.id} files`} base={`/projects/${projectId}/comments/${thread.id}`} list={thread.files} />}
 
               <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
                 <dt className="text-muted-foreground">Page</dt>
@@ -179,6 +181,7 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                           number={row.number}
                           list={imagesOf(r)}
                         />
+                        <FileList base={`/projects/${projectId}/comments/${r.id}`} list={r.files} />
                       </Message>
                     ))}
                   </section>

@@ -314,7 +314,7 @@ dashboardRoutes.get('/projects/:id/comments/:commentId/screenshot', async (c) =>
   return sendImage(c, row?.screenshot_path);
 });
 
-dashboardRoutes.get('/projects/:id/comments/:commentId/images/:position', async (c) => {
+dashboardRoutes.get('/projects/:id/comments/:commentId/:kind{images|files}/:position', async (c) => {
   await siteSession(c);
   const projectId = param(c, 'id');
   const row = await c.env.DB.prepare(

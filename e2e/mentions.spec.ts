@@ -40,7 +40,7 @@ test('the tools appear with the first character; emoji and a person go into the 
   const field = form.getByRole('textbox', { name: 'Comment' });
   // The tools are there before anything is typed.
   await expect(form.getByRole('button', { name: 'Mention someone' })).toBeVisible();
-  await expect(form.getByRole('button', { name: 'Add images' })).toBeEnabled();
+  await expect(form.getByRole('button', { name: 'Attach files' })).toBeEnabled();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/composer-empty.png` });
   await form.getByRole('button', { name: 'Emoji' }).click();
   await page.keyboard.press('Enter');
@@ -98,7 +98,7 @@ test('the client sees the mention and replies with an image and a mention from a
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
   await people.getByRole('option').first().tap();
-  await thread.getByLabel('Image files').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG });
+  await thread.getByLabel('Choose files').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG });
   await expect(thread.getByRole('img', { name: 'Image 1 to attach' })).toBeVisible();
   await thread.getByRole('button', { name: 'Reply', exact: true }).tap();
   const reply = thread.locator('.reply');

@@ -2,7 +2,7 @@ import { useState, type DragEvent, type KeyboardEvent } from 'react';
 import { ArrowRightIcon, EllipsisIcon, Trash2Icon } from 'lucide-react';
 import type { ProjectCommentRow } from '@stagepin/shared/schemas';
 import { cn } from 'cn';
-import { InReviewLine, PageFilterLink, ResolvedLine, ScreenMark, Thumbnail } from './comment-parts';
+import { Extras, InReviewLine, PageFilterLink, ResolvedLine, ScreenMark, Thumbnail } from './comment-parts';
 import { PersonAvatar } from '@/components/person-avatar';
 import { useChunks } from '@/components/show-more';
 import { Button } from '@/components/ui/button';
@@ -211,11 +211,7 @@ function BoardCard({ projectId, row: r, selected, dragged, busy, onOpen, onMove,
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground empty:hidden">
         <InReviewLine row={r} />
         <ResolvedLine row={r} />
-        {r.replies > 0 && (
-          <span>
-            {r.replies} {r.replies === 1 ? 'reply' : 'replies'}
-          </span>
-        )}
+        <Extras row={r} />
       </div>
     </Card>
   );

@@ -24,8 +24,10 @@ export type CardActions = {
   remove: (target: CommentDTO | CommentReplyDTO) => void;
   /** `profile` is set when a guest gives their name and email with this reply. */
   reply: (c: CommentDTO, written: Written, profile?: GuestProfile) => Promise<void>;
-  /** One of the comment's attachments, by its path. */
+  /** One of the comment's pictures, by its path. */
   loadImage: (id: string, path: string) => Promise<Blob>;
+  /** One of its other files. */
+  loadFile: (id: string, path: string) => Promise<Blob>;
   /** Starts loading what a shareable link needs, so that copying can happen within the click. */
   prepareLink: () => void;
   /** A link that gives the widget to whoever opens it and lands on the comment. */
@@ -132,11 +134,13 @@ function stepCards(e: KeyboardEvent) {
 export function Extras({ comment }: { comment: CommentDTO }) {
   const replies = comment.replies.length;
   const images = [comment, ...comment.replies].reduce((sum, c) => sum + (c.imageCount ?? 0), 0);
-  if (replies + images === 0) return null;
+  const files = [comment, ...comment.replies].reduce((sum, c) => sum + (c.files?.length ?? 0), 0);
+  if (replies + images + files === 0) return null;
   return (
     <span class="extras">
       {replies > 0 && <span>{replies === 1 ? '1 reply' : `${replies} replies`}</span>}
       {images > 0 && <span>{images === 1 ? '1 image' : `${images} images`}</span>}
+      {files > 0 && <span>{files === 1 ? '1 file' : `${files} files`}</span>}
     </span>
   );
 }

@@ -1,11 +1,15 @@
-// Separate bundle (review-capture.js), loaded when Comment mode is turned on: the automatic
-// screenshot, what the pins need to know about the page (cover.ts, reveal.ts) and the emoji.
+// Separate bundle (review-capture.js), loaded when it is first needed, at the latest when Comment
+// mode is turned on: the automatic screenshot, adding and opening files, the browser and device a
+// comment is written on, what the pins need to know about the page (cover.ts, reveal.ts) and the emoji.
 // The screenshot draws the visible part of the page without a browser prompt, so it works on mobile too.
+import { openFile } from '@stagepin/shared/open-file';
 import { isCovered } from './cover';
+import { captureContext } from './context';
 import { renderComputed } from './capture-fallback';
 import { freezePage } from './capture-freeze';
 import { EMOJI } from './emoji';
-import { MAX_EDGE } from './image';
+import { MAX_EDGE, prepareScreenshot } from './image';
+import { prepareFile } from './prepare-file';
 import { reveal } from './reveal';
 
 /**
@@ -51,7 +55,7 @@ const captureViewport: CaptureViewport = async (exclude, mark, room = { left: 0,
   );
 };
 
-const tools = { captureViewport, isCovered, reveal, EMOJI };
+const tools = { captureViewport, captureContext, prepareScreenshot, prepareFile, openFile, isCovered, reveal, EMOJI };
 export type PageTools = typeof tools;
 
 Object.assign(window, { __stagepinPage: tools });

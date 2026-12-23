@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
+import { ATTACHMENTS_MAX_BYTES } from '@stagepin/shared/attachments';
 import {
   BootRequestSchema,
   CreateCommentSchema,
   ImageLinksRequestSchema,
-  SCREENSHOT_MAX_BYTES,
   UpdateCommentSchema,
   type CreateReplyResponse,
   type UpdateCommentResponse,
@@ -50,10 +50,11 @@ import {
   reopenStatement,
   replyDto,
   reviewStatement,
+  type NewFile,
 } from '../comments';
 import { nowIso, sha256Hex } from '../crypto';
 import { deleteComments } from '../deletion';
-import { imageLinks, imagePart, imagePosition, recentUploads, requireOwnUpload, sendImage, storeUpload, UPLOADS_PER_MINUTE } from '../uploads';
+import { imageLinks, imagePart, imagePosition, limitUploads, requireOwnUpload, sendImage, storeUpload, TOO_LARGE } from '../uploads';
 import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
 import { clientIp, parse, readJson, setCors, type Ctx } from '../http';
@@ -321,9 +322,16 @@ widgetRoutes.post('/comments', async (c) => {
     throw new ApiFailure('rate_limited', 'Too many comments on this site, try again in a minute');
   }
   const imagePaths = input.imagePaths ?? [];
-  for (const path of input.screenshotPath ? [...imagePaths, input.screenshotPath] : imagePaths) {
-    await requireOwnUpload(c.env, project.id, author, path);
+  let total = 0;
+  for (const path of imagePaths) total += await requireOwnUpload(c.env, project.id, author, path);
+  const files: NewFile[] = [];
+  for (const { path, name } of input.files ?? []) {
+    const size = await requireOwnUpload(c.env, project.id, author, path);
+    files.push({ key: path, name, size });
+    total += size;
   }
+  if (total > ATTACHMENTS_MAX_BYTES) throw new ApiFailure('validation', `${TOO_LARGE} in one comment`);
+  if (input.screenshotPath) await requireOwnUpload(c.env, project.id, author, input.screenshotPath);
   const { name, email: authorEmail } = await authorIdentity(c.env, principal);
   const mentions = await mentionedPeople(c.env, project, input.body, input.mentions ?? []);
   const ping = (number: number, pageUrl: string) =>
@@ -340,6 +348,7 @@ widgetRoutes.post('/comments', async (c) => {
       context: input.context,
       screenshotPath: input.screenshotPath ?? null,
       imagePaths,
+      files,
       mentions,
     });
     ping(root.number ?? 0, root.page_url);
@@ -374,6 +383,7 @@ widgetRoutes.post('/comments', async (c) => {
     context: input.context,
     screenshotPath: input.screenshotPath ?? null,
     imagePaths,
+    files,
     mentions,
   });
   ping(comment.number, pageUrl.toString());
@@ -468,15 +478,14 @@ widgetRoutes.delete('/comments/:id', async (c) => {
   return c.json({ ok: true });
 });
 
+// An image as it is, or with `ext` a file of that kind.
 widgetRoutes.post('/uploads', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   const author = authorOf(await authenticateWidget(c.env, c.req.header('Authorization'), project));
-  if ((await recentUploads(c.env, author)) >= UPLOADS_PER_MINUTE) {
-    throw new ApiFailure('rate_limited', 'Too many uploads, try again in a minute');
-  }
+  await limitUploads(c.env, author);
   const declared = Number(c.req.header('Content-Length') ?? '0');
-  if (declared > SCREENSHOT_MAX_BYTES) throw new ApiFailure('validation', 'Images must be 5 MB or smaller');
-  const screenshotPath = await storeUpload(c.env, project.id, author, await c.req.arrayBuffer());
+  if (declared > ATTACHMENTS_MAX_BYTES) throw new ApiFailure('validation', TOO_LARGE);
+  const screenshotPath = await storeUpload(c.env, project.id, author, await c.req.arrayBuffer(), c.req.query('ext'));
   return c.json<UploadResponse>({ screenshotPath }, 201);
 });
 
@@ -502,7 +511,7 @@ widgetRoutes.get('/comments/:id/screenshot', async (c) => {
   return sendImage(c, row.screenshot_path);
 });
 
-widgetRoutes.get('/comments/:id/images/:position', async (c) => {
+widgetRoutes.get('/comments/:id/:kind{images|files}/:position', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   await authenticateWidget(c.env, c.req.header('Authorization'), project);
   const row = await commentFor(c, project.id, c.req.param('id'));

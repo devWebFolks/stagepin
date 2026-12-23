@@ -8,7 +8,8 @@ import { useHeight } from './composer';
 import { useFocusTrap } from './focus';
 import { EyeIcon, ScreenMark, type CardActions, type PlacementStatus } from './panel';
 import { BAR_HEIGHT, errorMessage, exactTime, isSendShortcut, relativeTime, SEND_SHORTCUT, sendOnShortcut } from './util';
-import { useImages } from './images';
+import { FileList } from './file-list';
+import { useFiles } from './files';
 import { looksLikeEmail, type GuestProfile } from './session';
 import { WriteField, type LoadPeople } from './write-field';
 
@@ -229,6 +230,7 @@ function Reply({ reply, isMember, actions }: { reply: CommentReplyDTO; isMember:
           <BodyText text={reply.body} mentions={reply.mentions} />
         )}
         <Attachments list={imagesOf(reply)} load={(path) => actions.loadImage(reply.id, path)} />
+        <FileList list={reply.files} load={(path) => actions.loadFile(reply.id, path)} />
         {!editing && (reply.mine || isMember) && (
           <div class="actions">
             {reply.mine && (
@@ -277,7 +279,7 @@ function clamp(value: number, min: number, max: number): number {
 export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfile, profile, myName, myAvatar, actions, loadPeople, onClose }: ThreadProps) {
   const [editing, setEditing] = useState(false);
   const [menu, setMenu] = useState(false);
-  const images = useImages();
+  const files = useFiles();
   const textRef = useRef<HTMLTextAreaElement>(null);
   const [name, setName] = useState(profile?.name ?? '');
   const [email, setEmail] = useState(profile?.email ?? '');
@@ -331,12 +333,12 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
   return (
     <section
       ref={ref}
-      class={`thread${images.dragging ? ' dragging' : ''}`}
+      class={`thread${files.dragging ? ' dragging' : ''}`}
       role="dialog"
       aria-label={`Comment ${c.number} thread`}
       tabIndex={-1}
       style={{ left: `${left}px`, top: `${top}px`, width: `${width}px` }}
-      {...images.drop}
+      {...files.drop}
     >
       <header>
         <span class="title">Comment #{c.number}</span>
@@ -466,6 +468,7 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
                 </span>
               )}
               <Attachments list={imagesOf(c)} load={(path) => actions.loadImage(c.id, path)} />
+              <FileList list={c.files} load={(path) => actions.loadFile(c.id, path)} />
               {isMember && <Details comment={c} load={(path) => actions.loadImage(c.id, path)} />}
             </div>
           </li>
@@ -475,7 +478,7 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
         </ul>
       </div>
 
-      <div class="reply-box" onPaste={images.onPaste}>
+      <div class="reply-box" onPaste={files.onPaste}>
         <Avatar name={needsProfile ? name : myName} src={needsProfile ? null : myAvatar} />
         <div class="reply-fields" onKeyDown={sendOnShortcut}>
           {needsProfile && (
@@ -508,7 +511,7 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
             enterSends
             ready={profileReady}
             textRef={textRef}
-            images={images}
+            files={files}
             loadPeople={loadPeople}
             draftFor={c.id}
             failed="Could not post. Try again."

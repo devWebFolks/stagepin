@@ -5,6 +5,15 @@ import { loadSibling } from './lazy';
 
 export const loadPageTools = () => loadSibling<PageTools>('review-capture.js', '__stagepinPage');
 
+/** The browser and device, see context.ts. A comment can do without it. */
+export const captureContext = (beside: number) =>
+  loadPageTools()
+    .then((tools) => tools.captureContext(beside))
+    .catch(() => undefined);
+
+/** Makes an image fit for sending, see image.ts. */
+export const prepareScreenshot = async (file: Blob): Promise<Blob> => (await loadPageTools()).prepareScreenshot(file);
+
 /**
  * Resolves inside an animation frame, after the page's own animation callbacks: a WebGL
  * canvas can only be read in the frame it was drawn in.

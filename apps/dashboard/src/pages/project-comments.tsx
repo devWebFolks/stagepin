@@ -25,7 +25,7 @@ import type {
 } from '@stagepin/shared/schemas';
 import { api, load } from '../api';
 import { BASE } from '../router';
-import { EnvironmentLine, InReviewLine, PageFilterLink, ResolvedLine, Thumbnail } from './comment-parts';
+import { Extras, EnvironmentLine, InReviewLine, PageFilterLink, ResolvedLine, Thumbnail } from './comment-parts';
 import { CommentBoard } from './comment-board';
 import { CommentSheet } from './comment-sheet';
 import { DeleteComments } from './delete-comments';
@@ -433,11 +433,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
                           <EnvironmentLine row={r} />
                           <InReviewLine row={r} />
                           <ResolvedLine row={r} />
-                          {r.replies > 0 && (
-                            <span>
-                              {r.replies} {r.replies === 1 ? 'reply' : 'replies'}
-                            </span>
-                          )}
+                          <Extras row={r} />
                         </p>
                       </div>
                     </div>

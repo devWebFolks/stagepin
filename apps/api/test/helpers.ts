@@ -142,8 +142,8 @@ export const PNG = Uint8Array.from(
   (ch) => ch.charCodeAt(0),
 );
 
-export async function upload(projectKey: string, token: string, bytes: Uint8Array, type = 'image/png', origin = STAGING) {
-  const res = await fetch(`${BASE}/v1/uploads?projectKey=${projectKey}`, {
+export async function upload(projectKey: string, token: string, bytes: Uint8Array, type = 'image/png', origin = STAGING, ext = '') {
+  const res = await fetch(`${BASE}/v1/uploads?projectKey=${projectKey}${ext && `&ext=${ext}`}`, {
     method: 'POST',
     headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': type },
     body: new Blob([bytes as Uint8Array<ArrayBuffer>]),

@@ -159,8 +159,10 @@ export class WidgetApi {
     return this.request('POST', this.withKey('/site-preview'), { screenshotPath, width });
   }
 
-  async upload(image: Blob): Promise<UploadResponse> {
-    const res = await this.send('POST', this.withKey('/uploads'), image, image.type);
+  /** A picture, or with its `extension` any other file. */
+  async upload(file: Blob, extension?: string): Promise<UploadResponse> {
+    const path = this.withKey('/uploads') + (extension ? `&ext=${encodeURIComponent(extension)}` : '');
+    const res = await this.send('POST', path, file, file.type || 'application/octet-stream');
     return (await res.json()) as UploadResponse;
   }
 

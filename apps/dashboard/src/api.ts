@@ -138,6 +138,11 @@ async function findBlob(path: string): Promise<Blob> {
   return blob;
 }
 
+/** A file of a comment. Not kept: it may be large, and it is opened now and then. */
+export async function apiFile(path: string): Promise<Blob> {
+  return (await picture(path)) ?? fetchBlob(path);
+}
+
 /** Through the API, for when there is no link to the picture. */
 async function fetchBlob(path: string): Promise<Blob> {
   const session = getSession();

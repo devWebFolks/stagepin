@@ -1,6 +1,6 @@
 import { z } from 'zod';
 // By package name: the test server runs this file as it is, and Node needs a full path otherwise.
-import { MAX_IMAGES } from '@stagepin/shared/attachments';
+import { extensionOf, isFileType, MAX_ATTACHMENTS, type FileDTO } from '@stagepin/shared/attachments';
 import { MAX_IMAGE_LINKS } from '@stagepin/shared/image-links';
 import { MAX_MENTIONS } from '@stagepin/shared/mentions';
 import { isWebUrl } from '@stagepin/shared/links';
@@ -120,7 +120,8 @@ export const ListCommentsQuerySchema = z.object({
 /** R2 object key returned by POST /uploads: `<projectId>/<uuid>.<ext>`. */
 export const SCREENSHOT_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
 export const SCREENSHOT_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' } as const;
-export const SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;
+/** The same for a file: its ending is one of those `isFileType` knows. */
+const FILE_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.[a-z0-9]+$/;
 export type UploadResponse = { screenshotPath: string };
 
 /** The pictures to give links for, by the paths of their own routes. */
@@ -140,6 +141,18 @@ export const UpdateCommentSchema = z
     message: 'Nothing to update',
   });
 
+/** An uploaded file and the name to save it under. */
+const NewFileSchema = z
+  .object({
+    path: z.string().regex(FILE_PATH),
+    // Nothing that acts on a disk or turns the name around on screen.
+    name: z.string().max(255).transform((name) => name.replace(/[\p{Cc}\p{Cf}\\/:*?"<>|]/gu, '_').trim()),
+  })
+  .refine(({ path, name }) => isFileType(extensionOf(path)) && extensionOf(name) === extensionOf(path), {
+    message: 'The name does not fit the file',
+    path: ['name'],
+  });
+
 export const CreateCommentSchema = z
   .object({
     projectKey: ProjectKeySchema,
@@ -150,14 +163,20 @@ export const CreateCommentSchema = z
     context: ContextSchema.optional(),
     screenshotPath: z.string().regex(SCREENSHOT_PATH).optional(),
     /** Images the author added. */
-    imagePaths: z.array(z.string().regex(SCREENSHOT_PATH)).max(MAX_IMAGES, `A comment can have up to ${MAX_IMAGES} images`).optional(),
+    imagePaths: z.array(z.string().regex(SCREENSHOT_PATH)).max(MAX_ATTACHMENTS, `A comment can have up to ${MAX_ATTACHMENTS} files`).optional(),
+    /** Files the author added, shown by their names. They count with the images. */
+    files: z.array(NewFileSchema).max(MAX_ATTACHMENTS, `A comment can have up to ${MAX_ATTACHMENTS} files`).optional(),
     /** Ids from GET /people of those pinged with "@Name" in the body. */
     mentions: z.array(z.uuid()).max(MAX_MENTIONS, `A comment can mention up to ${MAX_MENTIONS} people`).optional(),
   })
   .refine((v) => {
-    const paths = [...(v.imagePaths ?? []), ...(v.screenshotPath ? [v.screenshotPath] : [])];
+    const paths = [...(v.imagePaths ?? []), ...(v.files ?? []).map((f) => f.path), ...(v.screenshotPath ? [v.screenshotPath] : [])];
     return new Set(paths).size === paths.length;
-  }, { message: 'Each image can be attached once', path: ['imagePaths'] })
+  }, { message: 'Each file can be attached once', path: ['imagePaths'] })
+  .refine((v) => (v.imagePaths?.length ?? 0) + (v.files?.length ?? 0) <= MAX_ATTACHMENTS, {
+    message: `A comment can have up to ${MAX_ATTACHMENTS} files`,
+    path: ['files'],
+  })
   .refine((v) => (v.parentId ? v.anchor === undefined : v.anchor !== undefined), {
     message: 'Root comments need an anchor; replies must not have one',
     path: ['anchor'],
@@ -183,6 +202,7 @@ export type CommentReplyDTO = {
   body: string;
   /** Images the author added and people they mentioned. Absent from an older API. */
   imageCount?: number;
+  files?: FileDTO[];
   mentions?: MentionDTO[];
   createdAt: string;
   /** True when the caller wrote it. */
@@ -219,6 +239,7 @@ export type CommentDTO = {
   hasScreenshot: boolean;
   /** Images the reviewer added, without the automatic screenshot. Absent from an older API. */
   imageCount?: number;
+  files?: FileDTO[];
   mentions?: MentionDTO[];
   createdAt: string;
   mine: boolean;
@@ -594,6 +615,8 @@ export type ProjectCommentRow = {
   hasScreenshot: boolean;
   /** Images the reviewer added, without the automatic screenshot. Absent from an older API. */
   imageCount?: number;
+  /** Other files the reviewer added. Absent from an older API. */
+  fileCount?: number;
   createdAt: string;
 };
 /** Dashboard: one thread with its replies, for the comment sheet. */

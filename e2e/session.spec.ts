@@ -53,8 +53,12 @@ test('a session that ends while the page is open leads to sign-in, and back to t
   await expect(page.getByTestId('hosts')).toBeVisible();
   const here = page.url();
 
-  await page.evaluate((key) => localStorage.setItem(key, 'expired'), SESSION_KEY);
-  await page.getByRole('link', { name: 'Notifications', exact: true }).click();
+  // In one step: this page checks the installation in the background, and that request could be
+  // the first to find the session ended.
+  await page.getByRole('link', { name: 'Notifications', exact: true }).evaluate((link: HTMLElement, key) => {
+    localStorage.setItem(key, 'expired');
+    link.click();
+  }, SESSION_KEY);
   await expect(page.getByText('Your session has ended.')).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY)).toBeNull();
 

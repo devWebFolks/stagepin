@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CircleCheckIcon, EyeIcon, ImageIcon, LaptopIcon, SmartphoneIcon, TabletIcon } from 'lucide-react';
+import { CircleCheckIcon, EyeIcon, ImageIcon, LaptopIcon, PaperclipIcon, SmartphoneIcon, TabletIcon } from 'lucide-react';
 import { imagesOf, SCREENSHOT } from '@stagepin/shared/attachments';
 import { pageLabel } from '@stagepin/shared/page';
 import type { ProjectCommentRow } from '@stagepin/shared/schemas';
@@ -42,6 +42,25 @@ export function InReviewLine({ row: r, withAvatar = false }: { row: ProjectComme
       )}
       In review by {r.inReview.name} · {formatRelative(r.inReview.at)}
     </span>
+  );
+}
+
+/** "2 files  1 reply": what else there is to open in the thread. */
+export function Extras({ row: { fileCount = 0, replies } }: { row: ProjectCommentRow }) {
+  return (
+    <>
+      {fileCount > 0 && (
+        <span className="inline-flex flex-none items-center gap-1">
+          <PaperclipIcon className="size-3.5" aria-hidden="true" />
+          {fileCount} {fileCount === 1 ? 'file' : 'files'}
+        </span>
+      )}
+      {replies > 0 && (
+        <span>
+          {replies} {replies === 1 ? 'reply' : 'replies'}
+        </span>
+      )}
+    </>
   );
 }
 

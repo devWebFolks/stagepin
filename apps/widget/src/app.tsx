@@ -1,23 +1,24 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { extensionOf } from '@stagepin/shared/attachments';
 import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, showsSameContent, type Anchor } from '@stagepin/shared/anchor';
 import { DEFAULT_FILTERS, listComments, type CommentFilters } from '@stagepin/shared/comment-list';
+import { breakpointFor } from '@stagepin/shared/context';
 import { watchLive } from '@stagepin/shared/live';
 import { isWebUrl, siteLink } from '@stagepin/shared/links';
 import { pagePathOf, pageQueryOf } from '@stagepin/shared/page';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import { WidgetApiError, type WidgetApi } from './api';
-import { captureViewport, loadPageTools } from './auto-capture';
+import { captureContext, captureViewport, loadPageTools, prepareScreenshot } from './auto-capture';
 import { Avatar } from './avatar';
 import type { PageTools } from './capture-page';
 import { Composer } from './composer';
-import { captureContext } from './context';
 import { useDock } from './dock';
 import { saveDraft } from './draft';
 import { closeOnEscape } from './escape';
+import type { Picked } from './files';
 import { inFrame, saveResponsive, takeResponsive, tell, useMessages, type FramedPage, type FrameMessage, type Responsive } from './frame';
 import { useFrameTick, useMovingSpots, useResolvedAnchors } from './hooks';
-import { prepareScreenshot } from './image';
 import { Panel, type CardActions, type PlacementStatus } from './panel';
 import { useLinger } from './motion';
 import { finishHint, hintDone } from './onboarding';
@@ -301,7 +302,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     const at = el;
     const flashIt = () => setFlash({ el: at, key: Date.now() });
     const spot = () => spotOf(c.anchor, at);
-    const { breakpoint } = captureContext(dock.left);
+    const breakpoint = breakpointFor(window.innerWidth - dock.left);
     loadPageTools()
       .then(async (page) => {
         const seen = () => !page.isCovered(host, at, spot());
@@ -358,8 +359,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     requestAnimationFrame(() => focusElement(target));
   }, []);
 
-  // Esc leaves the composer first, then Comment mode. The listener only exists in Comment mode.
-  useEffect(() => {
+  // Esc leaves the composer first, then Comment mode. The listener only exists in Comment mode,
+  // and is in place before the next key press, or an Esc right after the composer opens is lost.
+  useLayoutEffect(() => {
     if (mode !== 'comment') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -638,20 +640,22 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     }
   };
 
-  // Posting again after an error does not send the images twice.
+  // Posting again after an error does not send the files twice.
   const uploaded = useRef(new WeakMap<Blob, string>());
-  const uploadOnce = async (image: Blob): Promise<string> => {
-    const known = uploaded.current.get(image);
+  const uploadOnce = async ({ blob, name }: Picked): Promise<string> => {
+    const known = uploaded.current.get(blob);
     if (known) return known;
-    const { screenshotPath } = await api.upload(await prepareScreenshot(image));
-    uploaded.current.set(image, screenshotPath);
+    const { screenshotPath } = await api.upload(blob, name && extensionOf(name));
+    uploaded.current.set(blob, screenshotPath);
     return screenshotPath;
   };
 
-  /** What was written, as the API takes it: the images uploaded, nothing empty sent along. */
-  const ready = async ({ body, images, mentions }: Written) => {
-    const imagePaths = await Promise.all(images.map(uploadOnce));
-    return { body, ...(imagePaths.length > 0 ? { imagePaths } : {}), ...(mentions.length > 0 ? { mentions } : {}) };
+  /** What was written, as the API takes it: the images and files uploaded, nothing empty sent along. */
+  const ready = async ({ body, files: picked, mentions }: Written) => {
+    const sent = await Promise.all(picked.map(async (file) => ({ path: await uploadOnce(file), name: file.name })));
+    const imagePaths = sent.flatMap(({ path, name }) => (name === undefined ? [path] : []));
+    const files = sent.flatMap(({ path, name }) => (name === undefined ? [] : [{ path, name }]));
+    return { body, ...(imagePaths.length > 0 ? { imagePaths } : {}), ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}) };
   };
 
   const loadPeople = async () => (await api.people()).people;
@@ -689,10 +693,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     remove: setRemoving,
     reply: async (c, written, profile) => {
       await ensureProfile(profile);
-      const { reply } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, context: captureContext(dock.left), ...(await ready(written)) });
+      const { reply } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, context: await captureContext(dock.left), ...(await ready(written)) });
       update((list) => upsertReply(list, reply));
     },
     loadImage,
+    loadFile: (id, path) => api.image(id, path),
     prepareLink,
     linkTo: (c) => {
       const url = c.pageUrl + pinHash(c.number);
@@ -805,11 +810,12 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           onSubmit={async ({ profile, ...written }) => {
             await ensureProfile(profile);
             const shot = autoScreenshot ? takeShot(draft) : null;
+            const context = await captureContext(dock.left);
             const { comment } = await api.createComment({
               pageUrl: currentPageUrl(),
               anchor: draft.anchor,
               // The page may have been scrolled while the comment was being written.
-              context: { ...captureContext(dock.left), scroll: draft.scroll },
+              context: context && { ...context, scroll: draft.scroll },
               ...(await ready(written)),
             });
             if (shot) void attachShot(comment.id, shot);

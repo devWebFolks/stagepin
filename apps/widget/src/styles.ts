@@ -298,13 +298,31 @@ select { cursor: pointer; }
 .picked { display: flex; gap: 8px; margin: 6px 0 8px; padding: 0; list-style: none; }
 .picked li { position: relative; flex: 0 1 48px; min-width: 0; height: 48px; }
 .picked img { display: block; width: 100%; height: 100%; object-fit: cover; border: 1px solid var(--line); border-radius: 6px; background: #f3f4f6; }
-.picked button {
+.picked .remove {
   position: absolute; top: -6px; right: -6px; display: flex; align-items: center; justify-content: center;
   width: 20px; height: 20px; padding: 0; border: 2px solid var(--surface); border-radius: 50%;
   background: var(--ink); color: var(--surface); cursor: pointer;
 }
 /* A larger target than the badge itself, for fingers. */
-.picked button::after { content: ''; position: absolute; inset: -6px; }
+.picked .remove::after { content: ''; position: absolute; inset: -6px; }
+.picked-files .remove::after { content: ''; position: absolute; inset: calc((16px - var(--control)) / 2); }
+.picked-files, .files { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 8px; padding: 0; list-style: none; }
+.files { margin: 8px 0 0; }
+.file {
+  position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: max(36px, var(--control)); padding: 4px 10px 4px 6px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: 12px; text-align: left;
+}
+button.file { cursor: pointer; }
+button.file:hover { border-color: var(--accent); }
+button.file[aria-busy="true"] { opacity: 0.6; }
+.file-kind {
+  flex: none; min-width: 34px; padding: 3px 4px; border-radius: 4px; background: var(--accent-soft); color: var(--accent);
+  font-size: 10px; font-weight: 600; line-height: 14px; text-align: center; text-transform: uppercase;
+}
+.file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-size { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.file .remove { position: relative; display: inline-flex; flex: none; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
+.file .remove:hover { color: var(--ink); }
 .count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .spacer { flex: 1; }
 .row { align-items: center; }
@@ -585,7 +603,7 @@ img.avatar { object-fit: cover; background: var(--line); }
   border: 0; outline: none; background: transparent; font: inherit; color: inherit; line-height: 20px; padding: 6px 12px 8px 0;
 }
 .composer .write { font-size: 13px; }
-.write .picked { grid-column: 1 / -1; padding-right: 12px; }
+.write .picked, .write .picked-files { grid-column: 1 / -1; padding-right: 12px; }
 .write-tools { display: flex; align-items: center; gap: 2px; margin-left: -8px; }
 .write-tools, .write .send { position: relative; margin-top: 4px; margin-bottom: 3px; }
 /* The line above the tools, across the whole field. */

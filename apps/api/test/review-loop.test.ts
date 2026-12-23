@@ -172,11 +172,11 @@ describe('comments', () => {
 });
 
 describe('screenshots', () => {
-  it('accept PNG, JPEG and WebP only, up to 5 MB', async () => {
+  it('accept PNG, JPEG and WebP only, up to 10 MB', async () => {
     expect((await upload(project.publicKey, guestA, PNG)).status).toBe(201);
     const text = await upload(project.publicKey, guestA, new TextEncoder().encode('<svg></svg>'), 'image/png');
     expect(text.body.error.code).toBe('validation');
-    const big = new Uint8Array(5 * 1024 * 1024 + 1);
+    const big = new Uint8Array(10 * 1024 * 1024 + 1);
     big.set(PNG.slice(0, 8));
     expect((await upload(project.publicKey, guestA, big)).body.error.code).toBe('validation');
   });

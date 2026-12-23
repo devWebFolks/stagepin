@@ -101,7 +101,7 @@ export function DeleteDialog({ target, onDelete, onClose }: { target: CommentDTO
   return (
     <Modal title={root ? `Delete comment #${target.number}?` : 'Delete this reply?'} onClose={onClose}>
       <form onSubmit={submit}>
-        <p class="muted">{root && 'Its replies and images go too. '}This cannot be undone.</p>
+        <p class="muted">{root && 'Its replies and files go too. '}This cannot be undone.</p>
         <ErrorLine error={error} />
         <div class="modal-actions">
           <button type="submit" class="btn danger" disabled={busy}>

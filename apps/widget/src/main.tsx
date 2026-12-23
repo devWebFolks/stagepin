@@ -4,10 +4,8 @@ import { SITE_PICTURE_MIN_WIDTH } from '@stagepin/shared/context';
 import { pagePathOf } from '@stagepin/shared/page';
 import type { CommentDTO } from '@stagepin/shared/schemas';
 import { WidgetApi, WidgetApiError } from './api';
-import { captureViewport } from './auto-capture';
-import { prepareScreenshot } from './image';
+import { captureContext, captureViewport, prepareScreenshot } from './auto-capture';
 import { App, SignInPrompt, storeMode, type Mode } from './app';
-import { captureContext, warmUpContext } from './context';
 import { clearSession, isQuiet, loadKnownMember, loadSession, saveKnownMember, saveSession, setQuiet, tokenKind, type KnownMember, type Session } from './session';
 import { openMemberSignIn, type MemberSignIn } from './signin';
 import { STYLES } from './styles';
@@ -147,7 +145,7 @@ class Widget {
     if (scrollY > 0 || document.visibilityState !== 'visible') return;
     // The card shows the site as on a computer, not from a phone, the responsive view or a narrow window.
     const width = window.innerWidth;
-    if (width < SITE_PICTURE_MIN_WIDTH || captureContext().deviceType !== 'desktop') return;
+    if (width < SITE_PICTURE_MIN_WIDTH || (await captureContext(0))?.deviceType !== 'desktop') return;
     // An open sidebar pushes the page aside and would leave an empty strip.
     if (parseFloat(getComputedStyle(document.documentElement).marginLeft) > 0) return;
     const shot = await prepareScreenshot(await captureViewport(host, null, { left: 0, bottom: 0 }));
@@ -232,7 +230,6 @@ async function boot(script: HTMLScriptElement | null, invited?: boolean): Promis
   setQuiet(projectKey, false);
   if (!status.enabled) return null;
 
-  warmUpContext();
   const widget = new Widget(api);
   widget.autoScreenshot = status.autoScreenshot !== false;
   widget.needsPreview = status.needsPreview === true;

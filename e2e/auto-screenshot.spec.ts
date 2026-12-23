@@ -184,13 +184,13 @@ test('up to five images go with one comment, and any of them can be taken out ag
   });
   await openComposerOn('a[href="/work/case-3"]');
   const picked = page.getByRole('list', { name: 'Images to attach' }).getByRole('img');
-  await page.getByLabel('Image files').setInputFiles([png('a.png'), png('b.png'), png('c.png')]);
+  await page.getByLabel('Choose files').setInputFiles([png('a.png'), png('b.png'), png('c.png')]);
   await expect(picked).toHaveCount(3);
   // Three more: two fit, and the form says why the last one is missing.
-  await page.getByLabel('Image files').setInputFiles([png('d.png'), png('e.png'), png('f.png')]);
+  await page.getByLabel('Choose files').setInputFiles([png('d.png'), png('e.png'), png('f.png')]);
   await expect(picked).toHaveCount(5);
-  await expect(page.getByRole('alert')).toContainText('up to 5 images');
-  await expect(page.getByRole('button', { name: 'Add images' })).toBeDisabled();
+  await expect(page.getByRole('alert')).toContainText('up to 5 files');
+  await expect(page.getByRole('button', { name: 'Attach files' })).toBeDisabled();
   await page.getByRole('button', { name: 'Remove image 5' }).click();
   await expect(picked).toHaveCount(4);
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -207,7 +207,7 @@ test('up to five images go with one comment, and any of them can be taken out ag
   await hidePanel(page);
 });
 
-// "Add images" takes AVIF and iPhone HEIC files too. Both are converted to WebP in the
+// "Attach files" takes AVIF and iPhone HEIC files too. Both are converted to WebP in the
 // browser; Chromium cannot decode HEIC itself, so that one goes through review-heic.js.
 for (const [file, target] of [
   ['photo.avif', 'a[href="/work/case-6"]'],
@@ -216,8 +216,8 @@ for (const [file, target] of [
   test(`an added ${file} is converted and attached`, async () => {
     await openComposerOn(target);
     await page.getByRole('textbox', { name: 'Comment' }).fill('A photo');
-    await expect(page.getByRole('button', { name: 'Add images' })).toBeEnabled();
-    await page.getByLabel('Image files').setInputFiles(fileURLToPath(new URL(`./assets/${file}`, import.meta.url)));
+    await expect(page.getByRole('button', { name: 'Attach files' })).toBeEnabled();
+    await page.getByLabel('Choose files').setInputFiles(fileURLToPath(new URL(`./assets/${file}`, import.meta.url)));
     await expect(page.getByRole('img', { name: 'Image 1 to attach' })).toBeVisible({ timeout: 15_000 });
     const uploaded = page.waitForRequest((r) => r.url().startsWith(`${API}/v1/uploads`) && r.method() === 'POST');
     const comment = await post(`Photo ${file}`);
@@ -226,9 +226,9 @@ for (const [file, target] of [
   });
 }
 
-test('a file that is not an image is refused with a message', async () => {
+test('a file that could run is refused with a message', async () => {
   await openComposerOn('a[href="/work/case-3"]');
-  await page.getByLabel('Image files').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
-  await expect(page.getByRole('alert')).toContainText('PNG, JPEG, WebP, AVIF or HEIC');
+  await page.getByLabel('Choose files').setInputFiles({ name: 'page.html', mimeType: 'text/html', buffer: Buffer.from('hello') });
+  await expect(page.getByRole('alert')).toContainText("page.html is a type of file that can't be added");
   await page.getByRole('button', { name: 'Cancel' }).click();
 });

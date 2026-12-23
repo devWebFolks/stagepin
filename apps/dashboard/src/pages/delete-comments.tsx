@@ -51,7 +51,7 @@ export function DeleteComments({ rows, onDelete, onClose }: Props) {
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {one ? `comment #${one.number}` : `${shown.length} comments`}?</AlertDialogTitle>
           <AlertDialogDescription>
-            {one ? 'It disappears for everyone on the site, with its replies and images.' : 'They disappear for everyone on the site, with their replies and images.'}{' '}
+            {one ? 'It disappears for everyone on the site, with its replies and files.' : 'They disappear for everyone on the site, with their replies and files.'}{' '}
             This cannot be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>

@@ -13,6 +13,7 @@
     "./links": "./src/links.ts",
     "./live": "./src/live.ts",
     "./region": "./src/region.ts",
+    "./open-file": "./src/open-file.ts",
     "./page": "./src/page.ts",
     "./comment-list": "./src/comment-list.ts",
     "./mentions": "./src/mentions.ts"

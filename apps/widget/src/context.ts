@@ -1,3 +1,4 @@
+// Part of review-capture.js.
 import { applyClientHints, breakpointFor, parseUserAgent, type ClientHints, type Context } from '@stagepin/shared/context';
 
 type UAData = ClientHints & { getHighEntropyValues?: (hints: string[]) => Promise<ClientHints> };
@@ -7,32 +8,20 @@ function uaData(): UAData | undefined {
 }
 
 // Chromium only hands out the real browser version, OS version and device model through
-// an async call, and captureContext must stay synchronous. Ask once, early, and reuse it.
-let detailed: ClientHints | null = null;
-
-/** Starts the client-hints request. Safe to call many times; never throws. */
-export function warmUpContext(): void {
-  const data = uaData();
-  if (detailed || !data?.getHighEntropyValues) return;
-  data
-    .getHighEntropyValues(['fullVersionList', 'platformVersion', 'model'])
-    .then((values) => {
-      detailed = values;
-    })
-    .catch(() => {
-      // Denied by a permissions policy: the User-Agent parse is used as it is.
-    });
-}
+// an async call. Asked once, as soon as this is loaded.
+const detailed: Promise<ClientHints | null> = Promise.resolve(
+  uaData()?.getHighEntropyValues?.(['fullVersionList', 'platformVersion', 'model']) ?? null,
+).catch(() => null); // Denied by a permissions policy: the User-Agent parse is used as it is.
 
 /**
  * Device context at the moment a comment is written (spec section 6.6).
  * beside: the width of the sidebar, when the page is laid out for a window without it.
  */
-export function captureContext(beside = 0): Context {
+export async function captureContext(beside = 0): Promise<Context> {
   const width = window.innerWidth - beside;
   const ua = navigator.userAgent;
   const data = uaData();
-  const hints: ClientHints | null = detailed ?? (data ? { platform: data.platform, mobile: data.mobile, brands: data.brands } : null);
+  const hints: ClientHints | null = (await detailed) ?? (data ? { platform: data.platform, mobile: data.mobile, brands: data.brands } : null);
   const parsed = applyClientHints(parseUserAgent(ua), hints);
 
   // iPadOS Safari asks for desktop sites by default and then calls itself a Mac.

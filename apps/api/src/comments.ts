@@ -1,3 +1,4 @@
+import type { FileDTO } from '@stagepin/shared/attachments';
 import {
   AnchorSchema,
   ContextSchema,
@@ -32,6 +33,8 @@ export type CommentRow = {
   context: string | null;
   screenshot_path: string | null;
   image_count: number;
+  /** JSON list of FileDTO, or null. */
+  files: string | null;
   /** JSON list of { id, name }, or null. */
   mentions: string | null;
   created_at: string;
@@ -78,7 +81,10 @@ const RESOLVER = `(SELECT COALESCE(ru.display_name, split_part(ru.email, '@', 1)
 
 const COLUMNS = `id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
   author_name, body, status, resolved_at, anchor, context, screenshot_path, created_at,
-  (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = comments.id) AS image_count,
+  (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = comments.id AND ci.file_name IS NULL) AS image_count,
+  (SELECT json_agg(json_build_object('path', 'files/' || ci.position, 'name', ci.file_name, 'size', up.size) ORDER BY ci.position)::text
+     FROM comment_images ci JOIN uploads up ON up.object_key = ci.object_key
+    WHERE ci.comment_id = comments.id AND ci.file_name IS NOT NULL) AS files,
   (SELECT json_agg(json_build_object('id', cm.person_id, 'name', cm.name))::text FROM comment_mentions cm WHERE cm.comment_id = comments.id) AS mentions,
   (SELECT u.avatar_updated_at FROM users u WHERE u.id = comments.author_user_id) AS author_avatar_v,
   (SELECT ag.client_id FROM guests ag WHERE ag.id = comments.author_guest_id) AS author_client_id,
@@ -117,6 +123,7 @@ function toReply(row: CommentRow, viewer: Author): CommentReplyDTO {
     authorAvatar: avatarPath(row.author_user_id, row.author_avatar_v),
     body: row.body,
     imageCount: row.image_count,
+    files: JSON.parse(row.files ?? '[]') as FileDTO[],
     mentions: mentionsOf(row, viewer),
     createdAt: row.created_at,
     mine: isMine(row, viewer),
@@ -141,6 +148,7 @@ function toRoot(row: CommentRow, replies: CommentReplyDTO[], viewer: Author): Co
     context: parseContext(row.context),
     hasScreenshot: row.screenshot_path !== null,
     imageCount: row.image_count,
+    files: JSON.parse(row.files ?? '[]') as FileDTO[],
     mentions: mentionsOf(row, viewer),
     createdAt: row.created_at,
     mine: isMine(row, viewer),
@@ -225,31 +233,38 @@ export function replyDto(row: CommentRow, viewer: Author): CommentReplyDTO {
 }
 
 /**
- * The images and mentions of the comment in `saved`, inserted in the same statement, so it never loses them halfway,
+ * The images, files and mentions of the comment in `saved`, inserted in the same statement, so it never loses them halfway,
  * and its line in the log that the rate limits count.
  * The parameters are ready JSON, hence `::text` first: postgres.js would encode a jsonb one again.
  */
-const EXTRAS = `images AS (INSERT INTO comment_images (comment_id, position, object_key)
-     SELECT saved.id, i.n - 1, i.object_key
-       FROM saved, jsonb_array_elements_text(?::text::jsonb) WITH ORDINALITY AS i(object_key, n)),
+const EXTRAS = `images AS (INSERT INTO comment_images (comment_id, position, object_key, file_name)
+     SELECT saved.id, i.position, i.object_key, i.file_name
+       FROM saved, jsonb_to_recordset(?::text::jsonb) AS i(position INTEGER, object_key TEXT, file_name TEXT)),
      pings AS (INSERT INTO comment_mentions (comment_id, person_id, user_id, client_id, name)
      SELECT saved.id, m.id, CASE WHEN m.member THEN m.id END, CASE WHEN NOT m.member THEN m.id END, m.name
        FROM saved, jsonb_to_recordset(?::text::jsonb) AS m(id TEXT, member BOOLEAN, name TEXT)),
      logged AS (INSERT INTO comment_log (author_id, pings)
      SELECT COALESCE(saved.author_user_id, saved.author_guest_id), ?::int FROM saved)`;
 
-type Extras = { imagePaths: string[]; mentions: Person[] };
+/** A file its author uploaded, by its key in the storage. */
+export type NewFile = { key: string; name: string; size: number };
 
-const extraValues = ({ imagePaths, mentions }: Extras) => [
-  JSON.stringify(imagePaths),
+/** The files' positions follow the images'. */
+type Extras = { imagePaths: string[]; files: NewFile[]; mentions: Person[] };
+
+const extraValues = ({ imagePaths, files, mentions }: Extras) => [
+  JSON.stringify(
+    [...imagePaths.map((key) => ({ key, name: null })), ...files].map(({ key, name }, position) => ({ position, object_key: key, file_name: name })),
+  ),
   JSON.stringify(mentions.map((m) => ({ id: m.id, member: m.isMember, name: m.name }))),
   mentions.length,
 ];
 
 /** The statement cannot see the rows it has just inserted next to the comment. */
-const withExtras = (row: CommentRow, { imagePaths, mentions }: Extras): CommentRow => ({
+const withExtras = (row: CommentRow, { imagePaths, files, mentions }: Extras): CommentRow => ({
   ...row,
   image_count: imagePaths.length,
+  files: JSON.stringify(files.map(({ name, size }, i): FileDTO => ({ path: `files/${imagePaths.length + i}`, name, size }))),
   mentions: JSON.stringify(mentions.map(({ id, name }) => ({ id, name }))),
 });
 
@@ -361,7 +376,8 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
     `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.body, c.status, c.context, c.created_at,
             c.resolved_at, c.resolved_by, c.resolved_by_guest, c.review_by, c.review_at, ${RESOLVER.replaceAll('comments.', 'c.')},
             c.screenshot_path IS NOT NULL AS has_screenshot,
-            (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = c.id) AS image_count, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
+            (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = c.id AND ci.file_name IS NULL) AS image_count,
+            (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = c.id AND ci.file_name IS NOT NULL) AS file_count, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
             cl.email AS author_email,
             (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id) AS replies
        FROM comments c
@@ -384,6 +400,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       created_at: string;
       has_screenshot: boolean;
       image_count: number;
+      file_count: number;
       author_user_id: string | null;
       author_avatar_v: string | null;
       author_email: string | null;
@@ -413,6 +430,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       replies: r.replies,
       hasScreenshot: r.has_screenshot,
       imageCount: r.image_count,
+      fileCount: r.file_count,
       createdAt: r.created_at,
     };
   });
