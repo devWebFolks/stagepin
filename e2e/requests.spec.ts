@@ -3,7 +3,7 @@ import { API, DASHBOARD, dashboardSession, DEV_EMAIL, PROJECT_KEY, signInDashboa
 
 // What an open page costs in API calls, in the dashboard and on a site.
 
-test('opening a site from the list asks only for its comments', async ({ browser }) => {
+test('opening a site from the list asks only for its comments and its team', async ({ browser }) => {
   const member = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await signInDashboard(member, DEV_EMAIL);
   const page = await member.newPage();
@@ -24,9 +24,11 @@ test('opening a site from the list asks only for its comments', async ({ browser
   await expect(page.getByRole('group', { name: 'Status' }).or(page.getByText('No comments yet'))).toBeVisible();
   await page.waitForLoadState('networkidle');
   // The development build runs effects twice, hence the set.
-  const lists = [...new Set(asked.filter((a) => a.startsWith('GET /v1/')))];
-  expect(lists).toHaveLength(1);
+  const lists = [...new Set(asked.filter((a) => a.startsWith('GET /v1/')))].sort();
+  expect(lists).toHaveLength(2);
   expect(lists[0]).toMatch(/\/comments$/);
+  // The faces next to Share.
+  expect(lists[1]).toMatch(/\/team$/);
 
   // Back to the list at once: it is still fresh.
   asked.length = 0;

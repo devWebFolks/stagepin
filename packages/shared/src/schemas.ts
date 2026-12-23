@@ -662,15 +662,15 @@ export type ProjectMemberDTO = {
   me: boolean;
 };
 
-/** With an email the invite is sent there; without one it is a link to pass on by hand. */
+/** An invite is sent to one address, and only the account with that address can accept it. */
 export const CreateInviteSchema = z.object({
-  email: z.string().trim().toLowerCase().max(320).pipe(z.email('Enter a valid email')).optional(),
+  email: z.string().trim().toLowerCase().max(320).pipe(z.email('Enter a valid email')),
 });
 
 export type ProjectInviteDTO = {
   id: string;
-  /** Who it was sent to; null for a link made by hand. Absent from an older API. */
-  email?: string | null;
+  /** Who it was sent to, the only one who can use it. */
+  email: string;
   /** The link to send; it works once. Null in the widget's lists, where the staging site could read it. */
   url: string | null;
   createdAt: string;
@@ -678,13 +678,22 @@ export type ProjectInviteDTO = {
 };
 
 /** Invites not used yet: all of them for the owner, the ones they sent for a member. */
-export type ProjectTeamResponse = { members: ProjectMemberDTO[]; invites: ProjectInviteDTO[] };
+export type ProjectTeamResponse = {
+  members: ProjectMemberDTO[];
+  invites: ProjectInviteDTO[];
+  /** People from the caller's own other sites who are not on this one. Absent in the widget. */
+  suggestions?: { name: string; email: string }[];
+};
 /** `emailed` is false when the mail could not be sent, so the link has to be passed on by hand. */
 export type CreateInviteResponse = { invite: ProjectInviteDTO; team: ProjectTeamResponse; emailed: boolean };
 
 /** What the invite page shows before joining. */
 export type InvitePreviewResponse = {
   projectName: string;
+  /** Whose invite it is, partly hidden: whoever reads it may be a stranger. */
+  email: string;
+  /** Whether the signed-in account is the invited one; null when signed out. */
+  forMe: boolean | null;
   inviterName: string;
   inviterAvatar: string | null;
   status: 'valid' | 'expired' | 'used' | 'revoked';

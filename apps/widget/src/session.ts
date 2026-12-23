@@ -8,7 +8,10 @@ export type Session = {
   email?: string;
   /** A member's avatar path from the API, when they set one. */
   avatarUrl?: string;
-  /** The review token Share and "Copy link" put into links: asked for once, then kept. */
+  /**
+   * The review token Share and "Copy link" put into links. A member's is asked for on every
+   * page view: the owner may have replaced the link since.
+   */
   shareToken?: string;
 };
 
@@ -40,7 +43,7 @@ export function loadSession(projectKey: string): Session | null {
     if (typeof parsed.displayName === 'string') session.displayName = parsed.displayName;
     if (typeof parsed.email === 'string') session.email = parsed.email;
     if (typeof parsed.avatarUrl === 'string') session.avatarUrl = parsed.avatarUrl;
-    if (typeof parsed.shareToken === 'string') session.shareToken = parsed.shareToken;
+    if (kind === 'guest' && typeof parsed.shareToken === 'string') session.shareToken = parsed.shareToken;
     return session;
   } catch {
     return null;

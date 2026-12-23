@@ -150,7 +150,7 @@ test('people on the site see each other in the bar; Share copies a link that wor
   await fresh.close();
 });
 
-test('Share opens ready from the bar: the link is asked for once, the team is already there', async () => {
+test('Share opens ready from the bar: the link is asked for once a page, the team is already there', async () => {
   const page = await member.newPage();
   await page.goto('/plain/');
   // As for someone who has just signed in: no link known yet.
@@ -184,12 +184,15 @@ test('Share opens ready from the bar: the link is asked for once, the team is al
     await expect(share).toHaveCount(0);
   }
 
-  // Another page of the site: the same link, with no request for it.
+  expect(asked).toBe(1);
+
+  // Another page of the site asks again: the owner may have replaced the link since.
   await page.goto('/plain/pricing.html');
   await page.getByRole('button', { name: 'Share' }).click();
+  await expect(share.getByRole('textbox', { name: 'Review link' })).toHaveValue(/[?&]review=/);
   const here = new URL(await share.getByRole('textbox', { name: 'Review link' }).inputValue());
   expect(here.searchParams.get('review')).toBe(new URL(link).searchParams.get('review'));
-  expect(asked).toBe(1);
+  expect(asked).toBe(2);
   await page.close();
 });
 
@@ -205,7 +208,7 @@ test('in Share a member sees the team and goes to the dashboard to invite; a cli
 
   // The widget's own token cannot invite: the button opens the site in the dashboard with Share open.
   const [dashboard] = await Promise.all([member.waitForEvent('page'), share.getByRole('link', { name: /^Invite to the team/ }).click()]);
-  await expect(dashboard.getByRole('dialog', { name: /^Share/ }).getByLabel('Invite to the team')).toBeVisible();
+  await expect(dashboard.getByRole('dialog', { name: /^Share/ }).getByLabel('Emails to invite')).toBeVisible();
   await dashboard.close();
 
   await page.setViewportSize({ width: 320, height: 640 });

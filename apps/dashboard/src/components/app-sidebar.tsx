@@ -39,7 +39,7 @@ import { memberName, useMe } from '@/lib/me';
 import { hasNews } from '@/lib/seen';
 import { useSites } from '@/lib/sites';
 
-export type SiteTab = 'comments' | 'team' | 'install' | 'notifications' | 'settings';
+export type SiteTab = 'comments' | 'install' | 'notifications' | 'settings';
 export type Place = { page: 'sites' | 'archive' | 'billing' | 'settings' | 'missing' } | { page: 'site'; id: string; tab: SiteTab };
 
 /** The address of a section of a site. Comments are the site's own address, as links in mails and Slack have it. */
@@ -158,7 +158,6 @@ function SiteNav({ id, tab }: { id: string; tab: SiteTab }) {
             active={tab === 'comments'}
             badge={site && site.openComments > 0 ? { text: String(site.openComments), hint: 'open' } : undefined}
           />
-          <Item to={sitePath(id, 'team')} icon={UsersIcon} label="Team" active={tab === 'team'} />
         </SidebarMenu>
       </SidebarGroup>
       {/* Invited members work on comments; the setup stays with the owner. */}

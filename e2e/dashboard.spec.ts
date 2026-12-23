@@ -226,7 +226,6 @@ test('inside a site the sidebar holds its sections', async () => {
   await page.getByRole('button', { name: 'Resolve comment 3' }).click();
   await expect(nav.getByRole('listitem').filter({ hasText: 'Comments' })).toContainText('2');
   for (const [link, heading] of [
-    ['Team', 'People on this site'],
     ['Installation', 'Code snippet'],
     ['Notifications', 'New comments'],
     ['Settings', 'General'],
@@ -336,8 +335,8 @@ test('on a phone the menu opens over the page', async () => {
   await noSidewaysScroll();
   await shot('site-375');
   await page.getByRole('button', { name: 'Toggle sidebar' }).click();
-  await menu.getByRole('link', { name: 'Team' }).click();
-  await expect(page.getByRole('heading', { name: 'People on this site' })).toBeVisible();
+  await menu.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'General' })).toBeVisible();
   await expect(menu).toHaveCount(0);
   await noSidewaysScroll();
 });

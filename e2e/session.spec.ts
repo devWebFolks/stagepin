@@ -54,7 +54,7 @@ test('a session that ends while the page is open leads to sign-in, and back to t
   const here = page.url();
 
   await page.evaluate((key) => localStorage.setItem(key, 'expired'), SESSION_KEY);
-  await page.getByRole('link', { name: 'Team', exact: true }).click();
+  await page.getByRole('link', { name: 'Notifications', exact: true }).click();
   await expect(page.getByText('Your session has ended.')).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY)).toBeNull();
 
@@ -64,6 +64,6 @@ test('a session that ends while the page is open leads to sign-in, and back to t
   await page.getByLabel('Email').fill(DEV_EMAIL);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByLabel('Sign-in code').fill('123456');
-  await expect(page).toHaveURL(here.replace('/install', '/team'));
-  await expect(page.getByRole('heading', { name: 'People on this site' })).toBeVisible();
+  await expect(page).toHaveURL(here.replace('/install', '/notifications'));
+  await expect(page.getByRole('heading', { name: 'New comments', exact: true })).toBeVisible();
 });

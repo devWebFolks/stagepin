@@ -90,6 +90,27 @@ describe('the one link of a site', () => {
     expect((await open(undefined, 'A'.repeat(43))).body.error.code).toBe('link_revoked');
   });
 
+  it('is replaced by the owner: every old link stops for guests, sessions included', async () => {
+    const site = (await dash('POST', '/projects', owner, { name: 'Replacing', allowedHosts: ['localhost'] })).body.project;
+    const byHand = (await dash('POST', `/projects/${site.id}/review-links`, owner, { label: 'c', targetUrl: `${STAGING}/x/` })).body.token;
+    const guest = (await widget('POST', '/guest/session', undefined, { projectKey: site.publicKey, reviewToken: site.linkToken })).body.token;
+    const comments = () => widget('GET', `/comments?projectKey=${site.publicKey}`, guest);
+    expect((await comments()).status).toBe(200);
+
+    const other = await signIn('link-other@example.com', '10.77.0.3');
+    expect((await dash('POST', `/projects/${site.id}/link/replace`, other)).status).toBe(403);
+    const res = await dash('POST', `/projects/${site.id}/link/replace`, owner);
+    expect(res.status).toBe(200);
+    const next = res.body.project.linkToken;
+    expect(next).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(next).not.toBe(site.linkToken);
+    for (const old of [site.linkToken, byHand]) expect((await open(undefined, old)).body.error.code).toBe('link_revoked');
+    expect((await comments()).body.error.code).toBe('link_revoked');
+    expect((await open(undefined, next)).status).toBe(200);
+    // The team is let in by who they are.
+    expect((await open(owner, site.linkToken)).status).toBe(200);
+  });
+
   it("ends the member's session on the site with the dashboard session it came from", async () => {
     const session = await signIn('link-leaver@example.com', '10.77.0.2');
     const site = (await dash('POST', '/projects', session, { name: 'Leaving', allowedHosts: ['localhost'] })).body.project;

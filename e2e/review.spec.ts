@@ -17,7 +17,7 @@ let reviewUrl = '';
 let danaPin = 0;
 
 test.beforeAll(async ({ browser }) => {
-  member = await browser.newContext();
+  member = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
 });
 
 test.afterAll(async () => {
@@ -48,12 +48,14 @@ test('member signs in, sees the setup and creates a review link', async () => {
   // Open site is the same link as in Share, with the address picked in the menu.
   await page.getByRole('button', { name: 'Open site' }).click();
   await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', /^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}&to=https:\/\/localhost\/$/);
+  // The link opens the first staging host's home page; the fixture is served on a port and path.
+  const opens = await page.getByRole('menuitem', { name: 'localhost' }).getAttribute('href');
+  const token = new URL(opens!).searchParams.get('review');
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Share' }).click();
-  await expect(page.getByTestId('main-link')).toHaveValue(/^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}$/);
-  // The link opens the first staging host's home page; the fixture is served on a port and path.
-  const token = new URL(await page.getByTestId('main-link').inputValue()).searchParams.get('review');
+  await page.getByRole('dialog', { name: /^Share/ }).getByRole('button', { name: 'Copy link' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${DASHBOARD}/?review=${token}`);
   reviewUrl = `${STAGING}/plain/?review=${token}`;
   expect(new URL(reviewUrl).searchParams.get('review')).toMatch(/^[A-Za-z0-9_-]{43}$/);
   await page.close();
@@ -89,9 +91,12 @@ test('a new project shows the steps until the widget starts on its staging host'
   await expect(page.getByTestId('snippet')).toHaveCount(0);
   await expect(actions).toHaveCount(2);
 
-  // The old address of the Sharing tab opens the same thing.
-  await page.goto(`${page.url()}/links`);
-  await expect(page.getByTestId('main-link')).toHaveValue(/[?&]review=/);
+  // The old addresses of the Sharing and Team tabs open the same thing.
+  const site = page.url();
+  for (const old of ['team', 'links']) {
+    await page.goto(`${site}/${old}`);
+    await expect(page.getByRole('dialog', { name: /^Share/ }).getByRole('button', { name: 'Copy link' })).toBeVisible();
+  }
 
   // Archive and restore from Settings.
   await page.keyboard.press('Escape');
@@ -272,7 +277,7 @@ test('a member sets a profile; the site greets them by name and shows their avat
   await site.close();
 });
 
-test('Share opens ready: one link, there with the site, its people loaded on reaching for the button', async () => {
+test('Share opens ready: one link, there with the site, its people loaded with the page', async () => {
   const page = await member.newPage();
   const asked: string[] = [];
   page.on('request', (r) => {
@@ -281,18 +286,18 @@ test('Share opens ready: one link, there with the site, its people loaded on rea
   const loaded = page.waitForResponse((r) => r.url().endsWith('/team') && r.request().method() === 'GET');
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
-  await page.getByRole('button', { name: 'Share' }).hover();
   await loaded;
+  await expect(page.getByRole('button', { name: 'Who has access' })).toBeVisible();
   // From here on the API does not answer: the dialog shows what is there already.
   await page.route(/\/v1\/projects\/[^/]+\/(team|review-links)$/, () => undefined);
   const token = new URL(reviewUrl).searchParams.get('review')!;
   for (let i = 0; i < 2; i++) {
     await page.getByRole('button', { name: 'Share' }).click();
     const share = page.getByRole('dialog', { name: /^Share/ });
-    await expect(share.getByTestId('main-link')).toHaveValue(new RegExp(`review=${token}`));
-    await expect(share.getByRole('list', { name: 'Team' })).toContainText('Owner');
+    await share.getByRole('button', { name: 'Copy link' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${DASHBOARD}/?review=${token}`);
+    await expect(share.getByRole('list', { name: 'Who has access' })).toContainText('owner');
     await expect(share).not.toContainText('Dana');
-    await expect(share.getByRole('button', { name: 'Reset link' })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(share).toHaveCount(0);
   }

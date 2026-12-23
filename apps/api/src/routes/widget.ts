@@ -239,10 +239,10 @@ async function teamMember(c: Ctx) {
   return { project, userId: principal.userId };
 }
 
-/** For the staging site: invites by email only, and no links, which would let anyone holding them in. */
+/** For the staging site: no invite links, which its scripts could read. */
 const withoutLinks = ({ members, invites }: ProjectTeamResponse): ProjectTeamResponse => ({
   members,
-  invites: invites.filter((i) => i.email).map((i) => ({ ...i, url: null })),
+  invites: invites.map((i) => ({ ...i, url: null })),
 });
 
 widgetRoutes.get('/team', async (c) => {

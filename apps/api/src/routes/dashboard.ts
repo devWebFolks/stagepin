@@ -199,6 +199,18 @@ dashboardRoutes.patch('/projects/:id/review-links/:linkId', async (c) => {
   return c.json<ReviewLinksResponse>({ links: await listLinks(c.env, projectId) });
 });
 
+// A new link in place of the old one, which stops working for every guest who has it. The team
+// is let in by who they are, so an old link still brings them to the site.
+dashboardRoutes.post('/projects/:id/link/replace', async (c) => {
+  const user = await session(c);
+  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  await c.env.DB.prepare('UPDATE review_links SET revoked_at = ? WHERE project_id = ? AND revoked_at IS NULL')
+    .bind(nowIso(), project.id)
+    .run();
+  // Showing the project makes its new link.
+  return c.json<ProjectResponse>({ project: await projectFor(c, user, project.id) });
+});
+
 // Called by the dashboard's widget sign-in popup.
 dashboardRoutes.post('/widget/member-token', async (c) => {
   const user = await session(c);

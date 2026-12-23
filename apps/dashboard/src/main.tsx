@@ -45,10 +45,10 @@ const OWN_TITLES: Record<string, string> = { '/terms': 'Terms of service', '/pri
 /** Addresses that open the sites. The sign-in pages land there once signed in. */
 const SITES_PATHS = ['/', '/projects', '/sign-in', '/sign-up'];
 
-/** Which page an address opens. `/links` is the comments with Share open. */
+/** Which page an address opens. `/links` is the comments with Share open; so is `/team`, a page of its own once. */
 function placeOf(path: string): Place {
   const site = path.match(SITE_PATH);
-  if (site?.[1]) return { page: 'site', id: site[1], tab: !site[2] || site[2] === 'links' ? 'comments' : (site[2] as SiteTab) };
+  if (site?.[1]) return { page: 'site', id: site[1], tab: !site[2] || site[2] === 'links' || site[2] === 'team' ? 'comments' : (site[2] as SiteTab) };
   if (SITES_PATHS.includes(path.replace(/\/$/, '') || '/')) return { page: 'sites' };
   return { page: MAIN_PAGES.find((page) => path === `/${page}`) ?? 'missing' };
 }
@@ -127,7 +127,21 @@ function App() {
     );
   }
   const invite = path.match(/^\/invite\/([A-Za-z0-9_-]+)$/)?.[1];
-  if (invite) return <InvitePage token={invite} signedIn={me.status === 'signed-in'} />;
+  if (invite) {
+    return (
+      <InvitePage
+        key={me.status}
+        token={invite}
+        signedIn={me.status === 'signed-in'}
+        onSignOut={async () => {
+          await api('POST', '/auth/logout').catch(() => {});
+          setSession(null);
+          forgetPreviews();
+          setMe({ status: 'signed-out' });
+        }}
+      />
+    );
+  }
   if (me.status === 'signed-out') {
     // Back to where they came from, such as an invite link, or to the page that is open here.
     const here = path === '/sign-in' || path === '/sign-up' ? new URLSearchParams(location.search).get('next') : path + location.search;
@@ -164,7 +178,7 @@ function App() {
             </div>
             <div className="mx-auto w-full max-w-[100rem] px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
               {place.page === 'site' ? (
-                <ProjectPage key={place.id} id={place.id} tab={place.tab} share={path.endsWith('/links')} />
+                <ProjectPage key={place.id} id={place.id} tab={place.tab} share={/\/(links|team)$/.test(path)} />
               ) : place.page === 'archive' ? (
                 <ArchivePage />
               ) : place.page === 'billing' ? (

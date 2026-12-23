@@ -1,21 +1,33 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Loader2Icon, XIcon } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronDownIcon, GlobeIcon, LinkIcon, Loader2Icon, PlusIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { RETURN_GAP_MS } from '@stagepin/shared/live';
-import type { CreateInviteResponse, ProjectDTO, ProjectTeamResponse } from '@stagepin/shared/schemas';
+import type { CreateInviteResponse, ProjectDTO, ProjectMemberDTO, ProjectResponse, ProjectTeamResponse } from '@stagepin/shared/schemas';
 import { api, load } from '../api';
+import { navigate } from '../router';
 import { CopyButton } from '@/components/copy-button';
 import { ErrorText } from '@/components/page';
 import { PersonAvatar } from '@/components/person-avatar';
-import { Badge } from '@/components/ui/badge';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
+import { copyText, offerToCopy } from '@/lib/copy';
 import { errorText } from '@/lib/errors';
-import { siteUrl } from '@/lib/install';
+import { isInstalled, siteUrl } from '@/lib/install';
 import { useKept } from '@/lib/kept';
+import { useSites } from '@/lib/sites';
 
 type TeamAccessData = {
   team: ProjectTeamResponse | null;
@@ -24,11 +36,11 @@ type TeamAccessData = {
 };
 
 /**
- * The team in the Share dialog, loaded when someone reaches for Share (`near`) so that the
- * dialog opens ready. Opening it later checks again behind the list it already shows.
+ * The team of an open site, for the faces next to Share and the dialog behind it. Opening the
+ * dialog later checks again behind the list it already shows.
  */
-export function useTeam(project: ProjectDTO | null, near: boolean, open: boolean): TeamAccessData {
-  const id = project && !project.archivedAt ? project.id : null;
+export function useTeam(project: ProjectDTO | null, open: boolean): TeamAccessData {
+  const id = project && !project.archivedAt && isInstalled(project) ? project.id : null;
   const path = `/projects/${id}/team`;
   const [team, setTeam] = useKept<ProjectTeamResponse>(path);
   const [teamError, setTeamError] = useState<string | null>(null);
@@ -37,7 +49,7 @@ export function useTeam(project: ProjectDTO | null, near: boolean, open: boolean
   const askedAt = useRef(0);
 
   useEffect(() => {
-    if (!id || !(open || (near && !team)) || asking.current) return;
+    if (!id || (team && !open) || asking.current) return;
     if (team && Date.now() - askedAt.current < RETURN_GAP_MS) return;
     asking.current = true;
     askedAt.current = Date.now();
@@ -48,154 +60,282 @@ export function useTeam(project: ProjectDTO | null, near: boolean, open: boolean
       })
       .catch((err) => setTeamError(errorText(err, 'Could not load the team')))
       .finally(() => (asking.current = false));
-  }, [id, near, open]);
+  }, [id, open]);
 
   return { team, teamError, setTeam };
 }
 
-/** Invites by email, the people on the project, and the invites still open. */
-function TeamAccess({ project, access: { team, teamError, setTeam } }: { project: ProjectDTO; access: TeamAccessData }) {
-  const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  /** The last invite whose mail did not go out: its link has to be sent by hand. */
-  const [unsent, setUnsent] = useState<{ email: string; url: string } | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+/** Addresses typed or pasted together: commas, semicolons, spaces and new lines all part them. */
+const splitEmails = (text: string) => [...new Set(text.split(/[\s,;]+/).filter(Boolean))];
 
-  const invite = async (e: FormEvent) => {
-    e.preventDefault();
-    const to = email.trim();
-    if (busy || !to) return;
-    setBusy(true);
-    setError(null);
-    setUnsent(null);
-    try {
-      const res = await api<CreateInviteResponse>('POST', `/projects/${project.id}/invites`, { email: to });
-      setTeam(res.team);
-      setEmail('');
-      if (res.emailed) toast.success(`Invite sent to ${to}`);
-      else if (res.invite.url) setUnsent({ email: to, url: res.invite.url });
-    } catch (err) {
-      setError(errorText(err, 'Could not send the invite'));
-      input.current?.focus();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const revoke = async (id: string) => {
-    setError(null);
-    try {
-      setTeam(await api<ProjectTeamResponse>('DELETE', `/projects/${project.id}/invites/${id}`));
-      setUnsent(null);
-      toast.success('Invite revoked');
-    } catch (err) {
-      setError(errorText(err, 'Could not revoke the invite'));
-    }
-  };
-
+/** One line of "Who has access": who, and on the right what they are, with a menu when something can be done. */
+function AccessRow({
+  avatar,
+  name,
+  hint,
+  title,
+  role,
+  children,
+}: {
+  avatar: ReactNode;
+  name: string;
+  hint?: string;
+  title?: string;
+  role: string;
+  children?: ReactNode;
+}) {
   return (
-    <div className="flex flex-col gap-3">
-      <form className="flex flex-col gap-2" onSubmit={invite}>
-        <Label htmlFor="invite-email">Invite to the team</Label>
-        <div className="flex gap-2">
-          <Input
-            ref={input}
-            id="invite-email"
-            type="email"
-            required
-            autoComplete="off"
-            maxLength={320}
-            placeholder="name@company.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <Button type="submit" disabled={busy || !email.trim()}>
-            {busy && <Loader2Icon data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />}
-            Invite
-          </Button>
-        </div>
-      </form>
-      {(error ?? (team ? null : teamError)) && <ErrorText>{error ?? teamError}</ErrorText>}
-      {unsent && (
-        <div className="flex flex-col gap-2 rounded-lg border p-3" role="status">
-          <p>The email to {unsent.email} did not go out. Send them this link yourself. It works once, for 7 days.</p>
-          <div className="flex gap-2">
-            <Input readOnly aria-label="Invite link" value={unsent.url} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-            <CopyButton text={unsent.url} label="Copy invite" size="default" />
-          </div>
-        </div>
-      )}
-      {team ? (
-        <ul className="flex max-h-56 flex-col gap-3 overflow-y-auto" aria-label="Team">
-          {team.members.map((m) => (
-            <li key={m.userId} className="flex items-center gap-3">
-              <PersonAvatar name={m.name} src={m.avatarUrl} className="size-9" />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <span className="truncate">{m.name}</span>
-                  {m.me && <Badge variant="secondary">You</Badge>}
-                  {m.role === 'owner' && <Badge variant="secondary">Owner</Badge>}
-                </span>
-                <span className="truncate text-xs text-muted-foreground">{m.email}</span>
-              </div>
-            </li>
-          ))}
-          {team.invites
-            .filter((i) => i.email)
-            .map((i) => (
-              <li key={i.id} className="flex items-center gap-3">
-                <PersonAvatar name={i.email ?? ''} className="size-9" />
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <span className="truncate">{i.email}</span>
-                    <Badge variant="outline">Invited</Badge>
-                  </span>
-                  <span className="truncate text-xs text-muted-foreground">Has not joined yet</span>
-                </div>
-                {i.url && <CopyButton text={i.url} variant="ghost" />}
-                <Button type="button" variant="ghost" size="icon-sm" aria-label={`Revoke the invite to ${i.email}`} onClick={() => revoke(i.id)}>
-                  <XIcon />
-                </Button>
-              </li>
-            ))}
-        </ul>
+    <li className="flex h-11 items-center gap-3">
+      {avatar}
+      <span className="min-w-0 flex-1 truncate" title={title}>
+        {name}
+        {hint && <span className="text-muted-foreground"> {hint}</span>}
+      </span>
+      {children ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button type="button" variant="ghost" size="sm" className="-mr-2.5 font-normal" aria-label={`${name}: ${role}`} />}
+          >
+            {role}
+            <ChevronDownIcon data-icon="inline-end" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto min-w-36">
+            {children}
+          </DropdownMenuContent>
+        </DropdownMenu>
       ) : (
-        !teamError && <Skeleton className="h-9 w-full" />
+        <span className="text-muted-foreground">{role}</span>
       )}
-    </div>
+    </li>
   );
 }
 
-/** What the Share dialog holds: the team and the project's link. */
-export function Sharing({ project, access }: { project: ProjectDTO; access: TeamAccessData }) {
-  const link = siteUrl(project);
+/** What is asked before something that cannot be taken back. */
+type Question = { title: string; text: string; action: string; run: () => Promise<void> };
+
+const removing = (member: ProjectMemberDTO, run: Question['run']): Question => ({
+  title: `Remove ${member.name}?`,
+  text: 'They lose access to this site in the dashboard and the widget. Their comments stay.',
+  action: 'Remove',
+  run,
+});
+
+const leaving = (project: ProjectDTO, run: Question['run']): Question => ({
+  title: `Leave ${project.name}?`,
+  text: 'The site disappears from your list. You need a new invite to come back.',
+  action: 'Leave site',
+  run,
+});
+
+/** The Share dialog: one field to invite, one list of who has access, one link. */
+export function Sharing({
+  project,
+  access: { team, teamError, setTeam },
+  onChange,
+}: {
+  project: ProjectDTO;
+  access: TeamAccessData;
+  onChange: (project: ProjectDTO) => void;
+}) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState<Question | null>(null);
+  const { reload } = useSites();
+  const input = useRef<HTMLInputElement>(null);
+  const owner = project.role === 'owner';
+  const emails = splitEmails(text);
+
+  const invite = async (list: string[]) => {
+    if (busy || list.length === 0) return;
+    setBusy(true);
+    setError(null);
+    const typed = list === emails;
+    const sent: string[] = [];
+    const unsent: string[] = [];
+    try {
+      for (const email of list) {
+        const res = await api<CreateInviteResponse>('POST', `/projects/${project.id}/invites`, { email });
+        setTeam(res.team);
+        (res.emailed ? sent : unsent).push(email);
+      }
+    } catch (err) {
+      setError(errorText(err, 'Could not send the invite'));
+      input.current?.focus();
+    }
+    // What did not go through stays in the field.
+    if (typed) setText(list.slice(sent.length + unsent.length).join(', '));
+    if (sent.length > 0) toast.success(sent.length === 1 ? `Invite sent to ${sent[0]}` : `${sent.length} invites sent`);
+    if (unsent.length > 0) {
+      setError(`The email to ${unsent.join(', ')} did not go out. Choose “Copy invite” in the list and send it yourself.`);
+    }
+    setBusy(false);
+  };
+
+  const cancel = async (id: string) => {
+    setError(null);
+    try {
+      setTeam(await api<ProjectTeamResponse>('DELETE', `/projects/${project.id}/invites/${id}`));
+      toast.success('Invite canceled');
+    } catch (err) {
+      setError(errorText(err, 'Could not cancel the invite'));
+    }
+  };
+
+  const copyInvite = async (url: string) => {
+    if (await copyText(url)) toast.success('Invite copied');
+    else offerToCopy(url);
+  };
+
+  const remove = async (member: ProjectMemberDTO) => {
+    setError(null);
+    try {
+      const path = `/projects/${project.id}/members/${member.userId}`;
+      if (member.me) {
+        await api('DELETE', path);
+        toast.success(`You left ${project.name}`);
+        await reload(); // the list still has the site
+        navigate('/projects');
+        return;
+      }
+      setTeam(await api<ProjectTeamResponse>('DELETE', path));
+      toast.success(`${member.name} was removed`);
+    } catch (err) {
+      setError(errorText(err, 'Could not remove that person'));
+    }
+  };
+
+  const replaceLink = async () => {
+    setError(null);
+    try {
+      onChange((await api<ProjectResponse>('POST', `/projects/${project.id}/link/replace`)).project);
+      toast.success('The link was replaced. Copy the new one.');
+    } catch (err) {
+      setError(errorText(err, 'Could not replace the link'));
+    }
+  };
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle className="truncate pr-8">Share “{project.name}”</DialogTitle>
+      <DialogHeader className="-mx-5 -mt-5 flex-row items-center justify-between border-b py-2.5 pr-12 pl-5">
+        <DialogTitle className="truncate">Share this site</DialogTitle>
+        {project.allowedHosts.length > 0 && (
+          <CopyButton text={siteUrl(project)} label="Copy link" variant="ghost" icon={<LinkIcon data-icon="inline-start" />} className="text-primary hover:text-primary" />
+        )}
       </DialogHeader>
-      <TeamAccess project={project} access={access} />
-      <div className="flex flex-col gap-1 border-t pt-4">
-        <h3 className="font-medium">Link to the site</h3>
-        <DialogDescription>Anyone with the link can see the comments and add their own. No account needed.</DialogDescription>
-      </div>
-      {project.allowedHosts.length === 0 ? (
-        <p className="text-muted-foreground">Add an address in Installation first, then the link appears here.</p>
-      ) : (
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-2">
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void invite(emails);
+          }}
+        >
           <Input
-            readOnly
-            aria-label="Link to share"
-            data-testid="main-link"
-            value={link}
-            className="font-mono text-xs"
-            onFocus={(e) => e.currentTarget.select()}
+            ref={input}
+            aria-label="Emails to invite"
+            inputMode="email"
+            autoComplete="off"
+            placeholder="Add emails to invite"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
           />
-          <CopyButton text={link} label="Copy link" size="default" />
-        </div>
-      )}
+          <Button type="submit" disabled={busy || emails.length === 0}>
+            {busy && <Loader2Icon data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />}
+            Invite
+          </Button>
+        </form>
+        {team && (team.suggestions?.length ?? 0) > 0 && (
+          <div className="flex flex-wrap gap-2" role="group" aria-label="People from your other sites">
+            {team.suggestions!.map((s) => (
+              <Button key={s.email} type="button" variant="outline" size="sm" title={s.email} className="font-normal" onClick={() => invite([s.email])}>
+                <PlusIcon data-icon="inline-start" />
+                {s.name}
+              </Button>
+            ))}
+          </div>
+        )}
+        {(error ?? (team ? null : teamError)) && <ErrorText>{error ?? teamError}</ErrorText>}
+      </div>
+      <div className="flex flex-col gap-1">
+        <h3 className="text-muted-foreground">Who has access</h3>
+        {team ? (
+          <ul className="-mx-5 flex max-h-72 flex-col overflow-x-hidden overflow-y-auto px-5" aria-label="Who has access">
+            <AccessRow
+              avatar={
+                <span className="flex size-7 flex-none items-center justify-center">
+                  <GlobeIcon className="size-5" aria-hidden="true" />
+                </span>
+              }
+              name="Anyone with the link"
+              role="can comment"
+            >
+              {owner ? (
+                <DropdownMenuItem
+                  variant="destructive"
+                  onClick={() =>
+                    setAsking({
+                      title: 'Replace the link?',
+                      text: 'The old link stops working for everyone who has it, so send the new one to people who should keep access. Comments stay, and your team is not affected.',
+                      action: 'Replace link',
+                      run: replaceLink,
+                    })
+                  }
+                >
+                  Replace link
+                </DropdownMenuItem>
+              ) : null}
+            </AccessRow>
+            {team.members.map((m) => (
+              <AccessRow
+                key={m.userId}
+                avatar={<PersonAvatar name={m.name} src={m.avatarUrl} />}
+                name={m.name}
+                hint={m.me ? '(you)' : undefined}
+                title={m.email}
+                role={m.role}
+              >
+                {m.role === 'member' && (owner || m.me) ? (
+                  <DropdownMenuItem variant="destructive" onClick={() => setAsking(m.me ? leaving(project, () => remove(m)) : removing(m, () => remove(m)))}>
+                    {m.me ? 'Leave site' : 'Remove'}
+                  </DropdownMenuItem>
+                ) : null}
+              </AccessRow>
+            ))}
+            {team.invites.map((i) => (
+                <AccessRow key={i.id} avatar={<PersonAvatar name={i.email} className="opacity-50" />} name={i.email} role="invited">
+                  <DropdownMenuItem onClick={() => invite([i.email])}>Send again</DropdownMenuItem>
+                  {i.url && <DropdownMenuItem onClick={() => copyInvite(i.url ?? '')}>Copy invite</DropdownMenuItem>}
+                  <DropdownMenuItem variant="destructive" onClick={() => cancel(i.id)}>
+                    Cancel invite
+                  </DropdownMenuItem>
+                </AccessRow>
+            ))}
+          </ul>
+        ) : (
+          !teamError && <Skeleton className="h-9 w-full" />
+        )}
+      </div>
+      <AlertDialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{asking?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{asking?.text}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                void asking?.run();
+                setAsking(null);
+              }}
+            >
+              {asking?.action}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
