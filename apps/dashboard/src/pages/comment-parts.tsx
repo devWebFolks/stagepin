@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CircleCheckIcon, EyeIcon, ImageIcon, LaptopIcon, SmartphoneIcon } from 'lucide-react';
+import { CircleCheckIcon, EyeIcon, ImageIcon, LaptopIcon, SmartphoneIcon, TabletIcon } from 'lucide-react';
 import { imagesOf, SCREENSHOT } from '@stagepin/shared/attachments';
 import { pageLabel } from '@stagepin/shared/page';
 import type { ProjectCommentRow } from '@stagepin/shared/schemas';
@@ -52,17 +52,33 @@ export function environmentLines(r: ProjectCommentRow): string[] {
   return known.length > 0 ? known : ['Unknown'];
 }
 
+const SMALL = { mobile: { Icon: SmartphoneIcon, label: 'Mobile' }, tablet: { Icon: TabletIcon, label: 'Tablet' } };
+const smallScreen = (r: ProjectCommentRow) => (r.screen === 'mobile' || r.screen === 'tablet' ? SMALL[r.screen] : null);
+
+/** "Mobile" or "Tablet", when the comment is about the page on a small screen. */
+export function ScreenMark({ row: r }: { row: ProjectCommentRow }) {
+  const small = smallScreen(r);
+  if (!small) return null;
+  return (
+    <span className="inline-flex flex-none items-center gap-1 text-xs text-muted-foreground" title={r.viewport ? `${r.viewport.w} × ${r.viewport.h}` : undefined}>
+      <small.Icon className="size-3.5" aria-hidden="true" />
+      {small.label}
+    </span>
+  );
+}
+
 /** The environment on one quiet line: device kind, browser and screen size. The rest is in the tooltip. */
 export function EnvironmentLine({ row: r }: { row: ProjectCommentRow }) {
   if (!r.browser && !r.viewport && !r.device) return null;
-  const Icon = /mobile|tablet/i.test(r.device ?? '') ? SmartphoneIcon : LaptopIcon;
+  const small = smallScreen(r);
+  const Icon = small?.Icon ?? LaptopIcon;
   // "Chrome 131.0.6778.86" reads as "Chrome 131".
   const browser = r.browser?.replace(/(\d+)(\.\d+)+/, '$1');
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="inline-flex flex-none items-center gap-1" />}>
         <Icon className="size-3.5" aria-hidden="true" />
-        {[browser, r.viewport && `${r.viewport.w} × ${r.viewport.h}`].filter(Boolean).join(' · ')}
+        {[small?.label, browser, r.viewport && `${r.viewport.w} × ${r.viewport.h}`].filter(Boolean).join(' · ')}
       </TooltipTrigger>
       <TooltipContent className="flex-col items-start gap-0.5">
         {environmentLines(r).map((line) => (

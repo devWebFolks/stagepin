@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyClientHints, breakpointFor, browserLabel, contextBadge, deviceLabel, osLabel, parseUserAgent, viewportLabel } from '../src/context';
+import { applyClientHints, breakpointFor, browserLabel, contextBadge, deviceLabel, osLabel, parseUserAgent, screenKind, viewportLabel } from '../src/context';
 
 const UA = {
   chromeMac:
@@ -44,6 +44,17 @@ describe('parseUserAgent', () => {
 
   it('returns only a device type for unknown agents', () => {
     expect(parseUserAgent('curl/8.0')).toEqual({ deviceType: 'desktop' });
+  });
+});
+
+describe('screenKind', () => {
+  it('goes by the device, and on a computer by the width of the page', () => {
+    expect(screenKind('mobile', 844)).toBe('mobile');
+    expect(screenKind('tablet', 1180)).toBe('tablet');
+    expect(screenKind('desktop', 1440)).toBe('desktop');
+    expect(screenKind('desktop', 820)).toBe('tablet');
+    expect(screenKind('desktop', 600)).toBe('mobile');
+    expect(screenKind('desktop', 375)).toBe('mobile');
   });
 });
 

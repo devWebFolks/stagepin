@@ -2,6 +2,7 @@ import type { Written } from './write-field';
 import { useEffect, useRef } from 'preact/hooks';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import type { CommentFilters } from '@stagepin/shared/comment-list';
+import { screenKind, viewportLabel } from '@stagepin/shared/context';
 import { pageLabel } from '@stagepin/shared/page';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
@@ -140,6 +141,21 @@ export function Extras({ comment }: { comment: CommentDTO }) {
   );
 }
 
+/** "Mobile" or "Tablet" beside the time, when the comment is about the page on a small screen. */
+export function ScreenMark({ comment: { context } }: { comment: CommentDTO }) {
+  const kind = context && screenKind(context.deviceType, context.viewport.w);
+  if (!kind || kind === 'desktop') return null;
+  return (
+    <span class="screen-mark" title={viewportLabel(context)}>
+      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+        {kind === 'mobile' ? <rect x="4" y="1.5" width="8" height="13" rx="1.8" /> : <rect x="2.5" y="1.5" width="11" height="13" rx="1.8" />}
+        <path d="M7.4 12h1.2" />
+      </svg>
+      {kind === 'mobile' ? 'Mobile' : 'Tablet'}
+    </span>
+  );
+}
+
 export function EyeIcon({ size = 16 }: { size?: number }) {
   return (
     <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
@@ -200,6 +216,7 @@ function CommentCard({ comment: c, selected, status, actions }: CardProps) {
           <span class="time" title={exactTime(c.createdAt)}>
             {relativeTime(c.createdAt)}
           </span>
+          <ScreenMark comment={c} />
         </span>
         <span class="excerpt">{c.body}</span>
         <Extras comment={c} />

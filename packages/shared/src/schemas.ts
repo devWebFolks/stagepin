@@ -588,6 +588,8 @@ export type ProjectCommentRow = {
   browser: string | null;
   os: string | null;
   device: string | null;
+  /** The kind of screen the comment is about, for the icon. Absent from an older API. */
+  screen?: 'desktop' | 'tablet' | 'mobile' | null;
   replies: number;
   hasScreenshot: boolean;
   /** Images the reviewer added, without the automatic screenshot. Absent from an older API. */

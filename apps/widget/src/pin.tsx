@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CommentDTO } from '@stagepin/shared/schemas';
 import { Avatar, avatarSrc } from './avatar';
 import { avatarColor, initial } from './initial';
-import { Extras } from './panel';
+import { Extras, ScreenMark } from './panel';
 import { relativeTime } from './util';
 
 /** Long enough that crossing a pin on the way elsewhere opens nothing. */
@@ -76,6 +76,7 @@ function Peek({ comment: c, x, y }: { comment: CommentDTO; x: number; y: number 
       <span class="who">
         <span class="author">{c.authorName}</span>
         <span class="time">{relativeTime(c.createdAt)}</span>
+        <ScreenMark comment={c} />
       </span>
       <span class="excerpt">{c.body}</span>
       <Extras comment={c} />

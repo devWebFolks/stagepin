@@ -369,6 +369,8 @@ img.avatar { object-fit: cover; background: var(--line); }
 .signin-cta .error { margin: 0; padding: 2px 8px; border-radius: 6px; background: var(--surface); }
 .author { color: var(--ink); font-weight: 600; }
 .time { color: var(--muted); }
+.screen-mark { display: inline-flex; flex: none; align-items: baseline; gap: 3px; color: var(--muted); }
+.screen-mark svg { align-self: center; }
 .tool {
   display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); padding: 0;

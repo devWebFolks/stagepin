@@ -14,7 +14,7 @@ import { pageLabel } from '@stagepin/shared/page';
 import { splitMentions } from '@stagepin/shared/mentions';
 import type { CommentDTO, MentionDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { InReviewLine, ResolvedLine, StatusBadge, environmentLines } from './comment-parts';
+import { InReviewLine, ResolvedLine, ScreenMark, StatusBadge, environmentLines } from './comment-parts';
 import { ErrorText } from '@/components/page';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -94,6 +94,7 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
               <div className="flex items-center gap-2">
                 <SheetTitle className="text-base">Comment #{row.number}</SheetTitle>
                 <StatusBadge row={row} />
+                <ScreenMark row={row} />
                 <span className="ml-auto flex items-center">
                   <Button variant="ghost" size="icon-sm" aria-label="Previous comment" title="Previous (↑)" disabled={!previous} onClick={() => previous && onOpen(previous)}>
                     <ChevronUpIcon />

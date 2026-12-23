@@ -2,7 +2,7 @@ import { useState, type DragEvent, type KeyboardEvent } from 'react';
 import { ArrowRightIcon, EllipsisIcon, Trash2Icon } from 'lucide-react';
 import type { ProjectCommentRow } from '@stagepin/shared/schemas';
 import { cn } from 'cn';
-import { InReviewLine, PageFilterLink, ResolvedLine, Thumbnail } from './comment-parts';
+import { InReviewLine, PageFilterLink, ResolvedLine, ScreenMark, Thumbnail } from './comment-parts';
 import { PersonAvatar } from '@/components/person-avatar';
 import { useChunks } from '@/components/show-more';
 import { Button } from '@/components/ui/button';
@@ -177,6 +177,7 @@ function BoardCard({ projectId, row: r, selected, dragged, busy, onOpen, onMove,
         <span className="flex-none text-xs text-muted-foreground" title={formatDateTime(r.createdAt)}>
           {formatRelative(r.createdAt)}
         </span>
+        <ScreenMark row={r} />
         {/* The menu is no part of the card's own click, its popup included. */}
         <span className="ml-auto" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <DropdownMenu>

@@ -165,6 +165,7 @@ describe('comments', () => {
       browser: 'Safari 18.2',
       os: 'iOS 18.2',
       device: 'iPhone (mobile)',
+      screen: 'mobile',
     });
     expect((await dash('GET', `/projects/${project.id}/comments`, stranger)).status).toBe(403);
   });

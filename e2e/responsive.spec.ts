@@ -1,5 +1,5 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { browseMode, commentMode, commentOn, DEV_EMAIL, modeSwitch, showPanel, signInDashboard, STAGING, widgetSignIn, withoutHand } from './helpers';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { browseMode, commentMode, commentOn, DASHBOARD, DEV_EMAIL, modeSwitch, showPanel, signInDashboard, STAGING, widgetSignIn, withoutHand } from './helpers';
 
 // The responsive view: the page in a frame as wide as a phone or a tablet, with the bar and
 // the sidebar outside it, and the pins and threads inside.
@@ -84,13 +84,34 @@ test('a comment left in the frame shows up in the sidebar at once, with the widt
   mobile = comment.number;
   expect(comment.context.viewport.w).toBe(375);
   await expect(card(mobile)).toContainText('cramped on a phone', { timeout: 3000 });
+  await expect(card(mobile).getByText('Mobile', { exact: true })).toBeVisible();
   expect((await (await shot).json()).comment.hasScreenshot).toBe(true);
+});
+
+test('the dashboard says at a glance that it is about the phone, in the list, on the board and in the sheet', async () => {
+  const dash = await page.context().newPage();
+  await dash.goto(`${DASHBOARD}/projects`);
+  await dash.getByRole('link', { name: 'Plain fixture' }).click();
+  const mark = (where: Locator) => where.getByText('Mobile', { exact: true });
+  const row = dash.getByRole('row', { name: `Open comment ${mobile}`, exact: true });
+  await expect(row).toContainText('Mobile · Chrome');
+  if (process.env.SHOTS) await dash.screenshot({ path: `${process.env.SHOTS}/mobile-list.png` });
+  await row.click();
+  await expect(mark(dash.getByRole('dialog'))).toBeVisible();
+  if (process.env.SHOTS) await dash.screenshot({ path: `${process.env.SHOTS}/mobile-sheet.png` });
+  await dash.keyboard.press('Escape');
+  await dash.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Board' }).click();
+  await expect(mark(dash.getByRole('article', { name: `Open comment ${mobile}`, exact: true }))).toBeVisible();
+  if (process.env.SHOTS) await dash.screenshot({ path: `${process.env.SHOTS}/mobile-board.png` });
+  await dash.close();
 });
 
 test('a card opens its thread in the frame; replies and statuses reach the sidebar', async () => {
   await card(mobile).getByRole('button', { name: /^Show comment/ }).click();
   await expect(thread(mobile)).toBeVisible();
   await expect(card(mobile)).toHaveClass(/selected/);
+  await expect(thread(mobile).getByText('Mobile', { exact: true })).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/mobile-mark.png` });
   await thread(mobile).getByRole('textbox').pressSequentially('ccc'); // typed, not the shortcut
   await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'true');
   await thread(mobile).getByRole('button', { name: 'Reply', exact: true }).click();

@@ -6,7 +6,7 @@ import { Avatar } from './avatar';
 import { BodyText } from './body-text';
 import { useHeight } from './composer';
 import { useFocusTrap } from './focus';
-import { EyeIcon, type CardActions, type PlacementStatus } from './panel';
+import { EyeIcon, ScreenMark, type CardActions, type PlacementStatus } from './panel';
 import { BAR_HEIGHT, errorMessage, exactTime, isSendShortcut, relativeTime, SEND_SHORTCUT, sendOnShortcut } from './util';
 import { useImages } from './images';
 import { looksLikeEmail, type GuestProfile } from './session';
@@ -443,6 +443,7 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
                 <span class="time" title={exactTime(c.createdAt)}>
                   {relativeTime(c.createdAt)}
                 </span>
+                <ScreenMark comment={c} />
               </span>
               {editing ? (
                 <EditableBody

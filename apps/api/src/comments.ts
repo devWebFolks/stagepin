@@ -10,7 +10,7 @@ import {
   type ProjectCommentRow,
   type ResolvedByDTO,
 } from '@stagepin/shared/schemas';
-import { browserLabel, deviceLabel, osLabel } from '@stagepin/shared/context';
+import { browserLabel, deviceLabel, osLabel, screenKind } from '@stagepin/shared/context';
 import type { Env, WidgetPrincipal } from './env';
 import type { Person } from './people';
 import { avatarPath } from './profile';
@@ -409,6 +409,7 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       browser: context?.browser ? browserLabel(context) : null,
       os: context?.os ? osLabel(context) : null,
       device: context ? deviceLabel(context) : null,
+      screen: context ? screenKind(context.deviceType, context.viewport.w) : null,
       replies: r.replies,
       hasScreenshot: r.has_screenshot,
       imageCount: r.image_count,
