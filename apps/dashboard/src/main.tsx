@@ -15,6 +15,7 @@ import { BillingPage } from './pages/Billing';
 import { SitesPage } from './pages/Sites';
 import { ProjectPage } from './pages/Project';
 import { WidgetAuth } from './pages/WidgetAuth';
+import { ConfirmInvite } from './pages/ConfirmInvite';
 import { InvitePage } from './pages/Invite';
 import { OpenLink } from './pages/OpenLink';
 import { SlackCallback } from './pages/SlackCallback';
@@ -84,7 +85,7 @@ function App() {
   // An open site puts its own name there.
   useEffect(() => {
     const own = OWN_TITLES[path];
-    const inApp = !own && path !== '/widget-auth' && !path.startsWith('/invite/');
+    const inApp = !own && path !== '/widget-auth' && path !== '/confirm-invite' && !path.startsWith('/invite/');
     document.title = own
       ? `${own} · ${BRAND.name}`
       : me.status !== 'signed-in' || !inApp || place.page === 'site'
@@ -114,9 +115,11 @@ function App() {
       </AuthShell>
     );
   }
-  if (path === '/widget-auth') {
+  if (path === '/widget-auth' || path === '/confirm-invite') {
+    // Small windows opened by the widget on the site.
+    const Popup = path === '/widget-auth' ? WidgetAuth : ConfirmInvite;
     return (
-      <WidgetAuth
+      <Popup
         email={me.status === 'signed-in' ? me.me.user.email : null}
         onSignOut={async () => {
           await api('POST', '/auth/logout').catch(() => {});

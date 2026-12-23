@@ -201,7 +201,7 @@ test('Share opens ready from the bar: the link is asked for once a page, the tea
   await page.close();
 });
 
-test('in Share a member sees the team and goes to the dashboard to invite; a client gets only the link', async ({ browser }) => {
+test('in Share a member sees the team and invites after agreeing in a window of the dashboard; a client gets only the link', async ({ browser }) => {
   const page = await member.newPage();
   await page.goto('/plain/');
   await commentMode(page);
@@ -211,10 +211,38 @@ test('in Share a member sees the team and goes to the dashboard to invite; a cli
   await expect(people.getByRole('listitem').filter({ hasText: '(you)' })).toContainText('owner');
   await shot(page, 'widget-share-member');
 
-  // The widget's own token cannot invite: the button opens the site in the dashboard with Share open.
-  const [dashboard] = await Promise.all([member.waitForEvent('page'), share.getByRole('link', { name: /^Invite people/ }).click()]);
-  await expect(dashboard.getByRole('dialog', { name: /^Share/ }).getByLabel('Emails to invite')).toBeVisible();
-  await dashboard.close();
+  const field = share.getByLabel('Emails to invite');
+  await field.fill('nonsense');
+  await share.getByRole('button', { name: 'Invite', exact: true }).click();
+  await expect(share.getByText('“nonsense” is not a valid email')).toBeVisible();
+  // The widget's own token cannot invite: a small window of the dashboard asks first.
+  await field.fill('anna@stagepin.local, Oleh@stagepin.local');
+  const [popup] = await Promise.all([page.waitForEvent('popup'), field.press('Enter')]);
+  await expect(popup.getByRole('heading', { name: 'Invite to Plain fixture?' })).toBeVisible();
+  await expect(popup.getByRole('list', { name: 'People to invite' }).getByRole('listitem')).toHaveText(['anna@stagepin.local', 'oleh@stagepin.local']);
+  await expect(people).not.toContainText('anna@stagepin.local');
+  await popup.setViewportSize({ width: 480, height: 560 });
+  await shot(popup, 'confirm-invite');
+  const confirmUrl = popup.url();
+  await Promise.all([popup.waitForEvent('close'), popup.getByRole('button', { name: 'Send 2 invites' }).click()]);
+  await expect(people.getByRole('listitem').filter({ hasText: 'anna@stagepin.local' })).toContainText('invited');
+  await expect(people).toContainText('oleh@stagepin.local');
+  await expect(field).toHaveValue('');
+  await shot(page, 'widget-share-invited');
+
+  // The window itself lets nobody else invite: it asks to sign in, then checks the team.
+  const outsider = await browser.newContext({ viewport: { width: 480, height: 560 } });
+  const direct = await outsider.newPage();
+  await direct.goto(confirmUrl);
+  await expect(direct.getByLabel('Email')).toBeVisible();
+  await expect(direct.locator('body')).not.toContainText('anna@stagepin.local');
+  await shot(direct, 'confirm-invite-signed-out');
+  await signInDashboard(outsider, 'outsider@stagepin.local', '203.0.113.77');
+  await direct.goto(confirmUrl);
+  await expect(direct.getByRole('heading', { name: 'No access to this site' })).toBeVisible();
+  await expect(direct.getByRole('button', { name: /^Send/ })).toHaveCount(0);
+  await shot(direct, 'confirm-invite-no-access');
+  await outsider.close();
 
   await page.setViewportSize({ width: 320, height: 640 });
   await shot(page, 'widget-share-member-320');
@@ -233,7 +261,7 @@ test('in Share a member sees the team and goes to the dashboard to invite; a cli
   await expect(simple.getByText('Anyone with the link', { exact: true })).toBeVisible();
   await expect(simple.getByRole('list', { name: 'Viewed by' })).toContainText('(you)');
   await expect(simple.getByRole('button', { name: 'Copy link' })).toBeEnabled();
-  await expect(simple.getByRole('link', { name: /^Invite people/ })).toHaveCount(0);
+  await expect(simple.getByLabel('Emails to invite')).toHaveCount(0);
   await expect(simple).not.toContainText('@');
   await shot(theirs, 'widget-share-client');
   // No clipboard here: the link appears to be copied by hand.
