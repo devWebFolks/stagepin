@@ -31,6 +31,7 @@ test('a wrong address is explained next to its field, and nothing is sent', asyn
 });
 
 test('http and the port are kept, and the site opens there', async () => {
+  test.setTimeout(60_000); // an open page asks every 30 seconds whether the widget runs
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('button', { name: 'New site' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Add a site' });
@@ -41,7 +42,7 @@ test('http and the port are kept, and the site opens there', async () => {
   // Open site comes with the widget's first start there.
   const key = /data-project="([^"]+)"/.exec(await page.getByTestId('snippet').innerText())?.[1];
   await page.request.post(`${API}/v1/widget/boot`, { headers: { Origin: 'http://127.0.0.1:5174' }, data: { projectKey: key } });
-  const open = await page.getByRole('link', { name: 'Open site' }).getAttribute('href', { timeout: 15_000 });
+  const open = await page.getByRole('link', { name: 'Open site' }).getAttribute('href', { timeout: 35_000 });
   const answer = await page.request.post(`${API}/v1/open-link`, {
     headers: { Origin: DASHBOARD },
     data: { reviewToken: new URL(open!).searchParams.get('review') },

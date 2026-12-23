@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CheckIcon, GlobeIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { watchLive } from '@stagepin/shared/live';
+import { RETURN_GAP_MS, watchLive } from '@stagepin/shared/live';
 import {
   HostnameSchema,
   siteAddress,
@@ -21,7 +21,7 @@ import { isInstalled } from '@/lib/install';
 import { cn } from '@/lib/utils';
 
 /** How often an open project page asks whether the widget has shown up on staging. */
-const POLL_MS = 10_000;
+const POLL_MS = 30_000;
 
 type ProjectProps = { project: ProjectDTO; onChange: (p: ProjectDTO) => void };
 
@@ -45,7 +45,10 @@ export function useInstallWatch(project: ProjectDTO | null, onChange: (p: Projec
       const { project: next } = await api<ProjectResponse>('GET', `/projects/${id}`);
       if (alive && isInstalled(next)) latest.current(next);
     };
+    let lookedAt = 0;
     const look = async () => {
+      if (Date.now() - lookedAt < RETURN_GAP_MS) return;
+      lookedAt = Date.now();
       const { installed } = await api<InstallCheckResponse>('POST', `/projects/${id}/install-check`, { url });
       if (alive && installed) await refresh();
     };

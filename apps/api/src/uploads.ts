@@ -1,4 +1,5 @@
 import { screenshotStore } from './storage';
+import type { ImageLinksResponse } from '@stagepin/shared/image-links';
 import { SCREENSHOT_MAX_BYTES, SCREENSHOT_TYPES } from '@stagepin/shared/schemas';
 import type { Author } from './comments';
 import type { Env } from './env';
@@ -82,6 +83,43 @@ export async function sendImage(c: Ctx, key: string | null | undefined): Promise
     'Cache-Control': 'private, max-age=604800, immutable',
     'X-Content-Type-Options': 'nosniff',
   });
+}
+
+/** Long enough for a slow connection to start the download; the browser keeps the picture, not the link. */
+const LINK_SECONDS = 10 * 60;
+
+/** Which picture a path asks for. Without a comment it is the site card's, without a position the screenshot. */
+export type ImageRef = { path: string; project: string; comment: string | null; position: number | null };
+
+/** The end of an image path under its comment: `screenshot` or `images/0`. Undefined for anything else. */
+export function imagePart(part: string): number | null | undefined {
+  if (part === 'screenshot') return null;
+  const position = /^images\/(\d)$/.exec(part)?.[1];
+  return position === undefined ? undefined : Number(position);
+}
+
+/**
+ * Links straight to the storage for the pictures in `refs`, in one query and one request, so
+ * a page of thumbnails does not take a function call each. `access` is an SQL condition on
+ * `projects` that holds for the sites the caller may see; other pictures get no link.
+ */
+export async function imageLinks(env: Env, refs: ImageRef[], access: string, values: string[]): Promise<ImageLinksResponse> {
+  if (refs.length === 0) return { links: {} };
+  const { results } = await env.DB.prepare(
+    `SELECT r.path, CASE WHEN r.comment IS NULL THEN projects.preview_shot_path
+                         WHEN r.position IS NULL THEN comments.screenshot_path
+                         ELSE comment_images.object_key END AS object_key
+       FROM jsonb_to_recordset(?::text::jsonb) AS r(path TEXT, project TEXT, comment TEXT, position INTEGER)
+       JOIN projects ON projects.id = r.project
+       LEFT JOIN comments ON comments.id = r.comment AND comments.project_id = projects.id
+       LEFT JOIN comment_images ON comment_images.comment_id = comments.id AND comment_images.position = r.position
+      WHERE ${access}`,
+  )
+    .bind(JSON.stringify(refs), ...values)
+    .all<{ path: string; object_key: string | null }>();
+  const found = results.flatMap((r) => (r.object_key ? [{ path: r.path, key: r.object_key }] : []));
+  const signed = await screenshotStore(env).links([...new Set(found.map((f) => f.key))], LINK_SECONDS);
+  return { links: Object.fromEntries(found.flatMap(({ path, key }) => (signed.has(key) ? [[path, signed.get(key)!]] : []))) };
 }
 
 /** The `:position` of an image route; anything but a position an image can have finds none. */

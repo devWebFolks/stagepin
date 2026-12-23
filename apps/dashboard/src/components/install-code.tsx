@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CircleCheckIcon, InfoIcon, Loader2Icon } from 'lucide-react';
+import { RETURN_GAP_MS } from '@stagepin/shared/live';
 import { siteAddress, type InstallCheckResponse, type ProjectDTO } from '@stagepin/shared/schemas';
 import { api, WIDGET_URL } from '../api';
 import { CopyButton } from '@/components/copy-button';
@@ -62,8 +63,13 @@ export function useInstallCheck(site: ProjectDTO, { watch = false, onFound }: { 
     latest.current++;
     setCheck({ state: 'idle' });
     if (!watch) return;
+    let lookedAt = Date.now();
     void run(true);
-    const onFocus = () => void run(true);
+    const onFocus = () => {
+      if (Date.now() - lookedAt < RETURN_GAP_MS) return;
+      lookedAt = Date.now();
+      void run(true);
+    };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
     // eslint-disable-next-line react-hooks/exhaustive-deps

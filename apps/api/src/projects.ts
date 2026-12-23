@@ -144,7 +144,7 @@ function toDto(row: DashboardRow): ProjectDTO {
  * Where the caller can see a project: projects of their own workspace (as owner) plus the
  * projects they were invited into (as member). The workspace id is bound first, then the user id.
  */
-const ACCESS = `(projects.workspace_id = ? OR projects.id IN (SELECT project_id FROM project_members WHERE user_id = ?))`;
+export const ACCESS = `(projects.workspace_id = ? OR projects.id IN (SELECT project_id FROM project_members WHERE user_id = ?))`;
 
 export async function listWorkspaceProjects(env: Env, user: SessionUser): Promise<ProjectDTO[]> {
   const { results } = await env.DB.prepare(

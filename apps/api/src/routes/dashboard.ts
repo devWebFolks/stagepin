@@ -6,6 +6,7 @@ import {
   CreateProjectSchema,
   CreateReviewLinkSchema,
   DeleteProjectCommentsSchema,
+  ImageLinksRequestSchema,
   InstallCheckRequestSchema,
   UpdateProjectCommentsSchema,
   MemberTokenRequestSchema,
@@ -32,14 +33,14 @@ import { listProjectCommentRows, loadThread, updateRootComments } from '../comme
 import { deleteComments } from '../deletion';
 import { sendSlackTest } from '../slack';
 import { exchangeSlackCode, slackAppEnabled, slackAuthorizeUrl, slackStateMatches } from '../slack-oauth';
-import { imagePosition, sendImage } from '../uploads';
+import { imageLinks, imagePart, imagePosition, sendImage, type ImageRef } from '../uploads';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env, SessionUser } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, type Ctx } from '../http';
 import { withLinks } from '../links';
 import { loadNotifications, removeNotification, saveSlackWebhook, slackWebhookFor } from '../notifications';
-import { canUseProject, findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireOwnerProject, requireProjectAccess } from '../projects';
+import { ACCESS, canUseProject, findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireOwnerProject, requireProjectAccess } from '../projects';
 
 export const dashboardRoutes = new Hono<AppEnv>();
 
@@ -253,6 +254,24 @@ dashboardRoutes.get('/projects/:id/comments/:commentId', async (c) => {
   const comment = await loadThread(c.env, projectId, param(c, 'commentId'), { userId: user.userId });
   if (!comment) throw new ApiFailure('validation', 'Comment not found');
   return c.json<ProjectThreadResponse>({ comment });
+});
+
+/** `/projects/<id>/preview`, or `/projects/<id>/comments/<id>/` and the picture's own part. */
+function imageRef(path: string): ImageRef | null {
+  const [, project, comment, part] = /^\/projects\/([\w-]+)\/(?:preview|comments\/([\w-]+)\/(.+))$/.exec(path) ?? [];
+  if (!project) return null;
+  if (!comment) return { path, project, comment: null, position: null };
+  const position = imagePart(part ?? '');
+  return position === undefined ? null : { path, project, comment, position };
+}
+
+// Links for the pictures on screen, from any of the caller's sites. The paths are those of the
+// routes below, which stay for when a link does not work.
+dashboardRoutes.post('/projects/image-links', async (c) => {
+  const user = await session(c);
+  const { paths } = parse(ImageLinksRequestSchema, await readJson(c));
+  const refs = paths.flatMap((path) => imageRef(path) ?? []);
+  return c.json(await imageLinks(c.env, refs, ACCESS, [user.workspaceId, user.userId]));
 });
 
 // The screenshot the widget took for the site card.

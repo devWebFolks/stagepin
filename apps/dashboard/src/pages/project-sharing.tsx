@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Loader2Icon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
+import { RETURN_GAP_MS } from '@stagepin/shared/live';
 import type { CreateInviteResponse, ProjectDTO, ProjectTeamResponse } from '@stagepin/shared/schemas';
 import { api, load } from '../api';
 import { CopyButton } from '@/components/copy-button';
@@ -23,20 +24,23 @@ type TeamAccessData = {
 };
 
 /**
- * The team in the Share dialog, loaded with the project page so that the dialog opens ready.
- * Opening the dialog checks it again behind the list it already shows.
+ * The team in the Share dialog, loaded when someone reaches for Share (`near`) so that the
+ * dialog opens ready. Opening it later checks again behind the list it already shows.
  */
-export function useTeam(project: ProjectDTO | null, open: boolean): TeamAccessData {
+export function useTeam(project: ProjectDTO | null, near: boolean, open: boolean): TeamAccessData {
   const id = project && !project.archivedAt ? project.id : null;
   const path = `/projects/${id}/team`;
   const [team, setTeam] = useKept<ProjectTeamResponse>(path);
   const [teamError, setTeamError] = useState<string | null>(null);
   // One request at a time, also when React runs the effects twice in development.
   const asking = useRef(false);
+  const askedAt = useRef(0);
 
   useEffect(() => {
-    if (!id || (team && !open) || asking.current) return;
+    if (!id || !(open || (near && !team)) || asking.current) return;
+    if (team && Date.now() - askedAt.current < RETURN_GAP_MS) return;
     asking.current = true;
+    askedAt.current = Date.now();
     load<ProjectTeamResponse>(path)
       .then((next) => {
         setTeam(next);
@@ -44,7 +48,7 @@ export function useTeam(project: ProjectDTO | null, open: boolean): TeamAccessDa
       })
       .catch((err) => setTeamError(errorText(err, 'Could not load the team')))
       .finally(() => (asking.current = false));
-  }, [id, open]);
+  }, [id, near, open]);
 
   return { team, teamError, setTeam };
 }

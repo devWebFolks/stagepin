@@ -30,17 +30,21 @@ const SECTION_TITLES: Record<SiteTab, string> = {
 
 /** One open site. Its sections are in the sidebar. `share` opens the Share dialog straight away. */
 export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteTab; share?: boolean }) {
-  const { sites, put, setOpenComments } = useSites();
-  // The list already knows the site, so it opens at once; the request brings what is new.
+  const { sites, isFresh, put, setOpenComments } = useSites();
+  // The list already knows the site, so it opens at once; a list from a while ago is checked.
   const [project, setProject] = useState<ProjectDTO | null>(() => sites?.find((s) => s.id === id) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(share);
+  /** Someone is about to press Share: its list of people is loaded by the time the dialog is open. */
+  const [shareNear, setShareNear] = useState(false);
 
   const change = (next: ProjectDTO) => {
     setProject(next);
     put(next);
   };
   useEffect(() => {
+    // Whether the widget has started by now is worth asking at once.
+    if (project && isInstalled(project) && isFresh()) return;
     api<ProjectResponse>('GET', `/projects/${id}`)
       .then((d) => change(d.project))
       .catch((err) => setError(errorText(err, 'Could not load the site')));
@@ -49,7 +53,7 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
     if (project) document.title = `${project.name} · ${BRAND.name}`;
   }, [project?.name]);
   useInstallWatch(project, change);
-  const team = useTeam(project, shareOpen);
+  const team = useTeam(project, shareNear, shareOpen);
 
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!project) return <TableSkeleton rows={4} />;
@@ -80,7 +84,11 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
               <OpenSite site={project} />
               <Dialog open={shareOpen} onOpenChange={setShareOpen}>
                 {/* The main thing to do with comments is to ask for them. Elsewhere the section has its own main button. */}
-                <DialogTrigger render={<Button size="lg" variant={wide ? 'default' : 'outline'} />}>
+                <DialogTrigger
+                  render={<Button size="lg" variant={wide ? 'default' : 'outline'} />}
+                  onPointerEnter={() => setShareNear(true)}
+                  onFocus={() => setShareNear(true)}
+                >
                   <Share2Icon data-icon="inline-start" />
                   Share
                 </DialogTrigger>

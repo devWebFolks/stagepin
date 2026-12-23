@@ -1,3 +1,4 @@
+import { imageLoader, type ImageLinksResponse } from '@stagepin/shared/image-links';
 import { inRegion } from '@stagepin/shared/region';
 import type {
   ApiError,
@@ -163,9 +164,11 @@ export class WidgetApi {
     return (await res.json()) as UploadResponse;
   }
 
-  /** Loads one of a comment's attachments with the bearer token; the caller makes an object URL from it. */
+  private picture = imageLoader((paths) => this.request<ImageLinksResponse>('POST', this.withKey('/image-links'), { paths }));
+
+  /** Loads one of a comment's attachments; the caller makes an object URL from it. */
   async image(commentId: string, path: string): Promise<Blob> {
-    const res = await this.send('GET', this.withKey(`/comments/${encodeURIComponent(commentId)}/${path}`), null);
-    return res.blob();
+    const route = `/comments/${encodeURIComponent(commentId)}/${path}`;
+    return (await this.picture(route)) ?? (await this.send('GET', this.withKey(route), null)).blob();
   }
 }

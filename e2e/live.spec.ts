@@ -2,7 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { commentMode, commentOn, createReviewLink, DASHBOARD, DEV_EMAIL, openThread, showPanel, signInDashboard, joinAsGuest } from './helpers';
 
 // The dashboard and the widget keep each other up to date without a reload: at once on
-// coming back to the tab, and every 15 seconds while the page stays on screen.
+// coming back to the tab (unless it was refreshed just now), and every 15 seconds while the page stays on screen.
 
 let member: BrowserContext;
 let reviewUrl: string;
@@ -17,14 +17,14 @@ test.afterAll(async () => {
   await member.close();
 });
 
-/** Playwright's pages all count as visible and focused, so coming back is signalled by hand. */
+/** Playwright's pages all count as visible and focused, so coming back is signalled by hand, once what is on screen is no longer fresh. */
 async function comeBack(page: Page): Promise<void> {
-  await page.waitForTimeout(1100);
+  await page.waitForTimeout(15_100);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 }
 
 test('a comment appears in the open dashboard, and what the team does there appears on the site', async ({ browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const site = await guest.newPage();
   await site.goto(reviewUrl);

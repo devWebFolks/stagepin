@@ -42,6 +42,18 @@ describe('supabaseStore', () => {
     expect(obj?.contentType).toBe('image/webp');
   });
 
+  it('signs links in one request and leaves out what is missing', async () => {
+    const signed = [
+      { path: 'p/1.png', signedURL: '/object/sign/b/p/1.png?token=t', error: null },
+      { path: 'p/2.png', signedURL: null, error: 'Either the object does not exist or you do not have access to it' },
+    ];
+    const { fn, calls } = fakeFetch(() => Response.json(signed));
+    const links = await supabaseStore('https://abc.supabase.co', 'k', 'b', fn).links(['p/1.png', 'p/2.png'], 600);
+    expect(calls[0]!.url).toBe('https://abc.supabase.co/storage/v1/object/sign/b');
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ expiresIn: 600, paths: ['p/1.png', 'p/2.png'] });
+    expect([...links]).toEqual([['p/1.png', 'https://abc.supabase.co/storage/v1/object/sign/b/p/1.png?token=t']]);
+  });
+
   it('deletes keys in one request and fails loudly on errors', async () => {
     const { fn, calls } = fakeFetch(() => new Response('[]'));
     await supabaseStore('https://abc.supabase.co', 'k', 'b', fn).delete(['p/1.png', 'p/2.png']);

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 // By package name: the test server runs this file as it is, and Node needs a full path otherwise.
 import { MAX_IMAGES } from '@stagepin/shared/attachments';
+import { MAX_IMAGE_LINKS } from '@stagepin/shared/image-links';
 import { MAX_MENTIONS } from '@stagepin/shared/mentions';
 import { isWebUrl } from '@stagepin/shared/links';
 import type { Anchor } from './anchor/types';
@@ -121,6 +122,9 @@ export const SCREENSHOT_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
 export const SCREENSHOT_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' } as const;
 export const SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;
 export type UploadResponse = { screenshotPath: string };
+
+/** The pictures to give links for, by the paths of their own routes. */
+export const ImageLinksRequestSchema = z.object({ paths: z.array(z.string().max(200)).min(1).max(MAX_IMAGE_LINKS) });
 
 export const UpdateCommentSchema = z
   .object({

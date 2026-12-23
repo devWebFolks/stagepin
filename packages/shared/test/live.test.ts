@@ -33,9 +33,13 @@ describe('watchLive', () => {
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 
-  it('refreshes once, at once, on coming back to the tab', async () => {
+  it('refreshes once, at once, on coming back to a tab that is no longer fresh', async () => {
     hidden = true;
     await vi.advanceTimersByTimeAsync(5_000);
+    back();
+    expect(refresh).not.toHaveBeenCalled();
+    hidden = true;
+    await vi.advanceTimersByTimeAsync(20_000);
     back();
     await vi.advanceTimersByTimeAsync(0);
     expect(refresh).toHaveBeenCalledTimes(1);

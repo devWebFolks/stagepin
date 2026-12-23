@@ -3,6 +3,7 @@ import {
   BootRequestSchema,
   CreateInviteSchema,
   CreateCommentSchema,
+  ImageLinksRequestSchema,
   SCREENSHOT_MAX_BYTES,
   UpdateCommentSchema,
   type CreateReplyResponse,
@@ -51,7 +52,7 @@ import {
 } from '../comments';
 import { nowIso, sha256Hex } from '../crypto';
 import { deleteComments } from '../deletion';
-import { imagePosition, recentUploads, requireOwnUpload, sendImage, storeUpload, UPLOADS_PER_MINUTE } from '../uploads';
+import { imageLinks, imagePart, imagePosition, recentUploads, requireOwnUpload, sendImage, storeUpload, UPLOADS_PER_MINUTE } from '../uploads';
 import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
 import { clientIp, parse, readJson, setCors, type Ctx } from '../http';
@@ -447,6 +448,20 @@ widgetRoutes.post('/uploads', async (c) => {
   if (declared > SCREENSHOT_MAX_BYTES) throw new ApiFailure('validation', 'Images must be 5 MB or smaller');
   const screenshotPath = await storeUpload(c.env, project.id, author, await c.req.arrayBuffer());
   return c.json<UploadResponse>({ screenshotPath }, 201);
+});
+
+// Links for the pictures of a thread, by the paths of the two routes below, which stay for
+// when a link does not work.
+widgetRoutes.post('/image-links', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  const { paths } = parse(ImageLinksRequestSchema, await readJson(c));
+  const refs = paths.flatMap((path) => {
+    const [, comment, part] = /^\/comments\/([\w-]+)\/(.+)$/.exec(path) ?? [];
+    const position = imagePart(part ?? '');
+    return comment && position !== undefined ? [{ path, project: project.id, comment, position }] : [];
+  });
+  return c.json(await imageLinks(c.env, refs, 'projects.id = ?', [project.id]));
 });
 
 // Streams the image after the auth check. The bucket itself is private.

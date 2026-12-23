@@ -60,6 +60,7 @@ test('member signs in, sees the setup and creates a review link', async () => {
 });
 
 test('a new project shows the steps until the widget starts on its staging host', async () => {
+  test.setTimeout(60_000);
   const page = await member.newPage();
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('button', { name: 'New site' }).click();
@@ -82,7 +83,8 @@ test('a new project shows the steps until the widget starts on its staging host'
   const key = /data-project="([^"]+)"/.exec(await page.getByTestId('snippet').innerText())?.[1];
   const boot = await page.request.post(`${API}/v1/widget/boot`, { headers: { Origin: STAGING }, data: { projectKey: key } });
   expect(boot.status()).toBe(200);
-  await expect(page.getByText('No comments yet')).toBeVisible({ timeout: 15_000 });
+  // The page asks every 30 seconds.
+  await expect(page.getByText('No comments yet')).toBeVisible({ timeout: 35_000 });
   await expect(page.getByText('Not installed yet')).toHaveCount(0);
   await expect(page.getByTestId('snippet')).toHaveCount(0);
   await expect(actions).toHaveCount(2);
@@ -267,7 +269,7 @@ test('a member sets a profile; the site greets them by name and shows their avat
   await site.close();
 });
 
-test('Share opens ready: one link, there with the site, with nothing to reset', async () => {
+test('Share opens ready: one link, there with the site, its people loaded on reaching for the button', async () => {
   const page = await member.newPage();
   const asked: string[] = [];
   page.on('request', (r) => {
@@ -276,8 +278,9 @@ test('Share opens ready: one link, there with the site, with nothing to reset', 
   const loaded = page.waitForResponse((r) => r.url().endsWith('/team') && r.request().method() === 'GET');
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
+  await page.getByRole('button', { name: 'Share' }).hover();
   await loaded;
-  // From here on the API does not answer: the dialog shows what came with the page.
+  // From here on the API does not answer: the dialog shows what is there already.
   await page.route(/\/v1\/projects\/[^/]+\/(team|review-links)$/, () => undefined);
   const token = new URL(reviewUrl).searchParams.get('review')!;
   for (let i = 0; i < 2; i++) {

@@ -8,6 +8,7 @@
     "./anchor": "./src/anchor/index.ts",
     "./schemas": "./src/schemas.ts",
     "./context": "./src/context.ts",
+    "./image-links": "./src/image-links.ts",
     "./links": "./src/links.ts",
     "./live": "./src/live.ts",
     "./region": "./src/region.ts",

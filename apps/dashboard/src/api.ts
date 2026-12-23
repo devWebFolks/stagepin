@@ -1,7 +1,9 @@
 import { BRAND } from '@stagepin/shared/brand';
+import { imageLoader, type ImageLinksResponse } from '@stagepin/shared/image-links';
 import { inRegion } from '@stagepin/shared/region';
 import type { ApiError, ErrorCode } from '@stagepin/shared/schemas';
 import { forgetKept } from '@/lib/kept';
+import { forgetPictures, keepPicture, keptPicture } from '@/lib/pictures';
 
 export const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8787';
 export const WIDGET_URL = import.meta.env.VITE_WIDGET_URL ?? 'http://localhost:5174/review.js';
@@ -30,6 +32,7 @@ export function getSession(): string | null {
 
 export function setSession(token: string | null) {
   images.clear(); // they belong to whoever was signed in
+  forgetPictures();
   forgetKept();
   if (token) localStorage.setItem(SESSION_KEY, token);
   else localStorage.removeItem(SESSION_KEY);
@@ -109,11 +112,11 @@ const images = new Map<string, Promise<Blob>>();
 const MAX_IMAGES = 60;
 
 /**
- * Fetches an image with the session token. The image behind an address never changes, so the
+ * Loads an image the signed-in person may see. The image behind an address never changes, so the
  * list, the board and the open comment share one request for it.
  */
 export function apiBlob(path: string): Promise<Blob> {
-  const image = images.get(path) ?? fetchBlob(path);
+  const image = images.get(path) ?? findBlob(path);
   images.delete(path);
   images.set(path, image);
   image.catch(() => images.get(path) === image && images.delete(path)); // the next one tries again
@@ -122,6 +125,20 @@ export function apiBlob(path: string): Promise<Blob> {
   return image;
 }
 
+// Not through api(): it changes nothing, so it must not count as a write.
+const picture = imageLoader((paths) => call<ImageLinksResponse>('POST', '/projects/image-links', { paths }));
+
+async function findBlob(path: string): Promise<Blob> {
+  const kept = await keptPicture(path);
+  if (kept) return kept;
+  const session = getSession();
+  const blob = (await picture(path)) ?? (await fetchBlob(path));
+  // An answer that comes after signing out is not for the next person.
+  if (session === getSession()) keepPicture(path, blob);
+  return blob;
+}
+
+/** Through the API, for when there is no link to the picture. */
 async function fetchBlob(path: string): Promise<Blob> {
   const session = getSession();
   let res: Response;

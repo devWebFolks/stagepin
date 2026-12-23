@@ -25,6 +25,7 @@ import { copyText } from '@/lib/copy';
 import { errorText } from '@/lib/errors';
 import { useKept } from '@/lib/kept';
 import { useLive } from '@/lib/live';
+import { useSites } from '@/lib/sites';
 import { formatDay, formatRelative } from '@/lib/format';
 
 /**
@@ -150,6 +151,7 @@ function Members({
   team: ProjectTeamResponse;
   onChange: (t: ProjectTeamResponse) => void;
 }) {
+  const { reload } = useSites();
   const [removing, setRemoving] = useState<ProjectMemberDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
   const owner = project.role === 'owner';
@@ -161,6 +163,7 @@ function Members({
       if (member.me) {
         await api('DELETE', `/projects/${project.id}/members/${member.userId}`);
         toast.success(`You left ${project.name}`);
+        await reload(); // the list still has the site
         navigate('/projects');
         return;
       }
