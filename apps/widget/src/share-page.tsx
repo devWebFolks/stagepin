@@ -2,7 +2,7 @@
 // Loaded when the bar with its Share button appears, so the main bundle does not carry it.
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { CreateInviteResponse, ProjectTeamResponse, ViewerDTO } from '@stagepin/shared/schemas';
+import type { ProjectTeamResponse, ViewerDTO } from '@stagepin/shared/schemas';
 import { Avatar, ViewerAvatar, viewerName } from './avatar';
 import { errorMessage, exactTime, relativeTime } from './util';
 
@@ -30,6 +30,9 @@ const CSS = `
 .person .author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person .time { font-size: 12px; }
 .modal p.access { margin: 0 0 8px; }
+.team-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.modal .team-head h3 { margin: 0; }
+.team-head .btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
 .team-list { display: flex; flex-direction: column; gap: 12px; max-height: 208px; overflow-y: auto; margin: 16px 0 0; padding: 0; list-style: none; }
 .team-list li { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .team-list .avatar { flex: none; }
@@ -38,7 +41,6 @@ const CSS = `
 .team-list .time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag { flex: none; padding: 1px 8px; border-radius: 999px; background: #f3f4f6; color: #374151; font-size: 12px; line-height: 18px; }
 .tag.owner { background: var(--accent-soft); color: var(--accent); }
-.modal p.sent { margin: 0 0 8px; font-size: 13px; }
 `;
 
 type CopyRowProps = { label: string; value: string | null; action: string; primary?: boolean; placeholder?: string };
@@ -77,13 +79,10 @@ let loading: { who: string; team: Promise<ProjectTeamResponse> } | null = null;
 
 function loadTeam(ask: Ask, who: string): Promise<ProjectTeamResponse> {
   if (loading?.who === who) return loading.team;
-  const before = known;
   const request = {
     who,
     team: ask<ProjectTeamResponse>('GET', '/team')
       .then((team) => {
-        // An invite sent meanwhile brought a newer list.
-        if (known !== before && known?.who === who) return known.team;
         known = { who, team };
         return team;
       })
@@ -95,15 +94,16 @@ function loadTeam(ask: Ask, who: string): Promise<ProjectTeamResponse> {
   return request.team;
 }
 
-/** Invites by email, and the people on the project. */
+/** The site in the dashboard with its Share open, which invites by email. Only there can people be invited: this site's scripts can read the widget's token. */
+function invitePage(token: string): string {
+  const { pid } = JSON.parse(atob((token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/'))) as { pid: string };
+  return `${__DASHBOARD_URL__.replace(/\/$/, '')}/projects/${pid}/links`;
+}
+
+/** The people on the project, and the way to invite more. */
 function Team({ ask, who }: { ask: Ask; who: string }) {
   const [team, setTeam] = useState(known?.who === who ? known.team : null);
-  const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** The last invite; with a link when the mail did not go out. */
-  const [sent, setSent] = useState<{ email: string; url: string | null } | null>(null);
-  const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     // Someone may have joined since: checked behind the list that is already there.
@@ -112,62 +112,19 @@ function Team({ ask, who }: { ask: Ask; who: string }) {
       .catch((err) => team || setError(errorMessage(err, 'Could not load the team')));
   }, []);
 
-  const invite = async (e: Event) => {
-    e.preventDefault();
-    const to = email.trim();
-    if (busy || !to) return;
-    setBusy(true);
-    setError(null);
-    setSent(null);
-    try {
-      const res = await ask<CreateInviteResponse>('POST', '/team/invites', { email: to });
-      known = { who, team: res.team };
-      setTeam(res.team);
-      setSent({ email: to, url: res.emailed ? null : res.invite.url });
-      setEmail('');
-    } catch (err) {
-      setError(errorMessage(err, 'Could not send the invite. Try again.'));
-      input.current?.focus();
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <>
-      <form onSubmit={invite}>
-        <label class="field">
-          Invite to the team
-          <span class="copy-row">
-            <input
-              ref={input}
-              type="email"
-              required
-              autocomplete="off"
-              maxLength={320}
-              placeholder="name@company.com"
-              value={email}
-              onInput={(e) => setEmail(e.currentTarget.value)}
-            />
-            <button type="submit" class="btn primary" disabled={busy || !email.trim()}>
-              {busy ? 'Inviting…' : 'Invite'}
-            </button>
-          </span>
-        </label>
-      </form>
+      <div class="team-head">
+        <h3>Team</h3>
+        <a class="btn" href={invitePage(who)} target="_blank" rel="noopener" aria-label="Invite to the team, opens Stagepin in a new tab">
+          Invite
+        </a>
+      </div>
       {error && (
         <p class="error" role="alert">
           {error}
         </p>
       )}
-      <div role="status">
-        {sent && (
-          <p class="sent">
-            {sent.url ? `The email to ${sent.email} did not go out. Send them this link yourself. It works once, for 7 days.` : `Invite sent to ${sent.email}`}
-          </p>
-        )}
-      </div>
-      {sent?.url && <CopyRow label="Invite link" value={sent.url} action="Copy invite" />}
       {team && (
         <ul class="team-list" aria-label="Team" tabIndex={0}>
           {team.members.map((m) => (

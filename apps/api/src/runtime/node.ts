@@ -40,6 +40,7 @@ const env: Env = {
   RESEND_API_KEY: process.env.RESEND_API_KEY ?? '',
   EMAIL_FROM: 'Stagepin <login@example.com>',
   CRON_SECRET: process.env.CRON_SECRET ?? 'dev-cron-secret',
+  NOTICES_PER_DAY: Number(process.env.NOTICES_PER_DAY) || undefined,
   TEST_LOGIN_EMAIL: process.env.TEST_LOGIN_EMAIL,
   TEST_LOGIN_PASSWORD: process.env.TEST_LOGIN_PASSWORD,
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,

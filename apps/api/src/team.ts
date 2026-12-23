@@ -3,6 +3,7 @@ import type { CreateInviteResponse, ProjectInviteDTO, ProjectMemberDTO, ProjectT
 import { decryptText, encryptText, isoIn, nowIso, randomToken, sha256Hex } from './crypto';
 import type { Env } from './env';
 import { ApiFailure } from './errors';
+import { reserveNotice } from './limits';
 import { sendMail } from './mail';
 import { oneLine } from './people';
 import { avatarPath, memberName } from './profile';
@@ -134,6 +135,7 @@ export async function createInvite(
   if (email) {
     const inviterName = members.find((m) => m.me)?.name ?? BRAND.name;
     try {
+      if (!(await reserveNotice(env, project.id))) throw new Error('daily mail limit reached');
       await sendMail(env, { to: [email], ...inviteMail({ projectName: project.name, inviterName, url }) });
       emailed = true;
     } catch (error) {

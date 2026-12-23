@@ -209,7 +209,7 @@ dashboardRoutes.post('/widget/member-token', async (c) => {
   if (!sitesIncludeHost(project.allowedHosts, new URL(input.origin).hostname)) {
     throw new ApiFailure('host_not_allowed', 'That site is not a staging host of the project');
   }
-  return c.json<MemberTokenResponse>(await memberSession(c.env, user.userId, project.id));
+  return c.json<MemberTokenResponse>(await memberSession(c.env, user.userId, project.id, user.sessionId));
 });
 
 dashboardRoutes.get('/projects/:id/comments', async (c) => {

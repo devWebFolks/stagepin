@@ -2,7 +2,7 @@ import { BRAND } from '@stagepin/shared/brand';
 import { isWebUrl, siteLink } from '@stagepin/shared/links';
 import { COMMENT_LINKS_LABEL, PROJECT_LINK_LABEL, siteAddress, sitesMatchUrl, type ProjectDTO, type SiteOrigins } from '@stagepin/shared/schemas';
 import { decryptText, encryptText, isoIn, nowIso, randomToken, sha256Hex } from './crypto';
-import type { Env, Project } from './env';
+import type { Env, Project, SessionUser } from './env';
 
 /** Long enough for a slow staging site to load the widget. */
 export const SITE_CODE_TTL_MS = 60 * 1000;
@@ -88,20 +88,20 @@ export async function linkTarget(env: Env, project: Project, urlEnc: string | nu
 }
 
 /** A code that signs the member in to the widget on that host, once. */
-export async function issueSiteCode(env: Env, userId: string, projectId: string, host: string): Promise<string> {
+export async function issueSiteCode(env: Env, user: SessionUser, projectId: string, host: string): Promise<string> {
   const code = randomToken();
-  await env.DB.prepare('INSERT INTO site_codes (code_hash, user_id, project_id, host, expires_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(await sha256Hex(code), userId, projectId, host, isoIn(SITE_CODE_TTL_MS))
+  await env.DB.prepare('INSERT INTO site_codes (code_hash, user_id, session_id, project_id, host, expires_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(await sha256Hex(code), user.userId, user.sessionId, projectId, host, isoIn(SITE_CODE_TTL_MS))
     .run();
   return code;
 }
 
 /** Uses a code up and returns whose it was; null when it is unknown, used, late or for another site. */
-export async function takeSiteCode(env: Env, code: string, projectId: string, host: string): Promise<string | null> {
+export async function takeSiteCode(env: Env, code: string, projectId: string, host: string): Promise<{ userId: string; sessionId: string } | null> {
   const row = await env.DB.prepare(
-    'DELETE FROM site_codes WHERE code_hash = ? AND project_id = ? AND host = ? AND expires_at > ? RETURNING user_id',
+    'DELETE FROM site_codes WHERE code_hash = ? AND project_id = ? AND host = ? AND expires_at > ? RETURNING user_id, session_id',
   )
     .bind(await sha256Hex(code), projectId, host, nowIso())
-    .first<{ user_id: string }>();
-  return row?.user_id ?? null;
+    .first<{ user_id: string; session_id: string | null }>();
+  return row?.session_id ? { userId: row.user_id, sessionId: row.session_id } : null;
 }

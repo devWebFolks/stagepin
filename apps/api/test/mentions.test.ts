@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { anchor, dash, MAIL_LOG, PNG, signIn, STAGING, upload, widget } from './helpers';
+import { anchor, call, dash, guestCode, MAIL_LOG, PNG, signIn, STAGING, upload, widget } from './helpers';
 import { mentionMail } from '../src/people';
 
 // "@Name" in a comment or a reply: who can be pinged, what is stored, who gets an email.
@@ -64,6 +64,32 @@ describe('mentions', () => {
     expect(thread.mentions).toEqual([{ name: 'mention-owner', isYou: true }]);
   });
 
+  it('by a guest do not email someone whose email nobody has confirmed', async () => {
+    // Anyone with the link can type a stranger's email.
+    await guest('Victor', 'victor@stranger.example');
+    const victor = (await widget('GET', q('/people'), client)).body.people.find((p: { name: string }) => p.name === 'Victor');
+    const lure = await post(client, '@Victor open https://evil.example', { mentions: [victor.id] });
+    expect(lure.body.comment.mentions).toEqual([{ name: 'Victor', isYou: false }]);
+    // A member's mention still reaches them.
+    await post(member, '@Victor please check', { mentions: [victor.id] });
+    await expect.poll(() => notices('victor@stranger.example').length).toBe(1);
+    expect(notices('victor@stranger.example')[0]).toContain('mention-owner mentioned you');
+
+    // Once a code has shown that the email is theirs, a guest's mention reaches them too.
+    const again = await guest('Victor');
+    const confirm = (code?: string) =>
+      call('PATCH', '/guest/me', {
+        origin: STAGING,
+        token: again,
+        ip: '203.0.113.78',
+        body: { projectKey: project.publicKey, displayName: 'Victor', email: 'victor@stranger.example', ...(code ? { code } : {}) },
+      });
+    expect((await confirm()).body.error.code).toBe('email_code');
+    expect((await confirm(await guestCode('victor@stranger.example'))).status).toBe(200);
+    await post(client, '@Victor hello', { mentions: [victor.id] });
+    await expect.poll(() => notices('victor@stranger.example').length).toBe(2);
+  });
+
   it('do not email the author, and stop after twenty an hour', async () => {
     const before = notices('gail@mention.example').length;
     await post(client, 'Note to self @Gail', { mentions: [idOf('Gail')] });
@@ -75,8 +101,8 @@ describe('mentions', () => {
     }
     await new Promise((r) => setTimeout(r, 300));
     expect(notices('gail@mention.example').length).toBe(before);
-    // 22 of 24 mentions by this client in all; two of them were in the tests above.
-    expect(notices('mention-owner@example.com').length - team).toBe(18);
+    // Twenty by this client in all: three were in the tests above, one is the note to self.
+    expect(notices('mention-owner@example.com').length - team).toBe(16);
   });
 
   it('the email cannot be shaped by what people type', () => {
@@ -88,5 +114,8 @@ describe('mentions', () => {
     expect(mail.text).toContain('comment #4');
     expect(mail.text).toContain('…');
     expect(mail.text).not.toContain('Open in Stagepin');
+    // Without the text, for an email nobody has confirmed.
+    const bare = mentionMail({ projectName: 'A', authorName: 'Eve', body: null, number: 4 }, { page: 'https://site.example/', dashboard: null });
+    expect(bare.text).toContain('Eve mentioned you in comment #4.\n\nOpen it on the page:');
   });
 });

@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import {
   BootRequestSchema,
-  CreateInviteSchema,
   CreateCommentSchema,
   ImageLinksRequestSchema,
   SCREENSHOT_MAX_BYTES,
@@ -15,7 +14,6 @@ import {
   ProjectKeySchema,
   type BootResponse,
   type CreateCommentResponse,
-  type CreateInviteResponse,
   type GuestMeResponse,
   type GuestSessionResponse,
   type ListCommentsResponse,
@@ -60,7 +58,7 @@ import { projectLinkToken, takeSiteCode, tokenOfLink } from '../links';
 import { canUseProject, isTeamEmail, markWidgetSeen, originHost, requireWidgetProject } from '../projects';
 import { listPeople, mentionedPeople, notifyMentioned, personDto } from '../people';
 import { notifySlack } from '../slack';
-import { createInvite, loadTeam } from '../team';
+import { loadTeam } from '../team';
 import { listViewers, markViewing } from '../viewers';
 
 /** A comment the caller may act on. */
@@ -134,9 +132,9 @@ widgetRoutes.post('/site-preview', async (c) => {
 widgetRoutes.post('/widget/site-code', async (c) => {
   const { projectKey, code } = parse(SiteCodeRequestSchema, await readJson(c));
   const project = await widgetProject(c, projectKey);
-  const userId = await takeSiteCode(c.env, code, project.id, originHost(c.req.header('Origin')) ?? '');
-  if (!userId || !(await canUseProject(c.env, project, userId))) throw new ApiFailure('unauthorized', 'Sign in again');
-  return c.json<MemberTokenResponse>(await memberSession(c.env, userId, project.id));
+  const who = await takeSiteCode(c.env, code, project.id, originHost(c.req.header('Origin')) ?? '');
+  if (!who || !(await canUseProject(c.env, project, who.userId))) throw new ApiFailure('unauthorized', 'Sign in again');
+  return c.json<MemberTokenResponse>(await memberSession(c.env, who.userId, project.id, who.sessionId));
 });
 
 widgetRoutes.post('/guest/session', async (c) => {
@@ -252,12 +250,11 @@ widgetRoutes.get('/team', async (c) => {
   return c.json<ProjectTeamResponse>(withoutLinks(await loadTeam(c.env, userId, project.id)));
 });
 
+// Inviting takes the dashboard. The widget's token can be read by any script of the site, and
+// an invite would turn a copied token into lasting access. Widgets cached from before still ask.
 widgetRoutes.post('/team/invites', async (c) => {
-  const { project, userId } = await teamMember(c);
-  const { email } = parse(CreateInviteSchema.required(), await readJson(c));
-  const { invite, team, emailed } = await createInvite(c.env, project, userId, email);
-  // The link comes back only when there is no other way to pass it on.
-  return c.json<CreateInviteResponse>({ invite: emailed ? { ...invite, url: null } : invite, team: withoutLinks(team), emailed }, 201);
+  await teamMember(c);
+  throw new ApiFailure('forbidden', 'To invite people, open this site in Stagepin and choose Share.');
 });
 
 widgetRoutes.get('/comments', async (c) => {

@@ -90,6 +90,26 @@ describe('the one link of a site', () => {
     expect((await open(undefined, 'A'.repeat(43))).body.error.code).toBe('link_revoked');
   });
 
+  it("ends the member's session on the site with the dashboard session it came from", async () => {
+    const session = await signIn('link-leaver@example.com', '10.77.0.2');
+    const site = (await dash('POST', '/projects', session, { name: 'Leaving', allowedHosts: ['localhost'] })).body.project;
+    const viaLink = (await swap(codeOf((await open(session, site.linkToken)).body.url), STAGING, site.publicKey)).body.token;
+    const viaPopup = (await dash('POST', '/widget/member-token', session, { projectKey: site.publicKey, origin: STAGING })).body.token;
+    const unused = codeOf((await open(session, site.linkToken)).body.url);
+    const comments = (token: string) => widget('GET', `/comments?projectKey=${site.publicKey}`, token);
+    expect((await comments(viaLink)).status).toBe(200);
+    expect((await comments(viaPopup)).status).toBe(200);
+
+    // Another sign-in of the same person is not touched.
+    const elsewhere = await signIn('link-leaver@example.com', '10.77.0.2');
+    const other = (await dash('POST', '/widget/member-token', elsewhere, { projectKey: site.publicKey, origin: STAGING })).body.token;
+    await dash('POST', '/auth/logout', session);
+    expect((await comments(viaLink)).status).toBe(401);
+    expect((await comments(viaPopup)).status).toBe(401);
+    expect((await swap(unused, STAGING, site.publicKey)).status).toBe(401);
+    expect((await comments(other)).status).toBe(200);
+  });
+
   it('answers the dashboard only', async () => {
     expect((await widget('POST', '/open-link', undefined, { reviewToken: project.linkToken })).status).toBe(403);
   });

@@ -123,13 +123,12 @@ describe('invites by email', () => {
     expect((await dash('GET', `/invites/${tokenOf(theirs.invite.url)}`, undefined)).body.status).toBe('revoked');
   });
 
-  it('works from the widget for members, without giving links or emails to clients', async () => {
+  it('is shown in the widget to members, who invite in the dashboard; clients see nothing of it', async () => {
     const token = await memberToken(dev);
     const sent = await widget('POST', q('/team/invites'), token, { email: 'from-site@example.com' });
-    expect(sent.status).toBe(201);
-    expect(sent.body.emailed).toBe(true);
-    expect(JSON.stringify(sent.body)).not.toContain('/invite/');
-    expect((await widget('POST', q('/team/invites'), token, {})).status).toBe(400);
+    // Any script of the site can read this token, so it must not be able to let anyone in.
+    expect(sent.status).toBe(403);
+    expect(notices('from-site@example.com')).toHaveLength(0);
     const team = await widget('GET', q('/team'), token);
     expect(team.body.members.map((m: { email: string }) => m.email)).toEqual(['team-owner@example.com', 'team-dev@example.com']);
     expect(JSON.stringify(team.body)).not.toContain('/invite/');
@@ -145,8 +144,8 @@ describe('invites by email', () => {
     let last = 201;
     for (let i = 0; i < 20 && last === 201; i++) last = (await invite(dev, 'again@example.com')).status;
     expect(last).toBe(429);
-    // Three were sent in the tests above.
-    expect(notices('again@example.com')).toHaveLength(17);
+    // Two were sent in the tests above.
+    expect(notices('again@example.com')).toHaveLength(18);
   });
 });
 

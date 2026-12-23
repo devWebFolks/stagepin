@@ -12,7 +12,7 @@ import {
 import { loadProfile, memberName } from '../profile';
 import { bearerToken, requireSession, SESSION_TTL_MS } from '../auth';
 import { isoIn, nowIso, passwordMatches, randomToken, sha256Hex } from '../crypto';
-import { issueCode, PER_IP_PER_HOUR, takeCode } from '../email-codes';
+import { countAttempt, forgetAttempt, issueCode, takeCode } from '../email-codes';
 import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
 import { clientIp, joinUrl, parse, readJson } from '../http';
@@ -67,7 +67,9 @@ authRoutes.post('/auth/magic-link', async (c) => {
 authRoutes.post('/auth/code', async (c) => {
   const input = parse(LoginCodeSchema, await readJson(c));
   const email = input.email.toLowerCase();
+  const attempt = await countAttempt(c.env, `code:${email}`, clientIp(c));
   if (!(await takeCode(c.env, email, input.code))) throw new ApiFailure('unauthorized', 'That code is wrong or has expired');
+  await forgetAttempt(c.env, attempt);
   return c.json<PasswordLoginResponse>({ session: await openSession(c.env, email) });
 });
 
@@ -103,8 +105,8 @@ authRoutes.post('/auth/verify', async (c) => {
 /**
  * Shared test login: one email + password from Supabase secrets, so the team can sign in
  * while sign-in mail only reaches one address. Off unless both secrets are set. Failed
- * attempts are logged in login_tokens (already used, never valid) and share the per-IP
- * limit with magic-link requests.
+ * attempts stay in login_tokens (already used, never valid) and share the per-IP limit with
+ * magic-link requests.
  */
 authRoutes.post('/auth/password', async (c) => {
   const expectedEmail = c.env.TEST_LOGIN_EMAIL?.trim().toLowerCase();
@@ -113,27 +115,12 @@ authRoutes.post('/auth/password', async (c) => {
 
   const input = parse(PasswordLoginSchema, await readJson(c));
   const email = input.email.toLowerCase();
-  const ip = clientIp(c);
-  const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-
-  const counts = await c.env.DB.prepare('SELECT COUNT(*) AS by_ip FROM login_tokens WHERE request_ip = ?1 AND created_at > ?2')
-    .bind(ip, hourAgo)
-    .first<{ by_ip: number }>();
-  if ((counts?.by_ip ?? 0) >= PER_IP_PER_HOUR) {
-    throw new ApiFailure('rate_limited', 'Too many sign-in attempts. Try again in an hour.');
-  }
+  const attempt = await countAttempt(c.env, `password:${email}`, clientIp(c));
 
   // Check the password even for a wrong email, so both fail in the same time.
   const passwordOk = await passwordMatches(input.password, expectedPassword);
-  if (email !== expectedEmail || !passwordOk) {
-    const now = nowIso();
-    await c.env.DB.prepare(
-      'INSERT INTO login_tokens (id, email, token_hash, expires_at, used_at, request_ip) VALUES (?, ?, ?, ?, ?, ?)',
-    )
-      .bind(crypto.randomUUID(), `password:${email}`, await sha256Hex(randomToken()), now, now, ip)
-      .run();
-    throw new ApiFailure('unauthorized', 'Wrong email or password');
-  }
+  if (email !== expectedEmail || !passwordOk) throw new ApiFailure('unauthorized', 'Wrong email or password');
+  await forgetAttempt(c.env, attempt);
 
   return c.json<PasswordLoginResponse>({ session: await openSession(c.env, email) });
 });

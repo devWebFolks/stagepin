@@ -42,6 +42,12 @@ describe('password sign-in', () => {
     expect(blocked.status).toBe(429);
   });
 
+  it('counts attempts sent at the same moment', async () => {
+    const answers = await Promise.all(Array.from({ length: 60 }, (_, i) => login({ email: EMAIL, password: `burst-${i}` }, '10.9.0.6')));
+    expect(answers.filter((r) => r.status === 401)).toHaveLength(20);
+    expect(answers.filter((r) => r.status === 429)).toHaveLength(40);
+  });
+
   it('is only open to the dashboard origin', async () => {
     const res = await call('POST', '/auth/password', {
       origin: 'http://evil.example',

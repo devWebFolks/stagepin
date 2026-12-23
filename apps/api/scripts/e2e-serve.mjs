@@ -38,6 +38,8 @@ const child = spawn(process.execPath, [outfile], {
     JWT_SECRET: 'test-secret-test-secret-test-secret-0123456789',
     CRON_SECRET: 'test-cron-secret',
     RESEND_API_KEY: '',
+    // The test files share one database and together send more than a day's worth.
+    NOTICES_PER_DAY: '1000',
     // Shared test login used by test/password-login.test.ts.
     TEST_LOGIN_EMAIL: 'Team@Example.com',
     TEST_LOGIN_PASSWORD: 'correct horse battery staple',

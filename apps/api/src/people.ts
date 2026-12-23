@@ -4,12 +4,21 @@ import type { PersonDTO } from '@stagepin/shared/schemas';
 import type { Author } from './comments';
 import { decryptText } from './crypto';
 import type { Env, Project } from './env';
+import { reserveNotice } from './limits';
 import { teamPageLink } from './links';
 import { sendMail } from './mail';
 import { avatarPath, memberName } from './profile';
 
 /** Someone who can be pinged in a project. The email never leaves the API. */
-export type Person = { id: string; name: string; email: string; isMember: boolean; avatarUrl: string | null };
+export type Person = {
+  id: string;
+  name: string;
+  email: string;
+  isMember: boolean;
+  avatarUrl: string | null;
+  /** The email is shown to be theirs: always so for the team, for a client once they entered an emailed code. */
+  verified: boolean;
+};
 
 const MAX_PEOPLE = 200;
 const EXCERPT = 500;
@@ -19,24 +28,26 @@ export const PINGS_PER_HOUR = 20;
 /** The project's team first, then the clients who gave an email through one of its review links. */
 export async function listPeople(env: Env, project: Project): Promise<Person[]> {
   const { results } = await env.DB.prepare(
-    `SELECT u.id, u.email, u.display_name, u.avatar_updated_at, TRUE AS is_member
+    `SELECT u.id, u.email, u.display_name, u.avatar_updated_at, TRUE AS is_member, TRUE AS verified
        FROM users u
       WHERE u.id IN (SELECT user_id FROM workspace_members WHERE workspace_id = ?
                      UNION SELECT user_id FROM project_members WHERE project_id = ?)
      UNION ALL
-     SELECT cl.id, cl.email, cl.display_name, NULL, FALSE
+     SELECT cl.id, cl.email, cl.display_name, NULL, FALSE,
+            EXISTS (SELECT 1 FROM guests vg WHERE vg.client_id = cl.id AND vg.email_verified)
        FROM clients cl
       WHERE cl.id IN (SELECT client_id FROM guests WHERE project_id = ?)
       ORDER BY is_member DESC, display_name
       LIMIT ${MAX_PEOPLE}`,
   )
     .bind(project.workspaceId, project.id, project.id)
-    .all<{ id: string; email: string; display_name: string | null; avatar_updated_at: string | null; is_member: boolean }>();
+    .all<{ id: string; email: string; display_name: string | null; avatar_updated_at: string | null; is_member: boolean; verified: boolean }>();
   return results.map((r) => ({
     id: r.id,
     name: memberName(r.email, r.display_name),
     email: r.email,
     isMember: r.is_member,
+    verified: r.verified,
     avatarUrl: r.is_member ? avatarPath(r.id, r.avatar_updated_at) : null,
   }));
 }
@@ -71,16 +82,17 @@ type Ping = {
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 export function mentionMail(
-  ping: { projectName: string; authorName: string; body: string; number: number },
+  /** `body` is null when the text must stay out of the mail. */
+  ping: { projectName: string; authorName: string; body: string | null; number: number },
   links: { page: string; dashboard: string | null },
 ): { subject: string; text: string } {
   const author = oneLine(ping.authorName);
-  const body = oneLine(ping.body);
+  const body = oneLine(ping.body ?? '');
   const excerpt = body.length > EXCERPT ? `${body.slice(0, EXCERPT)}…` : body;
   return {
     subject: `${author} mentioned you in ${oneLine(ping.projectName)}`,
     text:
-      `${author} mentioned you in comment #${ping.number}:\n\n${excerpt}\n\nOpen it on the page:\n${links.page}\n` +
+      `${author} mentioned you in comment #${ping.number}${excerpt ? `:\n\n${excerpt}` : '.'}\n\nOpen it on the page:\n${links.page}\n` +
       (links.dashboard ? `\nOpen in ${BRAND.name}:\n${links.dashboard}\n` : '') +
       `\nYou get this email because ${author} mentioned you.\n`,
   };
@@ -108,10 +120,13 @@ async function recentPings(env: Env, author: Author): Promise<number> {
 
 async function deliver(env: Env, ping: Ping): Promise<void> {
   const me = 'userId' in ping.author ? ping.author.userId : ping.author.clientId;
-  const people = ping.people.filter((p) => p.id !== me);
+  // Anyone can type somebody else's email as a guest. Until a code has shown it is theirs, a
+  // guest cannot cause mail to it, and what a member writes stays on the site.
+  const people = ping.people.filter((p) => p.id !== me && (p.verified || 'userId' in ping.author));
   if (people.length === 0 || (await recentPings(env, ping.author)) > PINGS_PER_HOUR) return;
   for (const person of people) {
     try {
+      if (!(await reserveNotice(env, ping.project.id))) return console.error('[mention] daily mail limit reached');
       const page = new URL(ping.pageUrl);
       const token = person.isMember ? null : await reviewTokenOf(env, ping.project.id, person.id);
       if (token) page.searchParams.set('review', token);
@@ -121,7 +136,7 @@ async function deliver(env: Env, ping: Ping): Promise<void> {
         to: [person.email],
         // A client knows the agency, not the product.
         ...(person.isMember ? {} : { brand: CLIENT_BRAND.name }),
-        ...mentionMail({ ...ping, projectName: ping.project.name }, { page: person.isMember ? await teamPageLink(env, ping.project.id, page.toString()) : page.toString(), dashboard }),
+        ...mentionMail({ ...ping, body: person.verified ? ping.body : null, projectName: ping.project.name }, { page: person.isMember ? await teamPageLink(env, ping.project.id, page.toString()) : page.toString(), dashboard }),
       });
     } catch (error) {
       console.error('[mention] email failed', error);

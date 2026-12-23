@@ -1,7 +1,6 @@
 import { ApiFailure } from './errors';
 import type { MemberTokenResponse } from '@stagepin/shared/schemas';
 import { loadProfile, memberName } from './profile';
-import { canUseProject } from './projects';
 import { sha256Hex, signJwt, verifyJwt } from './crypto';
 import type { Env, Project, SessionUser, WidgetPrincipal } from './env';
 
@@ -21,15 +20,15 @@ function bearer(header: string | undefined): string | null {
 
 // ---- Widget JWTs ----
 
-export async function issueMemberToken(env: Env, userId: string, projectId: string): Promise<{ token: string; exp: number }> {
+export async function issueMemberToken(env: Env, userId: string, projectId: string, sessionId: string): Promise<{ token: string; exp: number }> {
   const iat = Math.floor(Date.now() / 1000);
   const exp = iat + MEMBER_TOKEN_TTL_MS / 1000;
-  return { token: await signJwt({ kind: 'member', sub: userId, pid: projectId, iat, exp }, secret(env)), exp };
+  return { token: await signJwt({ kind: 'member', sub: userId, pid: projectId, sid: sessionId, iat, exp }, secret(env)), exp };
 }
 
 /** What the widget keeps after a member signs in: the token, and the profile to greet them with. */
-export async function memberSession(env: Env, userId: string, projectId: string): Promise<MemberTokenResponse> {
-  const { token, exp } = await issueMemberToken(env, userId, projectId);
+export async function memberSession(env: Env, userId: string, projectId: string, sessionId: string): Promise<MemberTokenResponse> {
+  const { token, exp } = await issueMemberToken(env, userId, projectId, sessionId);
   const profile = await loadProfile(env, userId);
   return {
     token,
@@ -59,7 +58,19 @@ export async function authenticateWidget(env: Env, authorization: string | undef
   if (claims.pid !== project.id) throw new ApiFailure('forbidden', 'Token is for another project');
 
   if (claims.kind === 'member') {
-    if (!(await canUseProject(env, project, claims.sub))) throw new ApiFailure('forbidden', 'You have no access to this site');
+    // The token lies in the site's own storage, where the site's scripts can read it, so it ends
+    // with the dashboard session it came from: signing out there makes a copied one worthless.
+    const row =
+      typeof claims.sid === 'string' &&
+      (await env.DB.prepare(
+        `SELECT EXISTS (SELECT 1 FROM workspace_members WHERE workspace_id = ? AND user_id = sessions.user_id)
+             OR EXISTS (SELECT 1 FROM project_members WHERE project_id = ? AND user_id = sessions.user_id) AS allowed
+           FROM sessions WHERE id = ? AND user_id = ? AND expires_at > ?`,
+      )
+        .bind(project.workspaceId, project.id, claims.sid, claims.sub, new Date().toISOString())
+        .first<{ allowed: boolean }>());
+    if (!row) throw new ApiFailure('unauthorized', 'Sign in again');
+    if (!row.allowed) throw new ApiFailure('forbidden', 'You have no access to this site');
     return { kind: 'member', userId: claims.sub, projectId: project.id };
   }
 

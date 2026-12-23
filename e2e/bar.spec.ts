@@ -193,7 +193,7 @@ test('Share opens ready from the bar: the link is asked for once, the team is al
   await page.close();
 });
 
-test('in Share a member invites by email and sees the team; a client gets only the link', async ({ browser }) => {
+test('in Share a member sees the team and goes to the dashboard to invite; a client gets only the link', async ({ browser }) => {
   const page = await member.newPage();
   await page.goto('/plain/');
   await commentMode(page);
@@ -201,28 +201,15 @@ test('in Share a member invites by email and sees the team; a client gets only t
   const share = page.getByRole('dialog', { name: 'Share' });
   const team = share.getByRole('list', { name: 'Team' });
   await expect(team.getByRole('listitem').filter({ hasText: DEV_EMAIL })).toContainText('YouOwner');
-  await share.getByLabel('Invite to the team').fill('colleague@stagepin.local');
-  await share.getByRole('button', { name: 'Invite', exact: true }).click();
-  await expect(share.getByText('Invite sent to colleague@stagepin.local')).toBeVisible();
-  await expect(team.getByRole('listitem').filter({ hasText: 'colleague@stagepin.local' })).toContainText('Invited');
   await shot(page, 'widget-share-member');
 
-  await share.getByLabel('Invite to the team').fill(DEV_EMAIL);
-  await share.getByRole('button', { name: 'Invite', exact: true }).click();
-  await expect(share.getByRole('alert')).toHaveText('This person is already on the team');
+  // The widget's own token cannot invite: the button opens the site in the dashboard with Share open.
+  const [dashboard] = await Promise.all([member.waitForEvent('page'), share.getByRole('link', { name: /^Invite to the team/ }).click()]);
+  await expect(dashboard.getByRole('dialog', { name: /^Share/ }).getByLabel('Invite to the team')).toBeVisible();
+  await dashboard.close();
 
-  // No mail went out: the link is there to send by hand.
-  await page.route('**/v1/team/invites**', async (route) => {
-    if (route.request().method() !== 'POST') return route.continue();
-    const res = await route.fetch();
-    const body = await res.json();
-    await route.fulfill({ response: res, json: { ...body, emailed: false, invite: { ...body.invite, url: 'https://example.com/invite/abc' } } });
-  });
-  await share.getByLabel('Invite to the team').fill('nomail@stagepin.local');
-  await share.getByRole('button', { name: 'Invite', exact: true }).click();
-  await expect(share.getByRole('textbox', { name: 'Invite link' })).toHaveValue('https://example.com/invite/abc');
   await page.setViewportSize({ width: 320, height: 640 });
-  await shot(page, 'widget-share-unsent-320');
+  await shot(page, 'widget-share-member-320');
   const box = (await share.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(320);
@@ -237,7 +224,7 @@ test('in Share a member invites by email and sees the team; a client gets only t
   const simple = theirs.getByRole('dialog', { name: 'Share' });
   await expect(simple.getByText('Anyone with the link can see the comments and add their own. No account needed.', { exact: true })).toBeVisible();
   await expect(simple.getByRole('button', { name: 'Copy link' })).toBeEnabled();
-  await expect(simple.getByLabel('Invite to the team')).toHaveCount(0);
+  await expect(simple.getByRole('link', { name: /^Invite to the team/ })).toHaveCount(0);
   await expect(simple).not.toContainText('@');
   await shot(theirs, 'widget-share-client');
   await guest.close();

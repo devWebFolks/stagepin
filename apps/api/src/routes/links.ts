@@ -30,7 +30,7 @@ linkRoutes.post('/open-link', async (c) => {
 
   const user = await findSession(c.env, c.req.header('Authorization'));
   if (user && (await canUseProject(c.env, project, user.userId))) {
-    target.searchParams.set(BRAND.slug, await issueSiteCode(c.env, user.userId, project.id, target.hostname));
+    target.searchParams.set(BRAND.slug, await issueSiteCode(c.env, user, project.id, target.hostname));
   } else if (link.revoked_at) {
     throw new ApiFailure('link_revoked', 'This link no longer works');
   } else {
