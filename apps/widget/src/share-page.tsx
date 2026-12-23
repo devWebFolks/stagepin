@@ -22,56 +22,72 @@ export type ShareProps = {
 export type RenderShare = (box: HTMLElement | null, props: ShareProps) => void;
 
 const CSS = `
-.copy-row { display: flex; gap: 8px; margin-top: 4px; }
-.copy-row input { flex: 1; min-width: 0; margin-top: 0 !important; text-overflow: ellipsis; }
-.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.people li { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.person { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
-.person .author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.person .time { font-size: 12px; }
-.modal p.access { margin: 0 0 8px; }
-.team-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.modal .team-head h3 { margin: 0; }
-.team-head .btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
-.team-list { display: flex; flex-direction: column; gap: 12px; max-height: 208px; overflow-y: auto; margin: 16px 0 0; padding: 0; list-style: none; }
-.team-list li { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.team-list .avatar { flex: none; }
-.team-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.team-list .person { flex: 1; }
-.team-list .time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tag { flex: none; padding: 1px 8px; border-radius: 999px; background: #f3f4f6; color: #374151; font-size: 12px; line-height: 18px; }
-.tag.owner { background: var(--accent-soft); color: var(--accent); }
+/* In the dialog's header, left of its close button. */
+.modal { position: relative; }
+.copy-link { position: absolute; top: 4px; right: 48px; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--accent); font: inherit; font-size: 14px; font-weight: 500; }
+.copy-link:hover:not(:disabled) { background: var(--accent-soft); }
+.copy-link:disabled { opacity: 0.5; cursor: default; }
+.modal .by-hand { margin: 0 0 16px; }
+.by-hand input { text-overflow: ellipsis; }
+.access-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; }
+.modal .access-head h3 { margin: 0; }
+.access-head .btn { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.access { max-height: 220px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.access li { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.access .avatar, .access .globe { flex: none; width: 28px; height: 28px; }
+.access .globe { padding: 4px; box-sizing: border-box; }
+.access .pending { opacity: 0.5; }
+.access .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.access .role { flex: none; }
+.modal .guests { margin: 12px 0 4px; }
 `;
 
-type CopyRowProps = { label: string; value: string | null; action: string; primary?: boolean; placeholder?: string };
-
-/** A link to take along: the field selects itself, the button copies. */
-function CopyRow({ label, value, action, primary = false, placeholder = '' }: CopyRowProps) {
-  const input = useRef<HTMLInputElement>(null);
+/** Takes the link along. Without access to the clipboard the link appears, selected, to copy by hand. */
+function CopyLink({ link }: { link: string | null }) {
   const [copied, setCopied] = useState<string | null>(null);
-  const done = value !== null && copied === value;
+  const [byHand, setByHand] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const done = link !== null && copied === link;
+  useEffect(() => {
+    if (byHand) input.current?.focus();
+  }, [byHand]);
   const copy = async () => {
-    if (!value) return;
+    if (!link) return;
     try {
-      await navigator.clipboard.writeText(value);
-      setCopied(value);
+      await navigator.clipboard.writeText(link);
+      setCopied(link);
+      setByHand(false);
     } catch {
-      // No clipboard access on this site: leave the link selected for Ctrl/Cmd+C.
+      setByHand(true);
       input.current?.select();
     }
   };
   return (
-    <div class="field copy-row">
-      <input ref={input} type="text" readOnly aria-label={label} value={value ?? ''} placeholder={placeholder} onFocus={(e) => e.currentTarget.select()} />
-      <button type="button" class={primary ? 'btn primary' : 'btn'} disabled={!value} onClick={copy}>
-        {done ? 'Copied' : action}
+    <>
+      <button type="button" class="copy-link" disabled={!link} onClick={copy}>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          {done ? (
+            <path d="M20 6 9 17l-5-5" />
+          ) : (
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          )}
+        </svg>
+        {done ? 'Copied' : 'Copy link'}
       </button>
       <span class="visually-hidden" role="status">
         {done ? 'Link copied' : ''}
       </span>
-    </div>
+      {byHand && (
+        <label class="field by-hand">
+          Copy this link by hand
+          <input ref={input} type="text" readOnly value={link ?? ''} onFocus={(e) => e.currentTarget.select()} />
+        </label>
+      )}
+    </>
   );
 }
+
+const seen = (v: ViewerDTO) => (v.online ? 'here now' : relativeTime(v.seenAt));
 
 /** The team as last seen, so that the dialog opens with it. */
 let known: { who: string; team: ProjectTeamResponse } | null = null;
@@ -100,8 +116,19 @@ function invitePage(token: string): string {
   return `${__DASHBOARD_URL__.replace(/\/$/, '')}/projects/${pid}/links`;
 }
 
-/** The people on the project, and the way to invite more. */
-function Team({ ask, who }: { ask: Ask; who: string }) {
+const AnyoneRow = () => (
+  <li>
+    <svg class="globe" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20" />
+    </svg>
+    <span class="name">Anyone with the link</span>
+    <span class="role muted">can comment</span>
+  </li>
+);
+
+/** Who can open the site's comments, as in the dashboard's Share, and the way to invite more. */
+function Access({ ask, who, viewers }: { ask: Ask; who: string; viewers: ViewerDTO[] }) {
   const [team, setTeam] = useState(known?.who === who ? known.team : null);
   const [error, setError] = useState<string | null>(null);
 
@@ -114,82 +141,80 @@ function Team({ ask, who }: { ask: Ask; who: string }) {
 
   return (
     <>
-      <div class="team-head">
-        <h3>Team</h3>
-        <a class="btn" href={invitePage(who)} target="_blank" rel="noopener" aria-label="Invite to the team, opens Stagepin in a new tab">
+      <div class="access-head">
+        <h3>Who has access</h3>
+        <a class="btn" href={invitePage(who)} target="_blank" rel="noopener" aria-label="Invite people, opens Stagepin in a new tab">
           Invite
         </a>
       </div>
+      <ul class="access" aria-label="Who has access" tabIndex={0}>
+        <AnyoneRow />
+        {team?.members.map((m) => {
+          const viewer = viewers.find((v) => v.id === m.userId);
+          return (
+            <li key={m.userId} title={viewer ? `${m.email}, ${seen(viewer)}` : m.email}>
+              {viewer ? <ViewerAvatar viewer={viewer} /> : <Avatar name={m.name} src={m.avatarUrl} />}
+              <span class="name">
+                {m.name}
+                {m.me && <span class="muted"> (you)</span>}
+              </span>
+              <span class="role muted">{m.role}</span>
+            </li>
+          );
+        })}
+        {team?.invites.map((i) => (
+          <li key={i.id}>
+            <span class="pending">
+              <Avatar name={i.email} />
+            </span>
+            <span class="name" title={i.email}>
+              {i.email}
+            </span>
+            <span class="role muted">invited</span>
+          </li>
+        ))}
+      </ul>
       {error && (
         <p class="error" role="alert">
           {error}
         </p>
       )}
-      {team && (
-        <ul class="team-list" aria-label="Team" tabIndex={0}>
-          {team.members.map((m) => (
-            <li key={m.userId}>
-              <Avatar name={m.name} src={m.avatarUrl} />
-              <span class="person">
-                <span class="team-name">
-                  <span class="author">{m.name}</span>
-                  {m.me && <span class="tag">You</span>}
-                  {m.role === 'owner' && <span class="tag owner">Owner</span>}
-                </span>
-                <span class="time">{m.email}</span>
-              </span>
-            </li>
-          ))}
-          {team.invites.map((i) => (
-            <li key={i.id}>
-              <Avatar name={i.email ?? ''} />
-              <span class="person">
-                <span class="team-name">
-                  <span class="author">{i.email}</span>
-                  <span class="tag">Invited</span>
-                </span>
-                <span class="time">Has not joined yet</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
     </>
   );
 }
 
-/** The link that lets a client comment, and who has opened the site so far. */
+/** The link that lets a guest comment, who has access, and who has opened the site so far. */
 function Share({ ask, who, link, failed, viewers }: ShareProps) {
+  // The team is in the list of access already; a client sees everyone in one list.
+  const visitors = ask ? viewers.filter((v) => !v.isMember) : viewers;
   return (
     <>
-      {ask && (
-        <>
-          <Team ask={ask} who={who} />
-          <h3>Link to the site</h3>
-        </>
-      )}
-      <p class="access">Anyone with the link can see the comments and add their own. No account needed.</p>
-      <CopyRow label="Review link" value={link} action="Copy link" primary={!ask} placeholder={failed ? '' : 'Loading…'} />
+      <CopyLink link={link} />
       {failed && (
         <p class="error" role="alert">
           Could not get the link. Close this and try again.
         </p>
       )}
-      {viewers.length > 0 && (
+      {ask ? (
+        <Access ask={ask} who={who} viewers={viewers} />
+      ) : (
+        <ul class="access">
+          <AnyoneRow />
+        </ul>
+      )}
+      {visitors.length > 0 && (
         <>
-          <h3>Viewed by</h3>
-          <ul class="people" aria-label="Viewed by">
-            {viewers.map((v) => (
+          <h3 class="guests">{ask ? 'Guests' : 'Viewed by'}</h3>
+          <ul class="access" aria-label={ask ? 'Guests' : 'Viewed by'} tabIndex={0}>
+            {visitors.map((v) => (
               <li key={v.id}>
                 <ViewerAvatar viewer={v} />
-                <span class="person">
-                  <span class="author">
-                    {viewerName(v)}
-                    {v.isYou && ' (you)'}
-                  </span>
-                  <span class="time" title={exactTime(v.seenAt)}>
-                    {v.online ? 'Here now' : relativeTime(v.seenAt)}
-                  </span>
+                <span class="name">
+                  {viewerName(v)}
+                  {v.isYou && <span class="muted"> (you)</span>}
+                </span>
+                <span class="role muted" title={exactTime(v.seenAt)}>
+                  {seen(v)}
                 </span>
               </li>
             ))}

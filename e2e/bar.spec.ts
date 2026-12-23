@@ -129,10 +129,10 @@ test('people on the site see each other in the bar; Share copies a link that wor
   const people = page.getByRole('button', { name: /^Viewed by .*Boss \(here now\)/ });
   await expect(people).toBeVisible();
   await people.click();
-  const share = page.getByRole('dialog', { name: 'Share' });
-  await expect(share.getByRole('list', { name: 'Viewed by' })).toContainText('Boss');
+  const share = page.getByRole('dialog', { name: 'Share this site' });
+  await expect(share.getByRole('list', { name: 'Guests' })).toContainText('Boss');
   await expect(share).not.toContainText('boss@client.example');
-  await expect(share.getByText('Anyone with the link can see the comments and add their own. No account needed.', { exact: true })).toBeVisible();
+  await expect(share.getByRole('list', { name: 'Who has access' })).toContainText('Anyone with the linkcan comment');
   await share.getByRole('button', { name: 'Copy link' }).click();
   await expect(share.getByRole('button', { name: 'Copied' })).toBeVisible();
   const link = await page.evaluate(() => navigator.clipboard.readText());
@@ -151,6 +151,7 @@ test('people on the site see each other in the bar; Share copies a link that wor
 });
 
 test('Share opens ready from the bar: the link is asked for once a page, the team is already there', async () => {
+  await member.grantPermissions(['clipboard-read', 'clipboard-write']);
   const page = await member.newPage();
   await page.goto('/plain/');
   // As for someone who has just signed in: no link known yet.
@@ -173,13 +174,18 @@ test('Share opens ready from the bar: the link is asked for once a page, the tea
   await commentMode(page);
   await first;
   await page.route('**/v1/team?**', () => undefined); // no answer from here on
-  const share = page.getByRole('dialog', { name: 'Share' });
+  const share = page.getByRole('dialog', { name: 'Share this site' });
+  const copied = async () => {
+    await share.getByRole('button', { name: 'Copy link' }).click();
+    await expect(share.getByRole('button', { name: 'Copied' })).toBeVisible();
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
   let link = '';
   for (let i = 0; i < 2; i++) {
     await page.getByRole('button', { name: 'Share' }).click();
-    await expect(share.getByRole('textbox', { name: 'Review link' })).toHaveValue(/[?&]review=[A-Za-z0-9_-]{43}/);
-    await expect(share.getByRole('list', { name: 'Team' })).toContainText(DEV_EMAIL);
-    link = await share.getByRole('textbox', { name: 'Review link' }).inputValue();
+    await expect(share.getByRole('list', { name: 'Who has access' })).toContainText('owner');
+    link = await copied();
+    expect(link).toMatch(/[?&]review=[A-Za-z0-9_-]{43}/);
     await page.keyboard.press('Escape');
     await expect(share).toHaveCount(0);
   }
@@ -189,8 +195,7 @@ test('Share opens ready from the bar: the link is asked for once a page, the tea
   // Another page of the site asks again: the owner may have replaced the link since.
   await page.goto('/plain/pricing.html');
   await page.getByRole('button', { name: 'Share' }).click();
-  await expect(share.getByRole('textbox', { name: 'Review link' })).toHaveValue(/[?&]review=/);
-  const here = new URL(await share.getByRole('textbox', { name: 'Review link' }).inputValue());
+  const here = new URL(await copied());
   expect(here.searchParams.get('review')).toBe(new URL(link).searchParams.get('review'));
   expect(asked).toBe(2);
   await page.close();
@@ -201,13 +206,13 @@ test('in Share a member sees the team and goes to the dashboard to invite; a cli
   await page.goto('/plain/');
   await commentMode(page);
   await page.getByRole('button', { name: 'Share' }).click();
-  const share = page.getByRole('dialog', { name: 'Share' });
-  const team = share.getByRole('list', { name: 'Team' });
-  await expect(team.getByRole('listitem').filter({ hasText: DEV_EMAIL })).toContainText('YouOwner');
+  const share = page.getByRole('dialog', { name: 'Share this site' });
+  const people = share.getByRole('list', { name: 'Who has access' });
+  await expect(people.getByRole('listitem').filter({ hasText: '(you)' })).toContainText('owner');
   await shot(page, 'widget-share-member');
 
   // The widget's own token cannot invite: the button opens the site in the dashboard with Share open.
-  const [dashboard] = await Promise.all([member.waitForEvent('page'), share.getByRole('link', { name: /^Invite to the team/ }).click()]);
+  const [dashboard] = await Promise.all([member.waitForEvent('page'), share.getByRole('link', { name: /^Invite people/ }).click()]);
   await expect(dashboard.getByRole('dialog', { name: /^Share/ }).getByLabel('Emails to invite')).toBeVisible();
   await dashboard.close();
 
@@ -224,12 +229,19 @@ test('in Share a member sees the team and goes to the dashboard to invite; a cli
   await theirs.goto(reviewUrl);
   await joinAsGuest(theirs, 'Client', 'client@client.example');
   await theirs.getByRole('button', { name: 'Share' }).click();
-  const simple = theirs.getByRole('dialog', { name: 'Share' });
-  await expect(simple.getByText('Anyone with the link can see the comments and add their own. No account needed.', { exact: true })).toBeVisible();
+  const simple = theirs.getByRole('dialog', { name: 'Share this site' });
+  await expect(simple.getByText('Anyone with the link', { exact: true })).toBeVisible();
+  await expect(simple.getByRole('list', { name: 'Viewed by' })).toContainText('(you)');
   await expect(simple.getByRole('button', { name: 'Copy link' })).toBeEnabled();
-  await expect(simple.getByRole('link', { name: /^Invite to the team/ })).toHaveCount(0);
+  await expect(simple.getByRole('link', { name: /^Invite people/ })).toHaveCount(0);
   await expect(simple).not.toContainText('@');
   await shot(theirs, 'widget-share-client');
+  // No clipboard here: the link appears to be copied by hand.
+  await theirs.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
+  });
+  await simple.getByRole('button', { name: 'Copy link' }).click();
+  await expect(simple.getByLabel('Copy this link by hand')).toHaveValue(/[?&]review=/);
   await guest.close();
 });
 

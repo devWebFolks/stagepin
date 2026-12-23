@@ -87,7 +87,7 @@ export function ShareDialog({ onClose, ...props }: ShareProps & { onClose: () =>
     showShare(box.current, props).catch(() => setFailed(true));
   }, [props.viewers, props.link, props.failed]);
   return (
-    <Modal title="Share" onClose={onClose}>
+    <Modal title="Share this site" onClose={onClose}>
       <div ref={box} class="share" />
       <ErrorLine error={failed ? 'Could not open this. Close it and try again.' : null} />
     </Modal>
