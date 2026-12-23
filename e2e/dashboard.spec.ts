@@ -204,6 +204,14 @@ test('search, order and the view', async () => {
   await view.getByRole('button', { name: 'List' }).click();
   await expect(page.getByRole('row', { name: /Northwind Coffee/ })).toContainText('3 open comments');
   await shot('sites-list');
+  // The open comments are a link to them, and so is the setup that is left to do.
+  const row = (name: RegExp) => page.getByRole('row', { name });
+  await expect(row(/Lumen Health/).getByRole('link', { name: 'Finish setup' })).toBeVisible();
+  await row(/Northwind Coffee/).getByRole('link', { name: '3 open comments' }).click();
+  await expect(page.getByRole('heading', { name: 'Comments', exact: true })).toBeVisible();
+  await expect(page.getByRole('row', { name: /^Open comment/ })).toHaveCount(3);
+  await page.goBack();
+  await expect(page.getByRole('table')).toBeVisible();
   await page.reload();
   await expect(page.getByRole('table')).toBeVisible();
   await view.getByRole('button', { name: 'Grid' }).click();

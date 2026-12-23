@@ -8,7 +8,7 @@ import { AddIcon } from '@/components/add-icon';
 import { NewSiteDialog } from '@/components/new-site-dialog';
 import { AppLink } from '@/components/app-link';
 import { CardsSkeleton, EmptyState, ErrorText, PageHeader } from '@/components/page';
-import { SITE_GRID, SiteCard, SiteHost, SiteMarks, SiteStatus } from '@/components/site-card';
+import { ROW_LINK, SITE_GRID, SiteCard, SiteHost, SiteMarks, SiteStatus } from '@/components/site-card';
 import { DrawnPage, SitePreview } from '@/components/site-preview';
 import {
   AlertDialog,
@@ -32,6 +32,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { errorText } from '@/lib/errors';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { isInstalled, siteUrl } from '@/lib/install';
+import { cn } from '@/lib/utils';
 import { useSites } from '@/lib/sites';
 
 type View = 'grid' | 'list';
@@ -303,7 +304,7 @@ function SiteTable({ sites, menu }: { sites: ProjectDTO[]; menu: (site: ProjectD
                   <SitePreview site={site} className="aspect-[1200/630] h-8 flex-none rounded-md ring-1 ring-border" />
                   <AppLink
                     to={`/projects/${site.id}`}
-                    className="max-w-64 truncate rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className={cn('max-w-64 truncate font-medium', ROW_LINK)}
                   >
                     {site.name}
                   </AppLink>
@@ -314,7 +315,14 @@ function SiteTable({ sites, menu }: { sites: ProjectDTO[]; menu: (site: ProjectD
                 <SiteHost site={site} />
               </TableCell>
               <TableCell className="text-muted-foreground">
-                <SiteStatus site={site} />
+                {/* What there is to do is a link to it: the open comments, or the setup. */}
+                {site.openComments > 0 || (site.role === 'owner' && !isInstalled(site)) ? (
+                  <AppLink to={`/projects/${site.id}`} className={ROW_LINK}>
+                    <SiteStatus site={site} />
+                  </AppLink>
+                ) : (
+                  <SiteStatus site={site} />
+                )}
               </TableCell>
               <TableCell className="text-muted-foreground" title={site.lastCommentAt ? formatDateTime(site.lastCommentAt) : undefined}>
                 {site.lastCommentAt ? formatRelative(site.lastCommentAt) : 'None'}

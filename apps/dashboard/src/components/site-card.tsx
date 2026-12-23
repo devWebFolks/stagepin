@@ -13,6 +13,9 @@ import { cn } from '@/lib/utils';
 
 const comments = (n: number) => `${n} open ${n === 1 ? 'comment' : 'comments'}`;
 
+/** A link in a row of the list of sites. */
+export const ROW_LINK = 'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50';
+
 /** Where the site stands, in one line: what is left to do comes first. */
 export function SiteStatus({ site }: { site: ProjectDTO }) {
   if (site.archivedAt) {
