@@ -1,7 +1,9 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { BASE, DASHBOARD, dash, PNG, signIn, STAGING, upload, widget } from './helpers';
+import { anchor, BASE, DASHBOARD, dash, PNG, signIn, STAGING, upload, widget } from './helpers';
 
-// The site card: a site with no og:image and no comment screenshot asks the widget for one.
+// The site card: a site with no og:image asks the widget for one screenshot of its home page, and keeps it.
 
 let owner: string;
 let project: { id: string; publicKey: string };
@@ -13,11 +15,13 @@ beforeAll(async () => {
   member = (await dash('POST', '/widget/member-token', owner, { projectKey: project.publicKey, origin: STAGING })).body.token;
 });
 
-const boot = async () => (await widget('POST', '/widget/boot', undefined, { projectKey: project.publicKey })).body;
+const boot = async (path = '/') =>
+  (await widget('POST', '/widget/boot', undefined, { projectKey: project.publicKey, pageUrl: STAGING + path })).body;
 
 describe('site preview', () => {
   it('is asked for until the widget sends one, and only the first one counts', async () => {
-    expect((await boot()).needsPreview).toBe(true);
+    expect((await boot('/about')).needsPreview).toBe(false);
+    expect((await boot('/?review=x')).needsPreview).toBe(true);
 
     const path = `/site-preview?projectKey=${project.publicKey}`;
     expect((await widget('POST', path, undefined, { screenshotPath: 'x' })).status).toBe(401);
@@ -36,5 +40,34 @@ describe('site preview', () => {
     const picture = await fetch(`${BASE}/v1/projects/${project.id}/preview`, { headers: { Authorization: `Bearer ${owner}`, Origin: DASHBOARD } });
     expect(picture.status).toBe(200);
     expect(picture.headers.get('Content-Type')).toContain('image/');
+  });
+
+  it("a comment's screenshot is not the picture of the site", async () => {
+    const site = (await dash('POST', '/projects', owner, { name: 'Commented', allowedHosts: ['localhost'] })).body.project;
+    const token = (await dash('POST', '/widget/member-token', owner, { projectKey: site.publicKey, origin: STAGING })).body.token;
+    const { screenshotPath } = (await upload(site.publicKey, token, PNG)).body;
+    const body = { projectKey: site.publicKey, pageUrl: `${STAGING}/`, body: 'Look', anchor, screenshotPath };
+    expect((await widget('POST', '/comments', token, body)).status).toBe(201);
+    const after = (await dash('GET', `/projects/${site.id}`, owner)).body.project;
+    expect(after).toMatchObject({ previewImageUrl: null, hasPreviewShot: false });
+    expect(after.previewCommentId).toBeUndefined();
+    const { needsPreview } = (await widget('POST', '/widget/boot', undefined, { projectKey: site.publicKey, pageUrl: `${STAGING}/` })).body;
+    expect(needsPreview).toBe(true);
+  });
+
+  it("the site's og:image is found along with the screenshot", async () => {
+    const page = createServer((_, res) => res.end('<head><meta property="og:image" content="https://cdn.example.com/og.png"></head>'));
+    await new Promise<void>((done) => page.listen(0, 'localhost', done));
+    const origin = `http://localhost:${(page.address() as AddressInfo).port}`;
+    try {
+      const site = (await dash('POST', '/projects', owner, { name: 'Shared', allowedHosts: [origin] })).body.project;
+      const token = (await dash('POST', '/widget/member-token', owner, { projectKey: site.publicKey, origin })).body.token;
+      const { screenshotPath } = (await upload(site.publicKey, token, PNG, 'image/png', origin)).body;
+      expect((await widget('POST', `/site-preview?projectKey=${site.publicKey}`, token, { screenshotPath }, origin)).status).toBe(200);
+      const after = (await dash('GET', `/projects/${site.id}`, owner)).body.project;
+      expect(after).toMatchObject({ previewImageUrl: 'https://cdn.example.com/og.png', hasPreviewShot: true });
+    } finally {
+      page.close();
+    }
   });
 });

@@ -46,12 +46,16 @@ async function addSite(name: string, host: string, look?: { title: string; colou
   );
   const picture = await canvas.screenshot();
   await canvas.close();
-  const upload = await member.request.post(`${API}/v1/uploads?projectKey=${project.publicKey}`, {
-    headers: { Origin: STAGING, Authorization: `Bearer ${widget}`, 'Content-Type': 'image/png' },
-    data: picture,
-  });
-  expect(upload.status()).toBe(201);
-  const { screenshotPath } = await upload.json();
+  const upload = async (): Promise<string> => {
+    const res = await member.request.post(`${API}/v1/uploads?projectKey=${project.publicKey}`, {
+      headers: { Origin: STAGING, Authorization: `Bearer ${widget}`, 'Content-Type': 'image/png' },
+      data: picture,
+    });
+    expect(res.status()).toBe(201);
+    return (await res.json()).screenshotPath;
+  };
+  await call('POST', `/site-preview?projectKey=${project.publicKey}`, { screenshotPath: await upload() }, STAGING, widget);
+  const screenshotPath = await upload();
   const fallback = { pageX: 1, pageY: 1, docWidth: 100, docHeight: 100 };
   for (let i = 0; i < look.comments; i++) {
     const body = {

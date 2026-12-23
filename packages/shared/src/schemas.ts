@@ -489,14 +489,9 @@ export type ProjectDTO = {
   /** Newest comment or reply by anyone, and by a guest. */
   lastCommentAt: string | null;
   lastGuestCommentAt: string | null;
-  /**
-   * The comment whose screenshot stands for the site: the newest, one from a wide screen
-   * first. Null when no comment has one, absent from an older API.
-   */
-  previewCommentId?: string | null;
-  /** The site's own sharing picture (og:image), read when the install is checked. */
+  /** The site's own sharing picture (og:image), read when the install is checked or the widget first runs. */
   previewImageUrl?: string | null;
-  /** A screenshot the widget took when it first started on the site; load it from /projects/:id/preview. */
+  /** The one screenshot the widget took of the top of the home page; load it from /projects/:id/preview. */
   hasPreviewShot?: boolean;
   /** The review token of the site's one link, for siteLink(). Null while archived or without an address. */
   linkToken?: string | null;

@@ -39,8 +39,16 @@ test('a host with a path keeps the widget to that path and the pages under it', 
   await expect(page.getByTestId('hosts')).toContainText('localhost/plain');
   await expect(page.getByTestId('hosts').getByText('localhost', { exact: true })).toHaveCount(0);
 
+  // It is the page the site opens on, so its one picture for the site card is taken here.
   const site = await member.newPage();
+  const picture = site.waitForResponse((r) => r.url().includes('/site-preview') && r.request().method() === 'POST', { timeout: 20_000 });
   await widgetSignIn(site, '/plain/');
+  expect((await picture).status()).toBe(200);
+  const sites = await member.newPage();
+  await sites.goto(`${DASHBOARD}/projects`);
+  await expect(sites.getByRole('article', { name: 'Plain fixture' }).locator('img')).toBeVisible();
+  if (process.env.SHOTS) await sites.screenshot({ path: `${process.env.SHOTS}/site-card-hero.png` });
+  await sites.close();
 
   // Another site on the same host: nothing starts there.
   const other = await member.newPage();

@@ -153,6 +153,7 @@ class Widget {
   async onNavigate(): Promise<void> {
     const session = this.session;
     if (!session) return;
+    this.needsPreview = false; // it was asked for on the home page
     const ticket = ++this.navigation;
     const comments = await this.loadComments(session);
     if (ticket !== this.navigation) return;
