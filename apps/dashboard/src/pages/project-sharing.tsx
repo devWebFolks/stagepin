@@ -276,7 +276,7 @@ export function Sharing({
                   onClick={() =>
                     setAsking({
                       title: 'Replace the link?',
-                      text: 'The old link stops working for everyone who has it, so send the new one to people who should keep access. Comments stay, and your team is not affected.',
+                      text: 'The old link stops working for everyone who has it. Comments stay, and your team is not affected.',
                       action: 'Replace link',
                       run: replaceLink,
                     })
