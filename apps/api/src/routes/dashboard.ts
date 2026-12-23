@@ -276,7 +276,7 @@ dashboardRoutes.get('/projects/:id/comments/:commentId', async (c) => {
 
 /** `/projects/<id>/preview`, or `/projects/<id>/comments/<id>/` and the picture's own part. */
 function imageRef(path: string): ImageRef | null {
-  const [, project, comment, part] = /^\/projects\/([\w-]+)\/(?:preview|comments\/([\w-]+)\/(.+))$/.exec(path) ?? [];
+  const [, project, comment, part] = /^\/projects\/([\w-]+)\/(?:preview(?:\/[\w-]+)?|comments\/([\w-]+)\/(.+))$/.exec(path) ?? [];
   if (!project) return null;
   if (!comment) return { path, project, comment: null, position: null };
   const position = imagePart(part ?? '');
@@ -292,8 +292,9 @@ dashboardRoutes.post('/projects/image-links', async (c) => {
   return c.json(await imageLinks(c.env, refs, ACCESS, [user.workspaceId, user.userId]));
 });
 
-// The screenshot the widget took for the site card.
-dashboardRoutes.get('/projects/:id/preview', async (c) => {
+// The screenshot the widget took for the site card. The name at the end only keeps a browser from
+// showing the one it kept from before.
+dashboardRoutes.get('/projects/:id/preview/:shot?', async (c) => {
   await siteSession(c);
   const projectId = param(c, 'id');
   const row = await c.env.DB.prepare('SELECT preview_shot_path FROM projects WHERE id = ?')

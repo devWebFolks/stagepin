@@ -304,7 +304,7 @@ function SiteTable({ sites, menu }: { sites: ProjectDTO[]; menu: (site: ProjectD
             <TableRow key={site.id}>
               <TableCell className="pl-4">
                 <span className="flex items-center gap-3">
-                  <SitePreview site={site} className="h-9 w-14 flex-none rounded-md ring-1 ring-border" />
+                  <SitePreview site={site} className="aspect-[1200/630] h-8 flex-none rounded-md ring-1 ring-border" />
                   <AppLink
                     to={`/projects/${site.id}`}
                     className="max-w-64 truncate rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -398,7 +398,7 @@ function FirstSite({ onCreate }: { onCreate: () => void }) {
   return (
     <div className="flex flex-col items-center gap-10 py-2 md:flex-row md:gap-0">
       <div className="w-full max-w-xs shrink-0 overflow-hidden rounded-2xl border-2 border-dashed bg-muted/40 md:w-80 md:max-w-none" aria-hidden="true">
-        <div className="relative aspect-[16/10] overflow-hidden border-b bg-accent">
+        <div className="relative aspect-[1200/630] overflow-hidden border-b bg-accent">
           <DrawnPage />
           <span className="absolute bottom-3 left-3 flex h-7 min-w-7 items-center justify-center rounded-full rounded-bl-sm bg-primary/50 px-2 text-xs font-semibold text-primary-foreground tabular-nums ring-2 ring-background">
             3

@@ -131,6 +131,33 @@ test('a card shows the picture of the site and where it stands', async () => {
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
 });
 
+test('a kept picture is not shown once the site has another one', async () => {
+  const asked: string[] = [];
+  const listen = (r: { url(): string; postData(): string | null }) => {
+    if (r.url().endsWith('/projects/image-links')) asked.push(...(JSON.parse(r.postData() ?? '{}').paths ?? []));
+  };
+  page.on('request', listen);
+  await page.reload();
+  await expect(card('Northwind Coffee').locator('img')).toBeVisible();
+  expect(asked).toEqual([]); // both come from the browser's own store
+  const list = /\/v1\/projects(\?.*)?$/;
+  await page.route(list, async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    for (const site of json.projects ?? []) if (site.name === 'Northwind Coffee') site.previewShot = 'a-later-one';
+    await route.fulfill({ response: res, json });
+  });
+  await page.reload();
+  await expect(card('Northwind Coffee').locator('img')).toBeVisible();
+  expect(asked).toEqual([expect.stringMatching(/\/preview\/a-later-one$/)]);
+  await page.unroute(list);
+  page.off('request', listen);
+  await page.reload();
+  // The shape of a sharing picture: 1200 x 630.
+  const box = (await card('Northwind Coffee').locator('img').boundingBox())!;
+  expect(box.width / box.height).toBeCloseTo(1200 / 630, 1);
+});
+
 test('search, order and the view', async () => {
   const search = page.getByRole('searchbox', { name: 'Search sites' });
   await search.fill('lumen-h');

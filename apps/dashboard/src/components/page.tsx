@@ -57,7 +57,7 @@ export function CardsSkeleton() {
     <div className={SITE_GRID} role="status" aria-label="Loading">
       {Array.from({ length: 4 }, (_, i) => (
         <div key={i} className="flex flex-col gap-3">
-          <Skeleton className="aspect-[16/10] w-full rounded-xl" />
+          <Skeleton className="aspect-[1200/630] w-full rounded-xl" />
           <Skeleton className="h-5 w-2/3" />
           <Skeleton className="h-4 w-1/2" />
         </div>

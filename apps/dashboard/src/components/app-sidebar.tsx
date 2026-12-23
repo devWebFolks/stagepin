@@ -184,7 +184,7 @@ function SiteNav({ id, tab }: { id: string; tab: SiteTab }) {
 function SiteBadge({ site }: { site: ProjectDTO }) {
   return (
     <>
-      <SitePreview site={site} className="h-9 w-12 flex-none rounded-md ring-1 ring-border" />
+      <SitePreview site={site} className="aspect-[1200/630] h-7 flex-none rounded-md ring-1 ring-border" />
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-sm font-medium text-foreground" title={site.name}>
           {site.name}

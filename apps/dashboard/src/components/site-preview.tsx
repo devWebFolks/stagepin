@@ -19,26 +19,26 @@ export function forgetPreviews(): void {
  */
 export function SitePreview({ site, className }: { site: ProjectDTO; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [loaded, setLoaded] = useState<{ id: string; url: string } | null>(null);
+  const [loaded, setLoaded] = useState<{ path: string; url: string } | null>(null);
   const [broken, setBroken] = useState<string | null>(null);
   const shared = site.previewImageUrl && site.previewImageUrl !== broken ? site.previewImageUrl : null;
-  const id = !shared && site.hasPreviewShot ? site.id : null;
-  const url = id ? (pictures.get(id) ?? (loaded?.id === id ? loaded.url : null)) : null;
+  const path = !shared && site.previewShot ? `/projects/${site.id}/preview/${site.previewShot}` : null;
+  const url = path ? (pictures.get(path) ?? (loaded?.path === path ? loaded.url : null)) : null;
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || !id || pictures.has(id)) return;
+    if (!el || !path || pictures.has(path)) return;
     let alive = true;
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         observer.disconnect();
-        apiBlob(`/projects/${id}/preview`)
+        apiBlob(path)
           .then((blob) => {
             if (!alive) return;
             const next = URL.createObjectURL(blob);
-            pictures.set(id, next);
-            setLoaded({ id, url: next });
+            pictures.set(path, next);
+            setLoaded({ path, url: next });
           })
           .catch(() => undefined); // the drawn page stays
       },
@@ -49,7 +49,7 @@ export function SitePreview({ site, className }: { site: ProjectDTO; className?:
       alive = false;
       observer.disconnect();
     };
-  }, [id]);
+  }, [path]);
 
   return (
     <div ref={ref} className={cn('overflow-hidden bg-accent', className)} aria-hidden="true">

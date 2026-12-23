@@ -38,7 +38,7 @@ beforeAll(async () => {
 
 it('gives the dashboard a working link for each picture of its sites, in one request', async () => {
   const base = `/projects/${project.id}`;
-  const paths = [`${base}/preview`, `${base}/comments/${comment}/screenshot`, `${base}/comments/${comment}/images/0`, `${base}/comments/${comment}/images/1`];
+  const paths = [`${base}/preview/some-name`, `${base}/comments/${comment}/screenshot`, `${base}/comments/${comment}/images/0`, `${base}/comments/${comment}/images/1`];
   const found = await links(owner, [...paths, `${base}/comments/${comment}/images/4`, `${base}/comments/none/screenshot`, '/auth/me', 'nonsense']);
   expect(Object.keys(found).sort()).toEqual([...paths].sort());
   expect(new Set(Object.values(found)).size).toBe(4);

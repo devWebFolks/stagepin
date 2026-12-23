@@ -129,7 +129,8 @@ function toDto(row: DashboardRow): ProjectDTO {
     lastCommentAt: row.last_comment_at,
     lastGuestCommentAt: row.last_guest_comment_at,
     previewImageUrl: row.preview_image_url ?? null,
-    hasPreviewShot: !!row.preview_shot_path,
+    // The name of the file: another picture has another address, as browsers keep them for good.
+    previewShot: row.preview_shot_path?.split('/').pop()?.split('.')[0] ?? null,
     createdAt: row.created_at,
     role: row.role,
     ownerName: row.owner_name ?? '',

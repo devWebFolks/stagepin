@@ -491,8 +491,8 @@ export type ProjectDTO = {
   lastGuestCommentAt: string | null;
   /** The site's own sharing picture (og:image), read when the install is checked or the widget first runs. */
   previewImageUrl?: string | null;
-  /** The one screenshot the widget took of the top of the home page; load it from /projects/:id/preview. */
-  hasPreviewShot?: boolean;
+  /** Names the one screenshot the widget took of the top of the home page; load it from /projects/:id/preview/:shot. */
+  previewShot?: string | null;
   /** The review token of the site's one link, for siteLink(). Null while archived or without an address. */
   linkToken?: string | null;
   createdAt: string;

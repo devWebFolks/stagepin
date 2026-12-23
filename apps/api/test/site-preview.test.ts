@@ -43,8 +43,9 @@ describe('site preview', () => {
     await widget('POST', path, member, { screenshotPath: second, width: 1440 });
 
     const site = (await dash('GET', '/projects', owner)).body.projects.find((p: { id: string }) => p.id === project.id);
-    expect(site.hasPreviewShot).toBe(true);
-    const picture = await fetch(`${BASE}/v1/projects/${project.id}/preview`, { headers: { Authorization: `Bearer ${owner}`, Origin: DASHBOARD } });
+    // The name of the first one is part of the address, so that a kept picture is never shown for another.
+    expect(first).toContain(site.previewShot);
+    const picture = await fetch(`${BASE}/v1/projects/${project.id}/preview/${site.previewShot}`, { headers: { Authorization: `Bearer ${owner}`, Origin: DASHBOARD } });
     expect(picture.status).toBe(200);
     expect(picture.headers.get('Content-Type')).toContain('image/');
   });
@@ -56,7 +57,7 @@ describe('site preview', () => {
     const body = { projectKey: site.publicKey, pageUrl: `${STAGING}/`, body: 'Look', anchor, screenshotPath };
     expect((await widget('POST', '/comments', token, body)).status).toBe(201);
     const after = (await dash('GET', `/projects/${site.id}`, owner)).body.project;
-    expect(after).toMatchObject({ previewImageUrl: null, hasPreviewShot: false });
+    expect(after).toMatchObject({ previewImageUrl: null, previewShot: null });
     expect(after.previewCommentId).toBeUndefined();
     const { needsPreview } = (await widget('POST', '/widget/boot', undefined, { projectKey: site.publicKey, pageUrl: `${STAGING}/` })).body;
     expect(needsPreview).toBe(true);

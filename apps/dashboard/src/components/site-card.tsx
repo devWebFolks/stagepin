@@ -70,7 +70,8 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
         <SitePreview
           site={site}
           className={cn(
-            'aspect-[16/10] rounded-xl ring-1 ring-border transition-[box-shadow] duration-200 group-hover/site:shadow-lg group-hover/site:shadow-primary/10 group-hover/site:ring-2 group-hover/site:ring-primary/60',
+            // The shape of a sharing picture, so that none of it is cut off.
+            'aspect-[1200/630] rounded-xl ring-1 ring-border transition-[box-shadow] duration-200 group-hover/site:shadow-lg group-hover/site:shadow-primary/10 group-hover/site:ring-2 group-hover/site:ring-primary/60',
             archived && 'opacity-70 grayscale',
           )}
         />
