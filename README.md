@@ -14,7 +14,7 @@ The full MVP spec is in `Stagepin — MVP spec for Claude Code.md`. Work proceed
   - Widget tokens are HS256 JWTs: members 12 h, guests 30 days; every guest request checks the link is not revoked.
 - M2 adds: replies, resolve/reopen (members and clients), edit (author), delete (author or member), device context, screenshot upload to a private R2 bucket served only through `GET /comments/:id/screenshot`, cross-page navigation (`page_url#stagepin-<n>`), the dashboard Comments table and the daily retention cron.
 - M3 adds: candidate-search fallback in anchor resolution, detached and hidden states, `fixtures/webflow-cms` (switches `?order=`, `?remove=work`, `?redesign=1` stand in for a CMS republish), `fixtures/spa` with single-page navigation, focus traps in the panel and composer, mobile tap polish, a budget check for globals and host CSS, and the one-click screenshot spike (`docs/spike-one-click-screenshot.md`, flag `STAGEPIN_SCREENSHOT_SPIKE=1`).
-- `apps/widget` — `review.js` (Preact, closed Shadow DOM, ~19 KB gzip): renders nothing without a session; `?review=` → guest session; name prompt on the first comment; `?stagepin=signin` or `__stagepin.signIn()` → dashboard popup for members.
+- `apps/widget` — `review.js` (Preact, closed Shadow DOM, ~19 KB gzip): renders nothing and calls no API without a session or one of our links; `?review=` → guest session; name prompt on the first comment; `?stagepin=signin` or `__stagepin.signIn()` → dashboard popup for members.
 - `apps/dashboard` — React + Vite: sign-in, projects, setup (hosts, snippet, install check), review links, `/widget-auth` popup.
 - `fixtures/plain`, `e2e/` (Playwright), `apps/api/test` (black-box authorization tests).
 

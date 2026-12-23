@@ -5,7 +5,7 @@ import { siteAddress, type InstallCheckResponse, type ProjectDTO } from '@stagep
 import { api, WIDGET_URL } from '../api';
 import { CopyButton } from '@/components/copy-button';
 import { errorText } from '@/lib/errors';
-import { isInstalled } from '@/lib/install';
+import { isInstalled, siteUrl } from '@/lib/install';
 import { cn } from '@/lib/utils';
 
 // The code and the check that it is there, the same in the "Add a site" popup, in
@@ -110,7 +110,13 @@ export function InstallCheckStatus({ site, check, action }: { site: ProjectDTO; 
           <>
             <InfoIcon className="text-destructive" aria-hidden="true" />
             <span className="min-w-0 break-words">
-              <span className="font-medium">{hosts.length === 1 ? 'Not found yet.' : `Not found on ${check.host} yet.`}</span> {check.reason}
+              <span className="font-medium">{hosts.length === 1 ? 'Not found yet.' : `Not found on ${check.host} yet.`}</span> {check.reason}{' '}
+              {/* A page our server cannot read, behind a password for example: the widget reports when it starts there. */}
+              Already added it?{' '}
+              <a className="text-foreground underline underline-offset-4" href={siteUrl(site, check.host)} target="_blank" rel="noreferrer">
+                Open the site
+              </a>{' '}
+              and the widget will report in.
             </span>
           </>
         ) : (

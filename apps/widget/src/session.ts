@@ -63,6 +63,28 @@ export function clearSession(projectKey: string): void {
   }
 }
 
+/** The API turned the widget away: the site is archived, or its address is not on the list. */
+const QUIET_MS = 60 * 60_000;
+const quietKey = (projectKey: string) => `${BRAND.slug}:quiet:${projectKey}`;
+
+/** Turned away a moment ago, so not worth asking on every page. */
+export function isQuiet(projectKey: string): boolean {
+  try {
+    return Number(window.localStorage.getItem(quietKey(projectKey))) > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+export function setQuiet(projectKey: string, quiet: boolean): void {
+  try {
+    if (quiet) window.localStorage.setItem(quietKey(projectKey), String(Date.now() + QUIET_MS));
+    else window.localStorage.removeItem(quietKey(projectKey));
+  } catch {
+    // Storage blocked: then there is no session to come back with either.
+  }
+}
+
 /** A client's name and email, remembered on this browser for every project on the site. */
 export type GuestProfile = { name: string; email: string };
 

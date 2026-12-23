@@ -187,6 +187,7 @@ test('a new site takes a name and its URL address, then shows the code to paste 
   await expect(install.getByTestId('snippet')).toContainText('data-project=');
     await install.getByRole('button', { name: 'Check installation' }).click();
   await expect(install.getByRole('status')).toContainText('Not found yet');
+  await expect(install.getByRole('link', { name: 'Open the site' })).toHaveAttribute('href', /fjord-travel\.webflow\.io/);
   await shot('site-new-code');
   await install.getByRole('button', { name: 'I’ll do it later' }).click();
   await expect(page.getByRole('heading', { name: '3 steps to the first comment' })).toBeVisible();

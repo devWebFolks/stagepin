@@ -196,7 +196,7 @@ test('a guest gives a name and an email, then comments; the pin survives reload 
   await expect(page.getByRole('complementary', { name: 'Comments' })).toContainText('Dana');
 });
 
-test('without a session the widget renders nothing', async ({ browser }) => {
+test('without a session the widget renders nothing and calls nobody, and can still be asked to sign in', async ({ browser }) => {
   const context = await browser.newContext();
   const page = await context.newPage();
   const apiCalls: string[] = [];
@@ -206,8 +206,11 @@ test('without a session the widget renders nothing', async ({ browser }) => {
   await page.goto('/plain/');
   await page.waitForLoadState('networkidle');
   await expect(widgetRoot(page)).toHaveCount(0);
+  expect(apiCalls).toEqual([]);
+  const popup = page.waitForEvent('popup');
+  await page.evaluate(() => window.__stagepin!.signIn());
+  expect((await popup).url()).toContain(`${DASHBOARD}/widget-auth`);
   expect(apiCalls).toEqual(['/v1/widget/boot']);
-  expect(await page.evaluate(() => typeof window.__stagepin?.signIn)).toBe('function');
   await context.close();
 });
 

@@ -7,7 +7,7 @@ import { captureViewport } from './auto-capture';
 import { prepareScreenshot } from './image';
 import { App, SignInPrompt, storeMode, type Mode } from './app';
 import { warmUpContext } from './context';
-import { clearSession, loadKnownMember, loadSession, saveKnownMember, saveSession, tokenKind, type KnownMember, type Session } from './session';
+import { clearSession, isQuiet, loadKnownMember, loadSession, saveKnownMember, saveSession, setQuiet, tokenKind, type KnownMember, type Session } from './session';
 import { openMemberSignIn, type MemberSignIn } from './signin';
 import { STYLES } from './styles';
 import { forgetViewers } from './viewers';
@@ -188,15 +188,42 @@ class Widget {
   }
 }
 
-async function boot(script: HTMLScriptElement | null): Promise<void> {
+/**
+ * They came by a link of ours, or have been let in here before and were not turned away just
+ * now. Anyone else is just visiting the site.
+ */
+function isInvited(projectKey: string): boolean {
+  const params = new URLSearchParams(location.search);
+  return params.has('review') || params.has(BRAND.slug) || (loadSession(projectKey) !== null && !isQuiet(projectKey));
+}
+
+/**
+ * Starts the widget, unless nobody invited is looking: the code may stay on a public site, and
+ * its visitors must not cost an API call each. For them it only leaves the way to sign in.
+ */
+async function boot(script: HTMLScriptElement | null, invited?: boolean): Promise<Widget | null> {
   const projectKey = script?.dataset.project;
-  if (!projectKey) return;
+  if (!projectKey) return null;
+  if (!(invited ?? isInvited(projectKey))) {
+    const signIn = () => {
+      boot(script, true)
+        .then((widget) => widget?.signIn())
+        .catch(() => {});
+    };
+    window.__stagepin = { version: VERSION, signIn };
+    return null;
+  }
 
   const api = new WidgetApi(__API_URL__, projectKey);
   // A host outside allowed_hosts gets no CORS headers, so this throws and we exit silently.
   // A page outside a site's path prefix (user.github.io/other-site) comes back disabled.
-  const status = await api.boot();
-  if (!status.enabled) return;
+  const status = await api.boot().catch((err: unknown) => {
+    // Without a session only a link of ours gets here, and nothing is left behind on the page.
+    if (loadSession(projectKey)) setQuiet(projectKey, true);
+    throw err;
+  });
+  setQuiet(projectKey, false);
+  if (!status.enabled) return null;
 
   warmUpContext();
   const widget = new Widget(api);
@@ -247,6 +274,7 @@ async function boot(script: HTMLScriptElement | null): Promise<void> {
     widget.showSignIn();
   }
   // Otherwise: no session, render nothing.
+  return widget;
 }
 
 function start() {

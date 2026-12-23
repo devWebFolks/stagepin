@@ -28,7 +28,8 @@ type ProjectProps = { project: ProjectDTO; onChange: (p: ProjectDTO) => void };
 /**
  * Watches for the widget until it is installed: looks for the snippet on the first staging
  * host now and when the person comes back to this tab, and polls for the widget's first
- * start, which also covers sites our server cannot open (a password, for example).
+ * start, which also covers sites our server cannot open (a password, for example). It starts
+ * for people who come by the site's link, not for every visitor.
  */
 export function useInstallWatch(project: ProjectDTO | null, onChange: (p: ProjectDTO) => void) {
   const id = project?.id;
