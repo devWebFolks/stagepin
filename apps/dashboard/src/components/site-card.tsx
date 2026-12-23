@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ArrowRightIcon, CircleCheckIcon, ExternalLinkIcon, Share2Icon } from 'lucide-react';
-import type { ProjectDTO } from '@stagepin/shared/schemas';
+import { AUTO_ARCHIVE_DAYS, type ProjectDTO } from '@stagepin/shared/schemas';
 import { AppLink } from '@/components/app-link';
 import { SitePreview } from '@/components/site-preview';
 import { Badge } from '@/components/ui/badge';
@@ -14,7 +14,10 @@ const comments = (n: number) => `${n} open ${n === 1 ? 'comment' : 'comments'}`;
 
 /** Where the site stands, in one line: what is left to do comes first. */
 export function SiteStatus({ site }: { site: ProjectDTO }) {
-  if (site.archivedAt) return <span title={formatDateTime(site.archivedAt)}>Archived {formatRelative(site.archivedAt)}</span>;
+  if (site.archivedAt) {
+    const when = formatRelative(site.archivedAt);
+    return <span title={formatDateTime(site.archivedAt)}>{site.autoArchived ? `Not used for ${AUTO_ARCHIVE_DAYS} days, archived ${when}` : `Archived ${when}`}</span>;
+  }
   if (!isInstalled(site)) {
     return <span className="font-medium text-primary">{site.role === 'owner' ? 'Finish setup' : 'Not installed yet'}</span>;
   }

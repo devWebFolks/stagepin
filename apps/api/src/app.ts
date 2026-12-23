@@ -4,6 +4,7 @@ import type { AppEnv } from './env';
 import { sha256Hex } from './crypto';
 import { runDigest } from './digest';
 import { decodeDataUrl } from './profile';
+import { archiveUnused } from './auto-archive';
 import { runRetention } from './retention';
 import { ApiFailure, errorBody } from './errors';
 import { dashboardOrigin, setCors } from './http';
@@ -80,11 +81,12 @@ const cronOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
 };
 app.use('/internal/*', cronOnly);
 
-// Daily retention job (spec section 8).
+// Daily job: retention (spec section 8) and the sites nobody uses any more.
 app.post('/internal/retention', async (c) => {
   const result = await runRetention(c.env);
-  console.log(`[retention] threads=${result.threads} orphans=${result.orphans}`);
-  return c.json(result);
+  const archived = await archiveUnused(c.env);
+  console.log(`[retention] threads=${result.threads} orphans=${result.orphans} archived=${archived}`);
+  return c.json({ ...result, archived });
 });
 
 // Emails the team what guests wrote since the last run.

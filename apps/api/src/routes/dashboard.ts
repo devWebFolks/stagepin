@@ -88,8 +88,14 @@ dashboardRoutes.patch('/projects/:id', async (c) => {
   const hosts = input.allowedHosts ? [...new Set(input.allowedHosts)] : project.allowedHosts;
   const origins = input.allowedHosts ? siteOrigins(typedHosts(body), project.origins) : project.origins;
   const archivedAt = input.archived === undefined ? project.archivedAt : input.archived ? (project.archivedAt ?? nowIso()) : null;
-  await c.env.DB.prepare('UPDATE projects SET name = ?, allowed_hosts = ?, site_origins = ?, archived_at = ?, auto_screenshot = ? WHERE id = ?')
-    .bind(name, JSON.stringify(hosts), JSON.stringify(origins ?? {}), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, project.id)
+  // Back from the archive, a site has the whole time without use ahead of it again.
+  const restoredAt = project.archivedAt && !archivedAt ? nowIso() : null;
+  await c.env.DB.prepare(
+    `UPDATE projects SET name = ?, allowed_hosts = ?, site_origins = ?, archived_at = ?, auto_screenshot = ?,
+        auto_archived = ?, restored_at = COALESCE(?, restored_at)
+      WHERE id = ?`,
+  )
+    .bind(name, JSON.stringify(hosts), JSON.stringify(origins ?? {}), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, archivedAt !== null && project.autoArchived === true, restoredAt, project.id)
     .run();
   return c.json<ProjectResponse>({ project: await projectFor(c, user, project.id) });
 });

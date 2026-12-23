@@ -14,6 +14,7 @@ type ProjectRow = {
   allowed_hosts: string;
   site_origins: string;
   archived_at: string | null;
+  auto_archived: boolean;
   widget_seen_at: string | null;
   auto_screenshot: boolean;
   preview_image_url?: string | null;
@@ -126,6 +127,7 @@ function toDto(row: DashboardRow): ProjectDTO {
     allowedHosts: HostsSchema.parse(JSON.parse(row.allowed_hosts)),
     origins: OriginsSchema.parse(JSON.parse(row.site_origins)),
     archivedAt: row.archived_at,
+    autoArchived: row.auto_archived,
     autoScreenshot: row.auto_screenshot,
     openComments: row.open_comments,
     widgetSeenAt: row.widget_seen_at,

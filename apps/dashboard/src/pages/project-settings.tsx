@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArchiveIcon, ArchiveRestoreIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
+import { AUTO_ARCHIVE_DAYS, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { HostsField, hostsText, InstallCode } from './project-install';
 import { NotificationsCard, TrackersCard } from './project-notifications';
@@ -186,8 +186,8 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
         </CardTitle>
         <CardDescription>
           {archived
-            ? 'This site is archived. The widget is off, and the comments stay.'
-            : 'For a finished site. The widget turns off, the comments stay, and you can restore the site at any time.'}
+            ? `${project.autoArchived ? `Nobody used this site for ${AUTO_ARCHIVE_DAYS} days, so it was archived automatically.` : 'This site is archived.'} The widget is off, and the comments stay.`
+            : `For a finished site. The widget turns off, the comments stay, and you can restore the site at any time. A site nobody uses for ${AUTO_ARCHIVE_DAYS} days is archived automatically.`}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-start gap-3">

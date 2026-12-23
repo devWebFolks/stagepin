@@ -468,6 +468,9 @@ export const UpdateProjectSchema = z
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
 
+/** A site nobody has used for this long goes to the archive by itself. */
+export const AUTO_ARCHIVE_DAYS = 30;
+
 export type ProjectDTO = {
   id: string;
   name: string;
@@ -476,6 +479,8 @@ export type ProjectDTO = {
   /** Where a host opens when that is not https on the usual port, for siteAddress(). Absent from an older API. */
   origins?: SiteOrigins;
   archivedAt: string | null;
+  /** Archived by the daily job, not by the owner. Absent from an older API. */
+  autoArchived?: boolean;
   /** Comments get a screenshot of the reviewer's screen. Absent from an older API, where it is on. */
   autoScreenshot?: boolean;
   openComments: number;

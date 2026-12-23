@@ -245,6 +245,24 @@ test('inside a site the sidebar holds its sections', async () => {
   await expect(card('Northwind Roasters')).toContainText('2 open comments');
 });
 
+test('a site archived for lack of use says so', async () => {
+  const pattern = /\/v1\/projects(\?.*)?$/;
+  await page.route(pattern, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    const site = body.projects.find((p: { name: string }) => p.name === 'Halden Architects');
+    Object.assign(site, { archivedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(), autoArchived: true });
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`${DASHBOARD}/archive`);
+  await expect(card('Halden Architects')).toContainText('Not used for 30 days, archived 2 days ago');
+  await shot('archive-auto');
+  await page.unroute(pattern);
+  await page.goto(`${DASHBOARD}/projects`);
+  await expect(card('Halden Architects')).toBeVisible();
+});
+
 test('a site goes to the archive and comes back', async () => {
   await page.getByRole('button', { name: 'Actions for Halden Architects' }).click();
   await expect(page.getByRole('menuitem', { name: 'Archive' })).toBeVisible();
