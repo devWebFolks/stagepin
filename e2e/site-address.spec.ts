@@ -39,10 +39,10 @@ test('http and the port are kept, and the site opens there', async () => {
   await dialog.getByLabel('URL address').fill('http://127.0.0.1:5174/plain');
   await dialog.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('dialog', { name: 'Paste the code' }).getByRole('button', { name: /later/ }).click();
-  // Open site comes with the widget's first start there.
+  // The name becomes a link with the widget's first start there.
   const key = /data-project="([^"]+)"/.exec(await page.getByTestId('snippet').innerText())?.[1];
   await page.request.post(`${API}/v1/widget/boot`, { headers: { Origin: 'http://127.0.0.1:5174' }, data: { projectKey: key } });
-  const open = await page.getByRole('link', { name: 'Open site' }).getAttribute('href', { timeout: 35_000 });
+  const open = await page.getByRole('main').getByRole('link', { name: 'Ported' }).getAttribute('href', { timeout: 35_000 });
   const answer = await page.request.post(`${API}/v1/open-link`, {
     headers: { Origin: DASHBOARD },
     data: { reviewToken: new URL(open!).searchParams.get('review') },
@@ -57,7 +57,7 @@ test('when copying fails it says so and gives the text', async () => {
   await page.evaluate(() => {
     navigator.clipboard.writeText = () => Promise.reject(new Error('no access'));
   });
-  await page.getByRole('button', { name: 'Copy' }).click();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
   await expect(page.getByText('Could not copy. Copy it by hand:')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copied' })).toHaveCount(0);
 });

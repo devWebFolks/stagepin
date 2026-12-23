@@ -45,13 +45,20 @@ test('member signs in, sees the setup and creates a review link', async () => {
   await expect(page.getByText('Not installed yet')).toHaveCount(0);
   await page.unroute('**/install-check');
 
-  // Open site is the same link as in Share, with the address picked in the menu.
-  await page.getByRole('button', { name: 'Open site' }).click();
-  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', /^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}&to=https:\/\/localhost\/$/);
+  // The name opens the site, with the same link as Copy link here and in Share.
+  const name = page.getByRole('main').getByRole('link', { name: 'Plain fixture' });
+  await expect(name).toHaveAttribute('href', /^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}$/);
+  await expect(name).toHaveAttribute('target', '_blank');
   // The link opens the first staging host's home page; the fixture is served on a port and path.
-  const opens = await page.getByRole('menuitem', { name: 'localhost' }).getAttribute('href');
+  const opens = await name.getAttribute('href');
   const token = new URL(opens!).searchParams.get('review');
-  await page.keyboard.press('Escape');
+  const copy = page.getByRole('main').getByRole('button', { name: 'Copy link' });
+  const width = (await copy.boundingBox())!.width;
+  await copy.click();
+  const copied = page.getByRole('main').getByRole('button', { name: 'Copied' });
+  expect((await copied.boundingBox())!.width).toBe(width);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/site-header.png` });
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(opens);
 
   await page.getByRole('button', { name: 'Share' }).click();
   await page.getByRole('dialog', { name: /^Share/ }).getByRole('button', { name: 'Copy link' }).click();
@@ -75,7 +82,7 @@ test('a new project shows the steps until the widget starts on its staging host'
   await expect(page.getByText('Not installed yet')).toBeVisible();
   await expect(page.getByTestId('hosts')).toContainText('localhost');
   // Nothing to open or share before the widget works.
-  const actions = page.getByRole('main').getByText(/^(Open site|Share)$/);
+  const actions = page.getByRole('main').getByText(/^(Copy link|Share)$/);
   await expect(actions).toHaveCount(0);
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-steps.png`, fullPage: true });
   // The step only shows the address: no way to remove it here.

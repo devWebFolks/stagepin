@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronDownIcon, ExternalLinkIcon, Share2Icon } from 'lucide-react';
+import { ExternalLinkIcon, LinkIcon, Share2Icon } from 'lucide-react';
 import { BRAND } from '@stagepin/shared/brand';
 import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
@@ -8,11 +8,11 @@ import { FirstSteps, InstallStatus, useInstallWatch } from './project-install';
 import { InstallSection, NotificationsSection, Settings } from './project-settings';
 import { Sharing, useTeam } from './project-sharing';
 import type { SiteTab } from '@/components/app-sidebar';
+import { CopyButton } from '@/components/copy-button';
 import { ErrorText, PageHeader, TableSkeleton } from '@/components/page';
 import { Badge } from '@/components/ui/badge';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { PersonAvatar } from '@/components/person-avatar';
 import { errorText } from '@/lib/errors';
 import { isInstalled, siteUrl } from '@/lib/install';
@@ -62,6 +62,8 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
   const section = owner ? tab : 'comments';
   // Comments use the whole width; the other sections are one column, and their header keeps to it.
   const wide = section === 'comments';
+  // Until the widget runs there is nothing to open or to share.
+  const running = !project.archivedAt && isInstalled(project) && project.allowedHosts.length > 0;
 
   return (
     <section className={cn('flex flex-col gap-6', !wide && 'max-w-3xl')}>
@@ -69,17 +71,28 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
         title={SECTION_TITLES[section]}
         description={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="max-w-64 truncate font-medium text-foreground" title={project.name}>
-              {project.name}
-            </span>
+            {running ? (
+              <a
+                href={siteUrl(project)}
+                target="_blank"
+                rel="noopener"
+                title="Open the site in a new tab"
+                className="inline-flex max-w-64 min-w-0 items-center gap-1.5 rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <span className="truncate">{project.name}</span>
+                <ExternalLinkIcon className="size-3.5 flex-none text-muted-foreground" aria-hidden="true" />
+              </a>
+            ) : (
+              <span className="max-w-64 truncate font-medium text-foreground" title={project.name}>
+                {project.name}
+              </span>
+            )}
             <InstallStatus project={project} />
             {!owner && <Badge variant="secondary">Shared by {project.ownerName}</Badge>}
           </span>
         }
         action={
-          // Until the widget runs there is nothing to open or to share.
-          !project.archivedAt &&
-          isInstalled(project) && (
+          running && (
             <div className="flex flex-wrap gap-2">
               {team.team && (
                 <Button
@@ -99,7 +112,8 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
                   )}
                 </Button>
               )}
-              <OpenSite site={project} />
+              {/* As wide with "Copied" in it, so that the people beside it stay in place. */}
+              <CopyButton text={siteUrl(project)} label="Copy link" size="lg" icon={<LinkIcon data-icon="inline-start" />} className="min-w-33" />
               <Dialog open={shareOpen} onOpenChange={setShareOpen}>
                 {/* The main thing to do with comments is to ask for them. Elsewhere the section has its own main button. */}
                 <DialogTrigger
@@ -128,35 +142,5 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
         <FirstSteps project={project} onChange={change} />
       )}
     </section>
-  );
-}
-
-/** Opens the staging site; a menu when the project has several hosts. */
-function OpenSite({ site }: { site: ProjectDTO }) {
-  const hosts = site.allowedHosts;
-  if (hosts.length === 0) return null;
-  if (hosts.length === 1) {
-    return (
-      <a href={siteUrl(site)} target="_blank" rel="noopener" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
-        Open site
-        <ExternalLinkIcon data-icon="inline-end" />
-      </a>
-    );
-  }
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" size="lg" />}>
-        Open site
-        <ChevronDownIcon data-icon="inline-end" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto">
-        {hosts.map((host) => (
-          <DropdownMenuItem key={host} render={<a href={siteUrl(site, host)} target="_blank" rel="noopener" />}>
-            <ExternalLinkIcon />
-            {host}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
