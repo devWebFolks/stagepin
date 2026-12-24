@@ -640,6 +640,12 @@ export const UpdateProjectCommentsSchema = z
 export const DeleteProjectCommentsSchema = z.object({ ids: CommentIdsSchema });
 export type UpdateProjectCommentInput = z.infer<typeof UpdateProjectCommentSchema>;
 
+/** Dashboard: root comments to hand to an AI agent as one text. */
+export const ExportCommentsSchema = z.object({ ids: z.array(z.uuid()).min(1).max(500, 'Up to 500 comments fit in one text. Pick a page first.') });
+export type ExportCommentsResponse = { markdown: string; count: number };
+/** The caller's key that connects an AI agent to the site. */
+export type AgentKeyResponse = { key: string; lastUsedAt: string | null };
+
 export type ProjectCommentsResponse = { comments: ProjectCommentRow[] };
 
 /** Slack Incoming Webhook URLs only: anything else would let the API post to arbitrary hosts. */

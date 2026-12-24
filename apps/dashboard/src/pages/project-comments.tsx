@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   CircleCheckIcon,
+  CopyIcon,
   EyeIcon,
   EyeOffIcon,
   KanbanIcon,
@@ -26,6 +27,7 @@ import type {
 import { api, load } from '../api';
 import { BASE } from '../router';
 import { Extras, EnvironmentLine, InReviewLine, PageFilterLink, ResolvedLine, Thumbnail } from './comment-parts';
+import { CopyForAi, useAiExport } from './ai-export';
 import { CommentBoard } from './comment-board';
 import { CommentSheet } from './comment-sheet';
 import { DeleteComments } from './delete-comments';
@@ -231,6 +233,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
 
   const matches = (rows ?? []).filter((r) => (!filters.page || r.pagePath === filters.page) && found(r, filters.q));
   const visible = matches.filter((r) => statusOf(r) === filters.status);
+  const ai = useAiExport(project);
   const { limit, more } = useChunks(visible.length, JSON.stringify(filters));
 
   if (rows === null) return error ? <ErrorText>{error}</ErrorText> : <TableSkeleton />;
@@ -331,27 +334,30 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
             </Button>
           </Badge>
         )}
-        <ToggleGroup
-          aria-label="View"
-          variant="outline"
-          spacing={0}
-          className="ml-auto"
-          value={[filters.view]}
-          onValueChange={([value]) => {
-            if (!value) return;
-            rememberView(value as View);
-            filter({ view: value as View });
-          }}
-        >
-          <ToggleGroupItem value="list">
-            <ListIcon data-icon="inline-start" />
-            List
-          </ToggleGroupItem>
-          <ToggleGroupItem value="board">
-            <KanbanIcon data-icon="inline-start" />
-            Board
-          </ToggleGroupItem>
-        </ToggleGroup>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {/* What waits for work: fixed ones in review are not for the agent again. */}
+          {(board || filters.status === 'open') && <CopyForAi project={project} rows={matches.filter((r) => statusOf(r) === 'open')} />}
+          <ToggleGroup
+            aria-label="View"
+            variant="outline"
+            spacing={0}
+            value={[filters.view]}
+            onValueChange={([value]) => {
+              if (!value) return;
+              rememberView(value as View);
+              filter({ view: value as View });
+            }}
+          >
+            <ToggleGroupItem value="list">
+              <ListIcon data-icon="inline-start" />
+              List
+            </ToggleGroupItem>
+            <ToggleGroupItem value="board">
+              <KanbanIcon data-icon="inline-start" />
+              Board
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
       </div>
 
       {board && matches.length > 0 ? (
@@ -489,7 +495,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
         <div
           role="toolbar"
           aria-label="Selected comments"
-          className="fixed bottom-6 left-1/2 z-20 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-xl border bg-popover p-2 pl-4 text-sm text-popover-foreground shadow-lg"
+          className="fixed bottom-6 left-1/2 z-20 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-xl border bg-popover p-2 pl-4 text-sm text-popover-foreground shadow-lg"
         >
           <span className="mr-2 tabular-nums" role="status">
             {chosen.length} selected
@@ -502,6 +508,12 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
             <Button size="sm" variant="outline" disabled={busy} onClick={() => act(chosen, { inReview: filters.status === 'open' })}>
               {filters.status === 'open' ? <EyeIcon data-icon="inline-start" /> : <EyeOffIcon data-icon="inline-start" />}
               {filters.status === 'open' ? 'Mark as in review' : 'Back to open'}
+            </Button>
+          )}
+          {filters.status !== 'resolved' && (
+            <Button size="sm" variant="outline" disabled={ai.busy} onClick={() => void ai.copy(chosen)}>
+              <CopyIcon data-icon="inline-start" />
+              Copy for AI
             </Button>
           )}
           <Button size="sm" variant="outline" disabled={busy} onClick={() => setToDelete(chosen)}>

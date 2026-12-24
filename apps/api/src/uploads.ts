@@ -135,9 +135,10 @@ export function imagePart(part: string): number | null | undefined {
 /**
  * Links straight to the storage for the pictures in `refs`, in one query and one request, so
  * a page of thumbnails does not take a function call each. `access` is an SQL condition on
- * `projects` that holds for the sites the caller may see; other pictures get no link.
+ * `projects` that holds for the sites the caller may see; other pictures get no link. The links
+ * work for `seconds`.
  */
-export async function imageLinks(env: Env, refs: ImageRef[], access: string, values: string[]): Promise<ImageLinksResponse> {
+export async function imageLinks(env: Env, refs: ImageRef[], access: string, values: string[], seconds = LINK_SECONDS): Promise<ImageLinksResponse> {
   if (refs.length === 0) return { links: {} };
   const { results } = await env.DB.prepare(
     `SELECT r.path, CASE WHEN r.comment IS NULL THEN projects.preview_shot_path
@@ -152,7 +153,7 @@ export async function imageLinks(env: Env, refs: ImageRef[], access: string, val
     .bind(JSON.stringify(refs), ...values)
     .all<{ path: string; object_key: string | null }>();
   const found = results.flatMap((r) => (r.object_key ? [{ path: r.path, key: r.object_key }] : []));
-  const signed = await screenshotStore(env).links([...new Set(found.map((f) => f.key))], LINK_SECONDS);
+  const signed = await screenshotStore(env).links([...new Set(found.map((f) => f.key))], seconds);
   return { links: Object.fromEntries(found.flatMap(({ path, key }) => (signed.has(key) ? [[path, signed.get(key)!]] : []))) };
 }
 

@@ -196,6 +196,31 @@ export async function listAllComments(env: Env, projectId: string, viewer: Autho
   return groupThreads(results, viewer);
 }
 
+/** These root comments with their replies, in any status. Ids the project does not have are skipped. */
+export async function listThreads(env: Env, projectId: string, ids: string[], viewer: Author): Promise<CommentDTO[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT ${COLUMNS} FROM comments
+      WHERE project_id = ? AND COALESCE(parent_id, id) IN (SELECT jsonb_array_elements_text(?::text::jsonb))
+      ORDER BY created_at ASC`,
+  )
+    .bind(projectId, JSON.stringify(ids))
+    .all<CommentRow>();
+  return groupThreads(results, viewer);
+}
+
+/** Threads that wait for work: open and not in review. */
+export async function listOpenThreads(env: Env, projectId: string, viewer: Author): Promise<CommentDTO[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT ${COLUMNS} FROM comments
+      WHERE project_id = ?1 AND COALESCE(parent_id, id) IN (
+            SELECT id FROM comments WHERE project_id = ?1 AND parent_id IS NULL AND status = 'open' AND review_at IS NULL)
+      ORDER BY created_at ASC`,
+  )
+    .bind(projectId)
+    .all<CommentRow>();
+  return groupThreads(results, viewer);
+}
+
 export async function listPages(env: Env, projectId: string): Promise<PageCount[]> {
   const { results } = await env.DB.prepare(
     `SELECT page_path AS "pagePath", MAX(page_url) AS "pageUrl",
