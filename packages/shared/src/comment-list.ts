@@ -4,7 +4,8 @@ import { pageLabel } from './page';
 import type { CommentDTO } from './schemas';
 
 export type CommentFilters = {
-  sort: 'newest' | 'oldest';
+  /** `unread` puts unread threads on top; within each half the newest is first. */
+  sort: 'newest' | 'oldest' | 'unread';
   /** The tab above the list. A comment in work is neither open nor resolved: it is under All. */
   status: 'all' | 'open' | 'resolved';
   /** Resolved comments keep their pins on the page. */
@@ -32,11 +33,15 @@ function matches(c: CommentDTO, words: string[]): boolean {
   return words.every((word) => text.includes(word));
 }
 
-/** `comments` are already those of the page or of the whole site, see `CommentFilters.page`. */
-export function listComments(comments: CommentDTO[], filters: CommentFilters, query: string): CommentDTO[] {
+/**
+ * `comments` are already those of the page or of the whole site, see `CommentFilters.page`.
+ * `justRead` is a thread that still counts as unread for the order, see its use in the widget.
+ */
+export function listComments(comments: CommentDTO[], filters: CommentFilters, query: string, justRead?: string | null): CommentDTO[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const direction = filters.sort === 'newest' ? -1 : 1;
+  const direction = filters.sort === 'oldest' ? 1 : -1;
+  const onTop = (c: CommentDTO) => Number(filters.sort === 'unread' && (c.unread || c.id === justRead));
   return comments
     .filter((c) => (filters.status === 'all' || statusOf(c) === filters.status) && (!filters.mine || isMine(c)) && matches(c, words))
-    .sort((a, b) => direction * (Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.number - b.number));
+    .sort((a, b) => onTop(b) - onTop(a) || direction * (Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.number - b.number));
 }

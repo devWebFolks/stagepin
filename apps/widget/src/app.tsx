@@ -193,6 +193,7 @@ export function App({ api, host, session: initialSession, initialComments, initi
   /** The page being commented on: the one in the frame when there is one. */
   const path = framed?.path ?? pagePathOf(location.pathname);
   const pathRef = useRef(path);
+  const justRead = useRef<string | null>(null);
   pathRef.current = path;
 
   // Asking for the review token that goes into links, see prepareLink.
@@ -273,7 +274,9 @@ export function App({ api, host, session: initialSession, initialComments, initi
   useDock(host, dock.left, dock.bottom);
 
   const listable = filters.page ? comments : (all ?? []);
-  const listed = listComments(listable, filters, query);
+  // Opening a thread reads it. With the unread first, its card stays where it was clicked until the thread is closed.
+  if (selectedId !== justRead.current) justRead.current = listable.some((c) => c.id === selectedId && c.unread) ? selectedId : null;
+  const listed = listComments(listable, filters, query, justRead.current);
   const countOf = (status: CommentFilters['status']) => listComments(listable, { ...filters, status }, query).length;
   const hasUnread = elsewhere > 0 || comments.some((c) => c.unread);
   // Only for a card that is still in the list: it may have been resolved away under the pointer.

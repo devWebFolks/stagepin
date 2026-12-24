@@ -193,6 +193,27 @@ test('the sidebar leads to what is unread on other pages, and all can be marked 
   await expect(dash.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);
 });
 
+test('the unread can come first, and a card stays where it was while its thread is open', async () => {
+  await reply(theirs, first, 'Up to the top');
+  await site.goto(`${STAGING}/plain/`);
+  await showPanel(site);
+  await expect(card(first).getByTitle('Unread')).toBeVisible();
+  const top = () => site.locator('.panel .card').evaluateAll((els) => els.slice(0, 2).map((el) => Number(el.getAttribute('data-comment-number'))));
+  await expect.poll(top).toEqual([second, first]);
+  await pickFilter(site, 'Unread first');
+  await expect.poll(top).toEqual([first, second]);
+  await site.getByRole('button', { name: /^Sort and filter/ }).click();
+  await expect(site.getByRole('menuitemradio', { name: 'Unread first' })).toHaveAttribute('aria-checked', 'true');
+  await shot(site, 'widget-unread-first');
+  await site.keyboard.press('Escape');
+
+  await openThread(site, first);
+  await expect(card(first).getByTitle('Unread')).toHaveCount(0);
+  expect(await top()).toEqual([first, second]);
+  await site.keyboard.press('Escape');
+  await expect.poll(top).toEqual([second, first]);
+});
+
 test('the frame of the responsive view and the sidebar beside it agree on what is read', async () => {
   await reply(theirs, first, 'Seen on a phone?');
   await site.goto(`${STAGING}/plain/`);

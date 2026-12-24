@@ -81,6 +81,9 @@ export function ListTools({ query, filters, onQuery, onFilters, onReadAll }: Pro
             <Pick role="menuitemradio" checked={filters.sort === 'oldest'} onPick={set({ sort: 'oldest' })}>
               Oldest first
             </Pick>
+            <Pick role="menuitemradio" checked={filters.sort === 'unread'} onPick={set({ sort: 'unread' })}>
+              Unread first
+            </Pick>
             <div class="menu-line" role="separator" />
             <Pick role="menuitemcheckbox" checked={filters.mine} onPick={set({ mine: !filters.mine })}>
               Only comments with you

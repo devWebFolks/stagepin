@@ -30,6 +30,15 @@ it('lists all comments, the newest first', () => {
   expect(all.map((c) => c.number)).toEqual([1, 2, 3, 4]); // the given list keeps its order
 });
 
+it('puts the unread first, each half with the newest on top', () => {
+  const some = [comment(1, { unread: true }), comment(2), comment(3, { unread: true }), comment(4)];
+  const order = (justRead?: string) => listComments(some, { ...DEFAULT_FILTERS, sort: 'unread' }, '', justRead).map((c) => c.number);
+  expect(order()).toEqual([3, 1, 4, 2]);
+  // The thread that is being read keeps its place.
+  expect(order('2')).toEqual([3, 2, 1, 4]);
+  expect(isFiltered({ ...DEFAULT_FILTERS, sort: 'unread' })).toBe(true);
+});
+
 it('keeps to one status, and to threads this person is in', () => {
   expect(list({ status: 'open' })).toEqual([4, 3, 1]);
   expect(list({ status: 'resolved' })).toEqual([2]);
