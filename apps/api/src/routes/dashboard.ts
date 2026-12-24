@@ -10,6 +10,7 @@ import {
   InstallCheckRequestSchema,
   UpdateProjectCommentsSchema,
   MemberTokenRequestSchema,
+  MarkReadSchema,
   UpdateProjectCommentSchema,
   UpdateProjectSchema,
   UpdateReviewLinkSchema,
@@ -30,6 +31,7 @@ import {
 } from '@stagepin/shared/schemas';
 import { memberSession, requireSession, requireSiteSession } from '../auth';
 import { listProjectCommentRows, loadThread, updateRootComments } from '../comments';
+import { markRead } from '../reads';
 import { deleteComments } from '../deletion';
 import { sendSlackTest } from '../slack';
 import { exchangeSlackCode, slackAppEnabled, slackAuthorizeUrl, slackStateMatches } from '../slack-oauth';
@@ -225,9 +227,9 @@ dashboardRoutes.post('/widget/member-token', async (c) => {
 });
 
 dashboardRoutes.get('/projects/:id/comments', async (c) => {
-  await siteSession(c);
+  const user = await siteSession(c);
   const projectId = param(c, 'id');
-  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId) });
+  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId, user.userId) });
 });
 
 // The same change on several comments at once, for "Resolve 5" in the inbox.
@@ -237,12 +239,12 @@ dashboardRoutes.patch('/projects/:id/comments', async (c) => {
   const { ids, ...input } = parse(UpdateProjectCommentsSchema, await readJson(c));
   // A comment deleted in the widget meanwhile is skipped; the list in the reply shows it gone.
   await updateRootComments(c.env, projectId, ids, user.userId, input);
-  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId) });
+  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId, user.userId) });
 });
 
 // Deletes root comments of this project for good, with their replies. Ids already gone are skipped.
 dashboardRoutes.post('/projects/:id/comments/delete', async (c) => {
-  await siteSession(c);
+  const user = await siteSession(c);
   const projectId = param(c, 'id');
   const { ids } = parse(DeleteProjectCommentsSchema, await readJson(c));
   const { results } = await c.env.DB.prepare(
@@ -251,7 +253,14 @@ dashboardRoutes.post('/projects/:id/comments/delete', async (c) => {
     .bind(projectId, ...ids)
     .all<{ id: string }>();
   await deleteComments(c.env, results.map((r) => r.id));
-  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId) });
+  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId, user.userId) });
+});
+
+// The caller has opened a thread, or marks everything on the site as read.
+dashboardRoutes.post('/projects/:id/comments/read', async (c) => {
+  const user = await siteSession(c);
+  await markRead(c.env, param(c, 'id'), { userId: user.userId }, parse(MarkReadSchema, await readJson(c)));
+  return c.json({ ok: true });
 });
 
 dashboardRoutes.patch('/projects/:id/comments/:commentId', async (c) => {
@@ -260,7 +269,7 @@ dashboardRoutes.patch('/projects/:id/comments/:commentId', async (c) => {
   const input = parse(UpdateProjectCommentSchema, await readJson(c));
   const id = param(c, 'commentId');
   await updateRootComments(c.env, projectId, [id], user.userId, input);
-  const comments = await listProjectCommentRows(c.env, projectId);
+  const comments = await listProjectCommentRows(c.env, projectId, user.userId);
   if (!comments.some((row) => row.id === id)) throw new ApiFailure('validation', 'Comment not found');
   return c.json<ProjectCommentsResponse>({ comments });
 });

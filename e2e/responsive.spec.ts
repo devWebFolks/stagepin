@@ -119,8 +119,8 @@ test('a card opens its thread in the frame; replies and statuses reach the sideb
   await card(mobile).hover();
   await card(mobile).getByRole('button', { name: `Resolve comment ${mobile}` }).click();
   await expect(thread(mobile)).toHaveCount(0);
-  await expect(card(mobile)).toHaveCount(0);
-  await expect(inside().locator(`[data-pin-number="${mobile}"]`)).toHaveCount(0);
+  await expect(card(mobile).getByTitle('Resolved')).toBeVisible();
+  await expect(inside().locator(`[data-pin-number="${mobile}"]`)).toHaveAccessibleName(/, resolved$/);
 });
 
 test('Browse in the frame: its links work, the sidebar follows, and a reload keeps the view', async () => {

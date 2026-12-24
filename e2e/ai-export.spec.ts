@@ -61,7 +61,7 @@ test('the same text downloads as a file', async () => {
   expect(readFileSync(await file.path(), 'utf8')).toContain('AI: make it bigger');
 });
 
-test('a connected agent reads the comments and marks one as in review, until it is disconnected', async () => {
+test('a connected agent reads the comments and marks one as in work, until it is disconnected', async () => {
   const connect = async () => {
     await dash.getByRole('button', { name: 'More for AI' }).click();
     await dash.getByRole('menuitem', { name: 'Connect an AI agent' }).click();
@@ -83,10 +83,10 @@ test('a connected agent reads the comments and marks one as in review, until it 
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
     });
   expect(await (await ask('list_open_comments', {})).text()).toContain('AI: make it bigger');
-  expect((await ask('mark_in_review', { numbers: [first] })).status).toBe(200);
+  expect((await ask('mark_in_work', { numbers: [first] })).status).toBe(200);
   await dash.reload();
   await expect(row(second)).toBeVisible();
-  await expect(row(first)).toHaveCount(0);
+  await expect(row(first)).toContainText('In work');
 
   dialog = await connect();
   await expect(dialog.getByText(/^Last used/)).toBeVisible();

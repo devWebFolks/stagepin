@@ -3,9 +3,9 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   CircleCheckIcon,
+  CircleIcon,
+  ContrastIcon,
   ExternalLinkIcon,
-  EyeIcon,
-  EyeOffIcon,
   RotateCcwIcon,
   Trash2Icon,
 } from 'lucide-react';
@@ -14,7 +14,7 @@ import { pageLabel } from '@stagepin/shared/page';
 import { splitMentions } from '@stagepin/shared/mentions';
 import type { CommentDTO, MentionDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { InReviewLine, ResolvedLine, ScreenMark, StatusBadge, environmentLines } from './comment-parts';
+import { InWorkLine, ResolvedLine, ScreenMark, StatusBadge, environmentLines } from './comment-parts';
 import { ErrorText } from '@/components/page';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -39,6 +39,8 @@ type SheetProps = {
   busy: boolean;
   onOpen: (id: string) => void;
   onUpdate: (change: UpdateProjectCommentInput) => void;
+  /** The thread is on screen, with its messages up to this time. */
+  onRead: (id: string, until: string) => void;
   onDelete: () => void;
   onClose: () => void;
 };
@@ -47,7 +49,7 @@ type SheetProps = {
  * Reading a comment without leaving the dashboard: the whole text, the images, the
  * replies and the actions. Up and down arrows step through the list.
  */
-export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen, onUpdate, onDelete, onClose }: SheetProps) {
+export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen, onUpdate, onRead, onDelete, onClose }: SheetProps) {
   const [thread, setThread] = useState<CommentDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
   const rowId = row?.id;
@@ -76,6 +78,10 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
       setThread(comment);
     };
   }, rowId !== undefined);
+
+  useEffect(() => {
+    if (thread?.unread) onRead(thread.id, thread.replies.reduce((last, r) => (r.createdAt > last ? r.createdAt : last), thread.createdAt));
+  }, [thread]);
 
   const onKeyDown = (e: KeyboardEvent) => {
     const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable="true"]');
@@ -129,9 +135,9 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                 <dd className="truncate font-mono text-xs leading-5">{row.pageUrl}</dd>
                 {row.inReview && (
                   <>
-                    <dt className="text-muted-foreground">In review</dt>
+                    <dt className="text-muted-foreground">In work</dt>
                     <dd>
-                      <InReviewLine row={row} withAvatar />
+                      <InWorkLine row={row} withAvatar />
                     </dd>
                   </>
                 )}
@@ -199,8 +205,8 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
               </Button>
               {row.status === 'open' && (
                 <Button variant="outline" disabled={busy} onClick={() => onUpdate({ inReview: !row.inReview })}>
-                  {row.inReview ? <EyeOffIcon data-icon="inline-start" /> : <EyeIcon data-icon="inline-start" />}
-                  {row.inReview ? 'Back to open' : 'Mark as in review'}
+                  {row.inReview ? <CircleIcon data-icon="inline-start" /> : <ContrastIcon data-icon="inline-start" />}
+                  {row.inReview ? 'Back to open' : 'Mark as in work'}
                 </Button>
               )}
               <Button variant="ghost" disabled={busy} onClick={onDelete}>

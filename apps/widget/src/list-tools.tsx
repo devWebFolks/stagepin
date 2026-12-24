@@ -1,6 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { isFiltered, type CommentFilters } from '@stagepin/shared/comment-list';
+import { line } from './icons';
 import { Menu } from './menu';
 
 type Props = {
@@ -8,10 +9,12 @@ type Props = {
   filters: CommentFilters;
   onQuery: (query: string) => void;
   onFilters: (filters: CommentFilters) => void;
+  /** Null when there is nothing unread. */
+  onReadAll: (() => void) | null;
 };
 
 /** Search and the sort-and-filter menu above the comment list, as in Figma. */
-export function ListTools({ query, filters, onQuery, onFilters }: Props) {
+export function ListTools({ query, filters, onQuery, onFilters, onReadAll }: Props) {
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const set = (change: Partial<CommentFilters>) => () => {
@@ -79,15 +82,29 @@ export function ListTools({ query, filters, onQuery, onFilters }: Props) {
               Oldest first
             </Pick>
             <div class="menu-line" role="separator" />
-            <Pick role="menuitemcheckbox" checked={filters.resolved} onPick={set({ resolved: !filters.resolved })}>
-              Show resolved comments
-            </Pick>
             <Pick role="menuitemcheckbox" checked={filters.mine} onPick={set({ mine: !filters.mine })}>
               Only comments with you
             </Pick>
             <Pick role="menuitemcheckbox" checked={filters.page} onPick={set({ page: !filters.page })}>
               Only this page
             </Pick>
+            <Pick role="menuitemcheckbox" checked={filters.resolvedPins} onPick={set({ resolvedPins: !filters.resolvedPins })}>
+              Resolved pins on the page
+            </Pick>
+            {onReadAll && (
+              <>
+                <div class="menu-line" role="separator" />
+                <Pick
+                  role="menuitem"
+                  onPick={() => {
+                    setOpen(false);
+                    onReadAll();
+                  }}
+                >
+                  Mark all as read
+                </Pick>
+              </>
+            )}
           </Menu>
         )}
       </div>
@@ -95,7 +112,7 @@ export function ListTools({ query, filters, onQuery, onFilters }: Props) {
   );
 }
 
-type PickProps = { role: 'menuitemradio' | 'menuitemcheckbox'; checked: boolean; onPick: () => void; children: ComponentChildren };
+type PickProps = { role: 'menuitemradio' | 'menuitemcheckbox' | 'menuitem'; checked?: boolean; onPick: () => void; children: ComponentChildren };
 
 function Pick({ role, checked, onPick, children }: PickProps) {
   return (
@@ -105,15 +122,3 @@ function Pick({ role, checked, onPick, children }: PickProps) {
     </button>
   );
 }
-
-const line = {
-  viewBox: '0 0 16 16',
-  width: 16,
-  height: 16,
-  'aria-hidden': true,
-  fill: 'none',
-  stroke: 'currentColor',
-  'stroke-width': 1.4,
-  'stroke-linecap': 'round',
-  'stroke-linejoin': 'round',
-} as const;

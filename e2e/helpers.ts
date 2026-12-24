@@ -146,7 +146,7 @@ export async function widgetSignIn(page: Page, path = '/plain/'): Promise<void> 
 }
 
 export const modeSwitch = (page: Page) => page.getByRole('toolbar', { name: 'Review' }).getByRole('switch', { name: 'Comment mode' });
-export const commentsButton = (page: Page) => page.getByRole('button', { name: 'Comments', exact: true });
+export const commentsButton = (page: Page) => page.getByRole('button', { name: /^Comments(, some unread)?$/ });
 const sidebar = (page: Page) => page.getByRole('complementary', { name: 'Comments' });
 
 /** Turns Comment mode on if it is off: the bar appears along the bottom. */
@@ -198,6 +198,9 @@ export async function pickFilter(page: Page, name: string): Promise<void> {
   await item.click();
   await expect(item).toHaveCount(0);
 }
+
+/** A tab above the sidebar's list. */
+export const statusTab = (page: Page, name: 'All' | 'Open' | 'Resolved') => sidebar(page).getByRole('group', { name: 'Status' }).getByRole('button', { name });
 
 /** Closes the sidebar. */
 export async function hidePanel(page: Page): Promise<void> {

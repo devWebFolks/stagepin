@@ -1,17 +1,57 @@
 import { useEffect, useRef, useState } from 'react';
-import { CircleCheckIcon, EyeIcon, ImageIcon, LaptopIcon, PaperclipIcon, SmartphoneIcon, TabletIcon } from 'lucide-react';
+import { CircleCheckIcon, ContrastIcon, ImageIcon, LaptopIcon, PaperclipIcon, SmartphoneIcon, TabletIcon } from 'lucide-react';
 import { imagesOf, SCREENSHOT } from '@stagepin/shared/attachments';
 import { pageLabel } from '@stagepin/shared/page';
 import type { ProjectCommentRow } from '@stagepin/shared/schemas';
 import { apiBlob } from '../api';
 import { PersonAvatar } from '@/components/person-avatar';
 import { Badge } from '@/components/ui/badge';
+import { STATUS_LABELS, STATUS_LOOKS, statusOf, type Status } from '@/lib/comment-status';
+import { cn } from '@/lib/utils';
 import { formatDateTime, formatRelative } from '@/lib/format';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-/** Open is the normal state, so it stays quiet. */
+export function StatusIcon({ status, className }: { status: Status; className?: string }) {
+  const { Icon, icon } = STATUS_LOOKS[status];
+  return <Icon className={cn('size-4', icon, className)} aria-hidden="true" />;
+}
+
 export function StatusBadge({ row }: { row: ProjectCommentRow }) {
-  return row.status === 'resolved' ? <Badge variant="secondary">Resolved</Badge> : <Badge variant="outline">{row.inReview ? 'In review' : 'Open'}</Badge>;
+  const status = statusOf(row);
+  const { Icon, badge } = STATUS_LOOKS[status];
+  return (
+    <Badge className={badge}>
+      <Icon data-icon="inline-start" aria-hidden="true" />
+      {STATUS_LABELS[status]}
+    </Badge>
+  );
+}
+
+/** The status, and under it who set it and when. */
+export function StatusCell({ row }: { row: ProjectCommentRow }) {
+  const by = row.inReview ?? row.resolvedBy;
+  const at = row.inReview?.at ?? row.resolvedAt;
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <StatusBadge row={row} />
+      {by && (
+        <span className="max-w-40 truncate text-xs text-muted-foreground" title={at ? `${by.name}, ${formatDateTime(at)}` : by.name}>
+          <span className="sr-only">by </span>
+          {by.name}
+          {at && ` · ${formatRelative(at)}`}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Someone else wrote in the thread since this person last opened it. */
+export function UnreadDot({ className }: { className?: string }) {
+  return (
+    <span className={cn('size-2 flex-none rounded-full bg-unread', className)} title="Unread">
+      <span className="sr-only">Unread</span>
+    </span>
+  );
 }
 
 /** "Resolved by Dana · 2 hours ago" on a resolved thread; nothing while open or when unknown. */
@@ -30,23 +70,23 @@ export function ResolvedLine({ row: r, withAvatar = false }: { row: ProjectComme
   );
 }
 
-/** "In review by Alex · 2 hours ago" on an open thread that waits for the client's check. */
-export function InReviewLine({ row: r, withAvatar = false }: { row: ProjectCommentRow; withAvatar?: boolean }) {
+/** "In work by Alex · 2 hours ago" on an open thread that someone is on. */
+export function InWorkLine({ row: r, withAvatar = false }: { row: ProjectCommentRow; withAvatar?: boolean }) {
   if (!r.inReview) return null;
   return (
     <span className="inline-flex flex-none items-center gap-1" title={formatDateTime(r.inReview.at)}>
       {withAvatar ? (
         <PersonAvatar name={r.inReview.name} src={r.inReview.avatar} className="size-5" />
       ) : (
-        <EyeIcon className="size-3.5" aria-hidden="true" />
+        <ContrastIcon className="size-3.5" aria-hidden="true" />
       )}
-      In review by {r.inReview.name} · {formatRelative(r.inReview.at)}
+      In work by {r.inReview.name} · {formatRelative(r.inReview.at)}
     </span>
   );
 }
 
 /** "2 files  1 reply": what else there is to open in the thread. */
-export function Extras({ row: { fileCount = 0, replies } }: { row: ProjectCommentRow }) {
+export function Extras({ row: { fileCount = 0, replies, newReplies = 0 } }: { row: ProjectCommentRow }) {
   return (
     <>
       {fileCount > 0 && (
@@ -58,6 +98,7 @@ export function Extras({ row: { fileCount = 0, replies } }: { row: ProjectCommen
       {replies > 0 && (
         <span>
           {replies} {replies === 1 ? 'reply' : 'replies'}
+          {newReplies > 0 && <span className="font-medium text-unread"> · {newReplies} new</span>}
         </span>
       )}
     </>

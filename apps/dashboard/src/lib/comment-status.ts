@@ -1,9 +1,17 @@
+import { CircleCheckIcon, CircleIcon, ContrastIcon, type LucideIcon } from 'lucide-react';
 import type { ProjectCommentRow, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
 
-/** The statuses people see. In the API "in review" is a mark on an open comment. */
+/** The statuses people see. In the API "in work" is a mark on an open comment, under its older name "in review". */
 export const STATUSES = ['open', 'review', 'resolved'] as const;
 export type Status = (typeof STATUSES)[number];
-export const STATUS_LABELS: Record<Status, string> = { open: 'Open', review: 'In review', resolved: 'Resolved' };
+export const STATUS_LABELS: Record<Status, string> = { open: 'Open', review: 'In work', resolved: 'Resolved' };
+
+/** Each status has an icon besides its colour, for those who do not tell the colours apart. */
+export const STATUS_LOOKS: Record<Status, { Icon: LucideIcon; icon: string; badge: string }> = {
+  open: { Icon: CircleIcon, icon: 'text-primary', badge: 'bg-primary/10 text-primary' },
+  review: { Icon: ContrastIcon, icon: 'text-work', badge: 'bg-work-soft text-work' },
+  resolved: { Icon: CircleCheckIcon, icon: 'text-done', badge: 'bg-done-soft text-done' },
+};
 
 export const statusOf = (r: ProjectCommentRow): Status => (r.inReview ? 'review' : r.status);
 

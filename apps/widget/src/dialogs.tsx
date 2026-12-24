@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CLIENT_BRAND } from '@stagepin/shared/brand';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
+import { CloseIcon } from './icons';
 import { WidgetApiError } from './api';
 import { useFocusTrap } from './focus';
 import { loadSibling } from './lazy';
@@ -31,9 +32,7 @@ function Modal({ title, branded = false, onClose, children }: ModalProps) {
             <h2>{title}</h2>
           )}
           <button type="button" class="tool" aria-label="Close" onClick={onClose}>
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
-              <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
-            </svg>
+            <CloseIcon />
           </button>
         </header>
         <div class="modal-body">

@@ -53,20 +53,20 @@ test('a comment appears in the open dashboard, and what the team does there appe
   await expect(thread).toContainText('Live: one more thing');
   await expect(sheet).toContainText('Live: one more thing', { timeout: 20_000 });
 
-  // In review in the dashboard: the client's open thread says so and keeps a half-written reply.
+  // In work in the dashboard: the client's open thread says so and keeps a half-written reply.
   await thread.getByRole('textbox', { name: 'Reply' }).fill('Half a thought');
-  await sheet.getByRole('button', { name: 'Mark as in review' }).click();
+  await sheet.getByRole('button', { name: 'Mark as in work' }).click();
   await expect(sheet.getByRole('button', { name: 'Back to open' })).toBeVisible();
-  await expect(thread).toContainText('In review by', { timeout: 20_000 });
+  await expect(thread).toContainText('In work by', { timeout: 20_000 });
   await expect(thread.getByRole('textbox', { name: 'Reply' })).toHaveValue('Half a thought');
 
-  // Resolved there: gone from the client's list on coming back.
+  // Resolved there: marked so in the client's list on coming back.
   await sheet.getByRole('button', { name: 'Resolve', exact: true }).click();
   await expect(sheet.getByRole('button', { name: 'Reopen' })).toBeVisible();
   await site.keyboard.press('Escape');
   await showPanel(site);
   await comeBack(site);
-  await expect(site.getByRole('article', { name: `Comment ${number}`, exact: true })).toHaveCount(0, { timeout: 4000 });
+  await expect(site.getByRole('article', { name: `Comment ${number}`, exact: true }).getByTitle('Resolved')).toBeVisible({ timeout: 4000 });
 
   await guest.close();
   await dash.close();

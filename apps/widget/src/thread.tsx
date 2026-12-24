@@ -2,11 +2,12 @@ import { imagesOf, SCREENSHOT, type Attachment } from '@stagepin/shared/attachme
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browserLabel, deviceLabel, osLabel, viewportLabel } from '@stagepin/shared/context';
 import type { CommentDTO, CommentReplyDTO, InReviewDTO } from '@stagepin/shared/schemas';
+import { CloseIcon, ResolveIcon, WorkIcon } from './icons';
 import { Avatar } from './avatar';
 import { BodyText } from './body-text';
 import { useHeight } from './composer';
 import { useFocusTrap } from './focus';
-import { EyeIcon, ScreenMark, type CardActions, type PlacementStatus } from './panel';
+import { ScreenMark, type CardActions, type PlacementStatus } from './panel';
 import { BAR_HEIGHT, errorMessage, exactTime, isSendShortcut, relativeTime, SEND_SHORTCUT, sendOnShortcut } from './util';
 import { FileList } from './file-list';
 import { useFiles } from './files';
@@ -123,13 +124,13 @@ function Lightbox({ list, index, load, onIndex, onClose }: LightboxProps) {
   );
 }
 
-/** "In review by Alex · 2h ago": the team is done with it and the client is to check. */
-function InReviewLine({ mark }: { mark: InReviewDTO }) {
+/** "In work by Alex · 2h ago": who is on it. */
+function InWorkLine({ mark }: { mark: InReviewDTO }) {
   return (
-    <span class="in-review" title={`Done by the team, waiting for a check. ${exactTime(mark.at)}`}>
-      <EyeIcon size={13} />
+    <span class="in-work" title={exactTime(mark.at)}>
+      <WorkIcon size={13} />
       <span>
-        In review by {mark.name} · {relativeTime(mark.at)}
+        In work by {mark.name} · {relativeTime(mark.at)}
       </span>
     </span>
   );
@@ -359,33 +360,28 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
           {isMember && c.status === 'open' && c.inReview !== undefined && (
             <button
               type="button"
-              class={`tool${c.inReview ? ' on' : ''}`}
-              aria-label="In review"
+              class={`tool${c.inReview ? ' work' : ''}`}
+              aria-label="In work"
               aria-pressed={c.inReview !== null}
-              title={c.inReview ? 'Back to open' : 'Mark as in review'}
+              title={c.inReview ? 'Back to open' : 'Mark as in work'}
               disabled={busy}
               onClick={() => run(() => actions.setInReview(c, !c.inReview), 'Could not save. Try again.')}
             >
-              <EyeIcon />
+              <WorkIcon />
             </button>
           )}
           <button
             type="button"
-            class={`tool${c.status === 'resolved' ? ' on' : ''}`}
+            class={`tool${c.status === 'resolved' ? ' done' : ''}`}
             aria-label={c.status === 'open' ? 'Resolve' : 'Reopen'}
             title={c.status === 'open' ? 'Mark as resolved' : 'Reopen'}
             disabled={busy}
             onClick={() => run(() => actions.setStatus(c, c.status === 'open' ? 'resolved' : 'open'), 'Could not save. Try again.')}
           >
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
-              <circle cx="8" cy="8" r="6.3" />
-              <path d="M5.2 8.2l2 2 3.6-4" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
+            <ResolveIcon />
           </button>
           <button type="button" class="tool" aria-label="Close comment" onClick={onClose}>
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
-              <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
-            </svg>
+            <CloseIcon />
           </button>
           {menu && (
             <div class="menu" role="menu">
@@ -460,7 +456,7 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
                 <BodyText text={c.body} mentions={c.mentions} />
               )}
               {status === 'detached' && <span class="badge">Can't find this spot on the page</span>}
-              {c.inReview && <InReviewLine mark={c.inReview} />}
+              {c.inReview && <InWorkLine mark={c.inReview} />}
               {c.status === 'resolved' && c.resolvedBy && (
                 <span class="resolved-by" title={c.resolvedAt ? exactTime(c.resolvedAt) : undefined}>
                   Resolved by {c.resolvedBy.name}

@@ -14,6 +14,7 @@ import type {
   GuestSessionResponse,
   MemberTokenResponse,
   ListCommentsResponse,
+  MarkReadInput,
   PeopleResponse,
   ViewersResponse,
 } from '@stagepin/shared/schemas';
@@ -148,6 +149,11 @@ export class WidgetApi {
 
   updateComment(id: string, patch: { body?: string; status?: 'open' | 'resolved'; inReview?: boolean; screenshotPath?: string }): Promise<UpdateCommentResponse> {
     return this.change('PATCH', this.withKey(`/comments/${encodeURIComponent(id)}`), patch);
+  }
+
+  /** One thread up to its message from `until`, or everything on the site. */
+  markRead(input: MarkReadInput): Promise<{ ok: true }> {
+    return this.change('POST', this.withKey('/comments/read'), input);
   }
 
   deleteComment(id: string): Promise<{ ok: true }> {

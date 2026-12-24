@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
+  CheckCheckIcon,
   CircleCheckIcon,
+  CircleIcon,
+  ContrastIcon,
   CopyIcon,
-  EyeIcon,
-  EyeOffIcon,
   KanbanIcon,
   ListIcon,
   MessageSquareIcon,
@@ -19,6 +20,7 @@ import { BRAND } from '@stagepin/shared/brand';
 import { isWebUrl, siteLink } from '@stagepin/shared/links';
 import { pageLabel, pagePathOf } from '@stagepin/shared/page';
 import type {
+  MarkReadInput,
   ProjectCommentRow,
   ProjectCommentsResponse,
   ProjectDTO,
@@ -26,7 +28,7 @@ import type {
 } from '@stagepin/shared/schemas';
 import { api, load } from '../api';
 import { BASE } from '../router';
-import { Extras, EnvironmentLine, InReviewLine, PageFilterLink, ResolvedLine, Thumbnail } from './comment-parts';
+import { Extras, EnvironmentLine, PageFilterLink, StatusCell, StatusIcon, Thumbnail, UnreadDot } from './comment-parts';
 import { CopyForAi, useAiExport } from './ai-export';
 import { CommentBoard } from './comment-board';
 import { CommentSheet } from './comment-sheet';
@@ -47,13 +49,14 @@ import { formatDateTime, formatRelative } from '@/lib/format';
 import { isInstalled } from '@/lib/install';
 import { useKept } from '@/lib/kept';
 import { useLive } from '@/lib/live';
-import { markSeen } from '@/lib/seen';
+import type { SiteCounts } from '@/lib/sites';
+import { cn } from '@/lib/utils';
 import { PersonAvatar } from '@/components/person-avatar';
 
 type View = 'list' | 'board';
 /** An empty page or search means all comments. The board shows every status, so `status` is for the list. */
-type Filters = { view: View; status: Status; page: string; q: string };
-const DEFAULTS: Filters = { view: 'list', status: 'open', page: '', q: '' };
+type Filters = { view: View; status: 'all' | Status; page: string; q: string };
+const DEFAULTS: Filters = { view: 'list', status: 'all', page: '', q: '' };
 
 /** Whether a comment has the search words in its text, author, email, page or number. */
 function found(r: ProjectCommentRow, query: string): boolean {
@@ -123,11 +126,11 @@ function pinUrl(project: ProjectDTO, r: ProjectCommentRow): string | null {
 type CommentsProps = {
   project: ProjectDTO;
   onShare: () => void;
-  /** Told how many comments are open, for the count in the sidebar. */
-  onOpenCount: (count: number) => void;
+  /** Told how many comments are open and unread, for the sidebar. */
+  onCounts: (counts: SiteCounts) => void;
 };
 
-export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
+export function Comments({ project, onShare, onCounts }: CommentsProps) {
   const path = `/projects/${project.id}/comments`;
   const [rows, setRows] = useKept<ProjectCommentRow[]>(path);
   const [error, setError] = useState<string | null>(null);
@@ -141,10 +144,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
 
   const loadRows = () =>
     load<ProjectCommentsResponse>(path)
-      .then((d) => {
-        setRows(d.comments);
-        markSeen(project.id);
-      })
+      .then((d) => setRows(d.comments))
       .catch((err) => setError(errorText(err, 'Could not load comments')));
 
   useEffect(() => {
@@ -157,13 +157,24 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
     return () => {
       if (rows === null) setError(null);
       setRows(comments);
-      markSeen(project.id);
     };
   });
 
   useEffect(() => {
-    if (rows) onOpenCount(rows.filter((r) => r.status === 'open').length);
+    if (rows) onCounts({ openComments: rows.filter((r) => r.status === 'open').length, unread: rows.filter((r) => r.unread).length });
   }, [rows]);
+
+  const latest = useRef(rows);
+  latest.current = rows;
+  /** Without an id, everything on the site. Shown at once, and again when saved: a refresh may have come in between. */
+  const markRead = (input: MarkReadInput) => {
+    const show = () =>
+      latest.current && setRows(latest.current.map((r) => (r.unread && ('all' in input || r.id === input.id) ? { ...r, unread: false, newReplies: 0 } : r)));
+    show();
+    api('POST', `/projects/${project.id}/comments/read`, input)
+      .then(show)
+      .catch((err) => 'all' in input && setError(errorText(err, 'Could not mark the comments as read')));
+  };
 
   const filter = (change: Partial<Filters>) => {
     const next = { ...filters, ...change };
@@ -200,22 +211,22 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
         ? 'resolved'
         : change.status === 'open'
           ? change.inReview
-            ? 'in review'
+            ? 'in work'
             : 'reopened'
           : change.inReview
-            ? 'in review'
+            ? 'in work'
             : 'moved back to open';
     // Resolving again would not bring back who resolved it and when, so a reopen has no undo.
-    const undo: UpdateProjectCommentInput | null =
-      change.status === 'open'
-        ? null
-        : change.status === 'resolved'
-          ? // The selection is from one tab, so all of it was in review or none of it.
-            { status: 'open', ...(first.inReview ? { inReview: true } : {}) }
-          : { inReview: !change.inReview };
+    const undo = async () => {
+      const working = targets.filter((r) => r.inReview);
+      const others = targets.filter((r) => !r.inReview);
+      const back: UpdateProjectCommentInput = change.status === 'resolved' ? { status: 'open' } : { inReview: false };
+      if (others.length > 0 && !(await update(others.map((r) => r.id), back))) return;
+      if (working.length > 0) await update(working.map((r) => r.id), { ...back, inReview: true });
+    };
     toast.success(
       `${what} ${done}`,
-      undo ? { action: { label: 'Undo', onClick: () => void update(targets.map((r) => r.id), undo) } } : undefined,
+      change.status === 'open' ? undefined : { action: { label: 'Undo', onClick: () => void undo() } },
     );
   };
 
@@ -232,7 +243,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
   };
 
   const matches = (rows ?? []).filter((r) => (!filters.page || r.pagePath === filters.page) && found(r, filters.q));
-  const visible = matches.filter((r) => statusOf(r) === filters.status);
+  const visible = filters.status === 'all' ? matches : matches.filter((r) => statusOf(r) === filters.status);
   const ai = useAiExport(project);
   const { limit, more } = useChunks(visible.length, JSON.stringify(filters));
 
@@ -258,6 +269,9 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
   }
 
   const chosen = visible.filter((r) => selected.has(r.id));
+  // A selection may hold every status; each action takes the comments it can change.
+  const toResolve = chosen.filter((r) => r.status === 'open');
+  const toStart = toResolve.filter((r) => !r.inReview);
   const board = filters.view === 'board';
   const narrowed = filters.page !== '' || filters.q.trim() !== '';
   const pickPage = (page: string) => filter({ page });
@@ -288,17 +302,22 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
             spacing={0}
             value={[filters.status]}
             // Pressing the active one again would clear it; one status is always on.
-            onValueChange={([value]) => value && filter({ status: value as Status })}
+            onValueChange={([value]) => value && filter({ status: value as Filters['status'] })}
           >
+            <ToggleGroupItem value="all">
+              All
+              <span className="font-normal text-muted-foreground tabular-nums">{matches.length}</span>
+            </ToggleGroupItem>
             {STATUSES.map((status) => (
               <ToggleGroupItem key={status} value={status}>
+                <StatusIcon status={status} />
                 {STATUS_LABELS[status]}
                 <span className="font-normal text-muted-foreground tabular-nums">{matches.filter((r) => statusOf(r) === status).length}</span>
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
         )}
-        <div className="relative w-full sm:w-72">
+        <div className="relative w-full sm:w-auto sm:min-w-44 sm:max-w-72 sm:flex-1">
           <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
             type="search"
@@ -335,8 +354,13 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
           </Badge>
         )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {/* What waits for work: fixed ones in review are not for the agent again. */}
-          {(board || filters.status === 'open') && <CopyForAi project={project} rows={matches.filter((r) => statusOf(r) === 'open')} />}
+          {rows.some((r) => r.unread) && (
+            <RowAction label="Mark all as read" hint="Mark all as read" disabled={false} onClick={() => markRead({ all: true })}>
+              <CheckCheckIcon />
+            </RowAction>
+          )}
+          {/* What waits for work: those in work are taken already. */}
+          {(board || filters.status === 'open' || filters.status === 'all') && <CopyForAi project={project} rows={matches.filter((r) => statusOf(r) === 'open')} />}
           <ToggleGroup
             aria-label="View"
             variant="outline"
@@ -374,10 +398,10 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
         />
       ) : visible.length === 0 ? (
         <EmptyState
-          icon={narrowed ? <SearchXIcon /> : filters.status === 'open' ? <CircleCheckIcon /> : filters.status === 'review' ? <EyeIcon /> : <MessageSquareIcon />}
-          title={narrowed ? 'No comments match these filters' : filters.status === 'review' ? 'Nothing in review' : `No ${filters.status} comments`}
+          icon={narrowed ? <SearchXIcon /> : filters.status === 'open' ? <CircleCheckIcon /> : filters.status === 'review' ? <ContrastIcon /> : <MessageSquareIcon />}
+          title={narrowed ? 'No comments match these filters' : filters.status === 'review' ? 'Nothing in work' : `No ${filters.status} comments`}
         >
-          {!narrowed && filters.status === 'review' && <p>When a fix is ready, mark its comment as in review, so whoever left it knows to check it.</p>}
+          {!narrowed && filters.status === 'review' && <p>When you start on a comment, mark it as in work, so that everyone sees someone is on it.</p>}
           {narrowed && (
             <Button variant="outline" className="mt-2" onClick={() => filter({ page: '', q: '' })}>
               Clear filters
@@ -399,6 +423,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
                 </TableHead>
                 <TableHead className="w-10">#</TableHead>
                 <TableHead className="min-w-72">Comment</TableHead>
+                <TableHead>Status</TableHead>
                 <TableHead>Author</TableHead>
                 <TableHead>Date</TableHead>
                 <TableHead className="pr-4">
@@ -411,7 +436,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
                 <TableRow
                   key={r.id}
                   tabIndex={0}
-                  aria-label={`Open comment ${r.number}`}
+                  aria-label={`Open comment ${r.number}${r.unread ? ', unread' : ''}`}
                   data-state={r.id === openId || selected.has(r.id) ? 'selected' : undefined}
                   className="cursor-pointer outline-none focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
                   onClick={() => setOpenId(r.id)}
@@ -433,16 +458,20 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
                     <div className="flex items-center gap-3">
                       <Thumbnail projectId={project.id} row={r} />
                       <div className="min-w-0 flex-1">
-                        <p className="line-clamp-2 font-medium break-words">{r.body}</p>
+                        <p className={cn('line-clamp-2 break-words', r.unread && 'font-semibold', r.status === 'resolved' && 'text-muted-foreground')}>
+                          {r.unread && <UnreadDot className="mr-2 inline-block align-middle" />}
+                          {r.body}
+                        </p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
                           <PageFilterLink path={r.pagePath} onPick={pickPage} />
                           <EnvironmentLine row={r} />
-                          <InReviewLine row={r} />
-                          <ResolvedLine row={r} />
                           <Extras row={r} />
                         </p>
                       </div>
                     </div>
+                  </TableCell>
+                  <TableCell>
+                    <StatusCell row={r} />
                   </TableCell>
                   <TableCell>
                     <span className="flex items-center gap-2">
@@ -459,12 +488,12 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
                     <div className="flex items-center justify-end gap-1">
                       {r.status === 'open' && (
                         <RowAction
-                          label={r.inReview ? `Move comment ${r.number} back to open` : `Mark comment ${r.number} as in review`}
-                          hint={r.inReview ? 'Back to open' : 'Mark as in review'}
+                          label={r.inReview ? `Move comment ${r.number} back to open` : `Mark comment ${r.number} as in work`}
+                          hint={r.inReview ? 'Back to open' : 'Mark as in work'}
                           disabled={busy}
                           onClick={() => act([r], { inReview: !r.inReview })}
                         >
-                          {r.inReview ? <EyeOffIcon /> : <EyeIcon />}
+                          {r.inReview ? <CircleIcon /> : <ContrastIcon />}
                         </RowAction>
                       )}
                       <Button
@@ -500,18 +529,32 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
           <span className="mr-2 tabular-nums" role="status">
             {chosen.length} selected
           </span>
-          <Button size="sm" disabled={busy} onClick={() => act(chosen, { status: filters.status === 'resolved' ? 'open' : 'resolved' })}>
-            {filters.status === 'resolved' ? <RotateCcwIcon data-icon="inline-start" /> : <CircleCheckIcon data-icon="inline-start" />}
-            {filters.status === 'resolved' ? 'Reopen' : 'Resolve'} {chosen.length}
-          </Button>
-          {filters.status !== 'resolved' && (
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => act(chosen, { inReview: filters.status === 'open' })}>
-              {filters.status === 'open' ? <EyeIcon data-icon="inline-start" /> : <EyeOffIcon data-icon="inline-start" />}
-              {filters.status === 'open' ? 'Mark as in review' : 'Back to open'}
+          {toResolve.length > 0 ? (
+            <Button size="sm" disabled={busy} onClick={() => act(toResolve, { status: 'resolved' })}>
+              <CircleCheckIcon data-icon="inline-start" />
+              Resolve {toResolve.length}
+            </Button>
+          ) : (
+            <Button size="sm" disabled={busy} onClick={() => act(chosen, { status: 'open' })}>
+              <RotateCcwIcon data-icon="inline-start" />
+              Reopen {chosen.length}
             </Button>
           )}
-          {filters.status !== 'resolved' && (
-            <Button size="sm" variant="outline" disabled={ai.busy} onClick={() => void ai.copy(chosen)}>
+          {toStart.length > 0 ? (
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => act(toStart, { inReview: true })}>
+              <ContrastIcon data-icon="inline-start" />
+              Mark as in work
+            </Button>
+          ) : (
+            toResolve.length > 0 && (
+              <Button size="sm" variant="outline" disabled={busy} onClick={() => act(toResolve, { inReview: false })}>
+                <CircleIcon data-icon="inline-start" />
+                Back to open
+              </Button>
+            )
+          )}
+          {toResolve.length > 0 && (
+            <Button size="sm" variant="outline" disabled={ai.busy} onClick={() => void ai.copy(toResolve)}>
               <CopyIcon data-icon="inline-start" />
               Copy for AI
             </Button>
@@ -535,6 +578,7 @@ export function Comments({ project, onShare, onOpenCount }: CommentsProps) {
         busy={busy}
         onOpen={setOpenId}
         onUpdate={(change) => openRow && act([openRow], change)}
+        onRead={(id, until) => markRead({ id, until })}
         onDelete={() => openRow && setToDelete([openRow])}
         onClose={() => setOpenId(null)}
       />

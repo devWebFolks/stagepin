@@ -32,7 +32,7 @@ const FACES = 4;
 
 /** One open site. Its sections are in the sidebar. `share` opens the Share dialog straight away. */
 export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteTab; share?: boolean }) {
-  const { sites, isFresh, put, setOpenComments } = useSites();
+  const { sites, isFresh, put, setCounts } = useSites();
   // The list already knows the site, so it opens at once; a list from a while ago is checked.
   const [project, setProject] = useState<ProjectDTO | null>(() => sites?.find((s) => s.id === id) ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -129,7 +129,7 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
       ) : section === 'settings' ? (
         <Settings project={project} onChange={change} />
       ) : isInstalled(project) || project.archivedAt || !owner ? (
-        <Comments project={project} onShare={() => setShareOpen(true)} onOpenCount={(count) => setOpenComments(id, count)} />
+        <Comments project={project} onShare={() => setShareOpen(true)} onCounts={(counts) => setCounts(id, counts)} />
       ) : (
         <FirstSteps project={project} onChange={change} />
       )}

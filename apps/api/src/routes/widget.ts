@@ -11,6 +11,7 @@ import {
   GuestMeRequestSchema,
   GuestSessionRequestSchema,
   ListCommentsQuerySchema,
+  MarkReadSchema,
   ProjectKeySchema,
   type BootResponse,
   type CreateCommentResponse,
@@ -62,6 +63,7 @@ import { projectLinkToken, takeSiteCode, tokenOfLink } from '../links';
 import { canUseProject, isTeamEmail, markWidgetSeen, originHost, requireWidgetProject } from '../projects';
 import { listPeople, mentionedPeople, notifyMentioned, personDto } from '../people';
 import { fetchPreviewImage } from '../preview-image';
+import { countUnreadElsewhere, markRead } from '../reads';
 import { notifySlack } from '../slack';
 import { loadTeam } from '../team';
 import { listViewers, markViewing } from '../viewers';
@@ -306,7 +308,20 @@ widgetRoutes.get('/comments', async (c) => {
     ]);
     return c.json<ListPagesResponse>({ pages, comments });
   }
-  return c.json<ListCommentsResponse>({ comments: await listPageComments(c.env, project.id, pagePathOf(query.path), viewer) });
+  const path = pagePathOf(query.path);
+  const [comments, unreadElsewhere] = await Promise.all([
+    listPageComments(c.env, project.id, path, viewer),
+    countUnreadElsewhere(c.env, project.id, path, viewer),
+  ]);
+  return c.json<ListCommentsResponse>({ comments, unreadElsewhere });
+});
+
+// The caller has opened a thread, or marks everything as read.
+widgetRoutes.post('/comments/read', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  await markRead(c.env, project.id, authorOf(principal), parse(MarkReadSchema, await readJson(c)));
+  return c.json({ ok: true });
 });
 
 widgetRoutes.post('/comments', async (c) => {
@@ -402,7 +417,7 @@ widgetRoutes.post('/comments', async (c) => {
   return c.json<CreateCommentResponse>({ comment }, 201);
 });
 
-// Author edits the body or attaches a screenshot once; members and clients change status, members put a thread in review (root comments only).
+// Author edits the body or attaches a screenshot once; members and clients change status, members mark a thread as in work (root comments only).
 widgetRoutes.patch('/comments/:id', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
@@ -417,7 +432,7 @@ widgetRoutes.patch('/comments/:id', async (c) => {
     if (row.parent_id !== null) throw new ApiFailure('validation', 'Replies have no status');
   }
   if (input.inReview !== undefined) {
-    if (principal.kind !== 'member') throw new ApiFailure('forbidden', 'Only the team can mark a comment as in review');
+    if (principal.kind !== 'member') throw new ApiFailure('forbidden', 'Only the team can mark a comment as in work');
     if (row.parent_id !== null) throw new ApiFailure('validation', 'Replies have no status');
   }
 

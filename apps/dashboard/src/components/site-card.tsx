@@ -8,7 +8,6 @@ import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { formatDateTime, formatDeletionDay, formatRelative } from '@/lib/format';
 import { isInstalled, siteUrl } from '@/lib/install';
-import { hasNews } from '@/lib/seen';
 import { cn } from '@/lib/utils';
 
 const comments = (n: number) => `${n} open ${n === 1 ? 'comment' : 'comments'}`;
@@ -39,14 +38,14 @@ export function SiteStatus({ site }: { site: ProjectDTO }) {
   );
 }
 
-/** Marks next to the name: something new from a client, or a site that belongs to someone else. */
+/** Marks next to the name: something not read yet, or a site that belongs to someone else. */
 export function SiteMarks({ site }: { site: ProjectDTO }) {
   return (
     <>
-      {!site.archivedAt && hasNews(site) && (
-        <Badge variant="outline" title="New comments from people with the link">
-          <span className="size-1.5 rounded-full bg-spark" aria-hidden="true" />
-          New
+      {!site.archivedAt && !!site.unread && (
+        <Badge variant="outline" title="Comments and replies you have not opened yet">
+          <span className="size-1.5 rounded-full bg-unread" aria-hidden="true" />
+          {site.unread} unread
         </Badge>
       )}
       {site.role === 'member' && (

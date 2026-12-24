@@ -90,7 +90,7 @@ describe('comments', () => {
     expect(row.resolvedBy).toEqual({ name: 'Ann', avatar: null });
 
     expect((await patch(guestA, 'open')).body.comment).toMatchObject({ status: 'open', resolvedAt: null, resolvedBy: null });
-    // In review is the team's word for "done, please check"; the client sees it but cannot set it.
+    // In work is the team's word for "someone is on it"; the client sees it but cannot set it.
     const byClient = await widget('PATCH', q(`/comments/${c.id}`), guestA, { inReview: true });
     expect(byClient.body.error.code).toBe('forbidden');
     await widget('PATCH', q(`/comments/${c.id}`), memberToken, { inReview: true });

@@ -61,6 +61,8 @@ test('the dashboard reads a comment in a sheet, changes several at once and link
   }).toPass();
 
   // Several at once, with a way back.
+  const status = (name: string) => dash.getByRole('group', { name: 'Status' }).getByRole('button', { name });
+  await status('Open').click();
   const list = dash.getByRole('row', { name: /Open comment/ });
   await expect(list.first()).toBeVisible();
   const total = await list.count();
@@ -82,7 +84,6 @@ test('the dashboard reads a comment in a sheet, changes several at once and link
   await dash.getByRole('button', { name: 'Clear selection' }).click();
 
   // Filters stay in the address.
-  const status = (name: string) => dash.getByRole('group', { name: 'Status' }).getByRole('button', { name });
   await status('Resolved').click();
   await expect(dash).toHaveURL(/[?&]status=resolved/);
   await dash.reload();
@@ -102,17 +103,24 @@ test('the dashboard reads a comment in a sheet, changes several at once and link
   await dash.close();
 });
 
-test('a guest sees the open pins, and resolved comments when the list shows them', async ({ browser }) => {
+test('a guest sees the pins of open and of resolved comments, and can hide the resolved ones', async ({ browser }) => {
   const reviewUrl = await createReviewLink(member, '/plain/');
   const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await guest.newPage();
   await page.goto(reviewUrl);
   await joinAsGuest(page, 'Table Guest', 'table@client.example');
   await expect(page.locator(`[data-pin-number="${kept}"]`)).toBeVisible();
-  await expect(page.locator(`[data-pin-number="${done}"]`)).toHaveCount(0);
+  const settled = page.locator(`[data-pin-number="${done}"]`);
+  await expect(settled).toBeVisible();
+  await expect(settled).toHaveAccessibleName(/, resolved$/);
   await commentsButton(page).click();
-  await pickFilter(page, 'Show resolved comments');
-  await expect(page.locator(`[data-comment-number="${done}"]`)).toBeVisible();
+  await pickFilter(page, 'Resolved pins on the page');
+  await expect(settled).toHaveCount(0);
+  await expect(page.locator(`[data-comment-number="${done}"]`)).toBeVisible(); // still in the list
+  // Kept in this browser.
+  await page.reload();
+  await expect(page.locator(`[data-pin-number="${kept}"]`)).toBeVisible();
+  await expect(settled).toHaveCount(0);
   await guest.close();
 });
 

@@ -208,7 +208,7 @@ describe('resolved by', () => {
   });
 });
 
-describe('in review', () => {
+describe('in work', () => {
   it('a member marks an open thread; resolving hides the mark and a plain reopen clears it', async () => {
     const memberToken = async (session: string) =>
       (await dash('POST', '/widget/member-token', session, { projectKey: project.publicKey, origin: STAGING })).body.token as string;

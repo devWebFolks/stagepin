@@ -72,25 +72,25 @@ test('a guest comments on a mobile viewport with a pasted screenshot', async () 
   await page.close();
 });
 
-test('a member marks a comment as in review; the client sees who did, the inbox lists it apart', async () => {
+test('a member marks a comment as in work; the client sees who did, the inbox lists it apart', async () => {
   const site = await member.newPage();
   await widgetSignIn(site, '/plain/');
   const thread = await openThread(site, pinNumber);
-  const mark = thread.getByRole('button', { name: 'In review' });
+  const mark = thread.getByRole('button', { name: 'In work' });
   await expect(mark).toHaveAttribute('aria-pressed', 'false');
   await mark.click();
   await expect(mark).toHaveAttribute('aria-pressed', 'true');
-  await expect(thread).toContainText(/In review by \S/);
-  // The card only says that it is in review. Pointing at it offers to resolve instead.
+  await expect(thread).toContainText(/In work by \S/);
+  // The card only says that it is in work. Pointing at it offers to resolve instead.
   await thread.getByRole('button', { name: 'Close comment' }).click();
   const card = site.getByRole('article', { name: `Comment ${pinNumber}` });
   const resolve = card.getByRole('button', { name: `Resolve comment ${pinNumber}` });
   await site.mouse.move(900, 400);
-  await expect(card.getByTitle('In review')).toHaveCSS('opacity', '1');
+  await expect(card.getByTitle('In work')).toHaveCSS('opacity', '1');
   await expect(resolve).toHaveCSS('opacity', '0');
-  await expect(card).not.toContainText('In review by');
+  await expect(card).not.toContainText('In work by');
   await card.hover();
-  await expect(card.getByTitle('In review')).toHaveCSS('opacity', '0');
+  await expect(card.getByTitle('In work')).toHaveCSS('opacity', '0');
   await expect(resolve).toHaveCSS('opacity', '1');
   await site.close();
 
@@ -98,8 +98,8 @@ test('a member marks a comment as in review; the client sees who did, the inbox 
   const page = await guest.newPage();
   await page.goto('/plain/');
   const seen = await openThread(page, pinNumber);
-  await expect(seen).toContainText(/In review by \S/);
-  await expect(seen.getByRole('button', { name: 'In review' })).toHaveCount(0);
+  await expect(seen).toContainText(/In work by \S/);
+  await expect(seen.getByRole('button', { name: 'In work' })).toHaveCount(0);
   await page.close();
 
   const dash = await member.newPage();
@@ -107,15 +107,15 @@ test('a member marks a comment as in review; the client sees who did, the inbox 
   await dash.getByRole('link', { name: 'Plain fixture' }).click();
   const row = dash.getByRole('row', { name: `Open comment ${pinNumber}` });
   const status = (name: string) => dash.getByRole('group', { name: 'Status' }).getByRole('button', { name });
-  await expect(status('Open')).toBeVisible();
+  await expect(row).toContainText(/In work\s*by \S/);
+  await status('Open').click();
   await expect(row).toHaveCount(0);
-  await status('In review').click();
-  await expect(row).toContainText(/In review by \S/);
-  // Resolving and taking it back keeps it in review.
+  await status('In work').click();
+  // Resolving and taking it back keeps it in work.
   await row.getByRole('button', { name: `Resolve comment ${pinNumber}` }).click();
   await expect(row).toHaveCount(0);
   await dash.getByRole('button', { name: 'Undo' }).click();
-  await expect(row).toContainText(/In review by \S/);
+  await expect(row).toContainText(/In work\s*by \S/);
   await dash.close();
 });
 
@@ -125,10 +125,9 @@ test('a guest resolves a comment, sees their name on it and reopens it', async (
   const thread = await openThread(page, pinNumber);
   await thread.getByRole('button', { name: 'Resolve', exact: true }).tap();
   await expect(thread).toHaveCount(0);
-  await expect(page.locator(`[data-pin-number="${pinNumber}"]`)).toHaveCount(0);
+  await expect(page.locator(`[data-pin-number="${pinNumber}"]`)).toHaveAccessibleName(/, resolved$/);
 
   await showPanel(page);
-  await pickFilter(page, 'Show resolved comments');
   const card = page.getByRole('article', { name: `Comment ${pinNumber}` });
   // The card shows the status; who resolved it, and the way back, are in the thread.
   await expect(card.getByTitle('Resolved')).toBeVisible();
@@ -140,7 +139,7 @@ test('a guest resolves a comment, sees their name on it and reopens it', async (
   await dash.goto(`${DASHBOARD}/projects`);
   await dash.getByRole('link', { name: 'Plain fixture' }).click();
   await dash.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'Resolved' }).click();
-  await expect(dash.getByRole('row', { name: `Open comment ${pinNumber}` })).toContainText('Resolved by Mia');
+  await expect(dash.getByRole('row', { name: `Open comment ${pinNumber}` })).toContainText(/Resolved\s*by Mia/);
   await dash.close();
 
   const settled = await openThread(page, pinNumber);
@@ -148,7 +147,6 @@ test('a guest resolves a comment, sees their name on it and reopens it', async (
   await settled.getByRole('button', { name: 'Reopen' }).tap();
   await settled.getByRole('button', { name: 'Close comment' }).tap();
   await showPanel(page);
-  await pickFilter(page, 'Show resolved comments');
   await expect(card).toBeVisible();
   await page.close();
 });
@@ -200,13 +198,10 @@ test('a member on desktop lands on the element, sees the context and screenshot,
   await expect(thread).toContainText('iOS 18.2');
   await expect(thread).toContainText('mobile-portrait');
 
-  // Resolving closes the thread and takes the comment off the page.
+  // Resolving closes the thread; the comment stays, marked, in the list and on the page.
   await thread.getByRole('button', { name: 'Resolve', exact: true }).click();
   await expect(thread).toHaveCount(0);
-  await expect(page.getByRole('article', { name: `Comment ${pinNumber}` })).toHaveCount(0);
-  await expect(page.locator(`[data-pin-number="${pinNumber}"]`)).toHaveCount(0);
-
-  await pickFilter(page, 'Show resolved comments');
+  await expect(page.locator(`[data-pin-number="${pinNumber}"]`)).toHaveAccessibleName(/, resolved$/);
   const resolved = page.getByRole('article', { name: `Comment ${pinNumber}` });
   await expect(resolved.getByTitle('Resolved')).toBeVisible();
   await page.close();
@@ -216,7 +211,6 @@ test('replies, edits and deletes in the panel', async () => {
   const page = await member.newPage();
   await page.goto('/plain/');
   await showPanel(page);
-  await pickFilter(page, 'Show resolved comments');
   // Replies live in the thread popover; the card only counts them.
   const listCard = page.getByRole('article', { name: `Comment ${pinNumber}` });
   await expect(listCard).not.toContainText('reply');
@@ -294,7 +288,9 @@ test('the dashboard comments table lists root comments with their viewport', asy
   const row = page.getByRole('row').filter({ hasText: 'Mia' }).first();
   // The browser and screen on one line; the rest of the environment is in the sheet.
   await expect(row).toContainText(/Safari \d+ · 390 × 844/);
-  // The inbox shows what is open; the resolved ones are one click away.
+  // The inbox starts with everything; the tabs narrow it down.
+  await expect(page.getByRole('row', { name: `Open comment ${pinNumber}` })).toBeVisible();
+  await page.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'Open' }).click();
   await expect(page.getByRole('row', { name: `Open comment ${pinNumber}` })).toHaveCount(0);
   await page.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'Resolved' }).click();
   // A row opens the comment in a sheet, with the way to its pin on the staging page.
@@ -317,6 +313,7 @@ test('a member resolves and deletes a comment from the dashboard; deleted commen
   const status = (name: string) => dash.getByRole('group', { name: 'Status' }).getByRole('button', { name });
 
   // Resolve and reopen, the same states the widget shows.
+  await status('Open').click();
   await row.getByRole('button', { name: `Resolve comment ${number}` }).click();
   await expect(row).toHaveCount(0);
   await status('Resolved').click();

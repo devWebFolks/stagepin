@@ -3,6 +3,7 @@ import { MAX_MENTIONS, mentionedNames } from '@stagepin/shared/mentions';
 import type { PersonDTO } from '@stagepin/shared/schemas';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { line } from './icons';
 import { loadPageTools } from './auto-capture';
 import { Avatar } from './avatar';
 import type { PageTools } from './capture-page';
@@ -45,8 +46,6 @@ function matching(people: PersonDTO[], query: string): PersonDTO[] {
     return name.startsWith(q) || name.split(/\s+/).some((word) => word.startsWith(q));
   });
 }
-
-const icon = { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': true, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } as const;
 
 /**
  * The field of a new comment and of a reply. One line at first; once there is something in
@@ -287,12 +286,12 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
             disabled={busy || full}
             onClick={() => fileRef.current?.click()}
           >
-            <svg {...icon}>
+            <svg {...line}>
               <path d="M13.6 7.4l-5.7 5.7a3.5 3.5 0 0 1-5-5l5.9-5.8a2.3 2.3 0 0 1 3.3 3.3l-5.8 5.8a1.15 1.15 0 0 1-1.7-1.6l5.3-5.3" />
             </svg>
           </button>
           <button type="button" class={`tool${emoji ? ' on' : ''}`} aria-label="Emoji" title="Emoji" aria-haspopup="dialog" aria-expanded={emoji} onClick={() => setEmoji(!emoji)}>
-            <svg {...icon}>
+            <svg {...line}>
               <circle cx="8" cy="8" r="6.3" />
               <path d="M5.3 9.6a3.2 3.2 0 0 0 5.4 0M6 6.2v.4M10 6.2v.4" />
             </svg>
@@ -309,7 +308,7 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
               insert(/[\p{L}\p{N}_.]$/u.test(before) ? ' @' : '@');
             }}
           >
-            <svg {...icon}>
+            <svg {...line}>
               <circle cx="8" cy="8" r="2.6" />
               <path d="M10.6 5.4v3.4a1.7 1.7 0 0 0 3.4 0V8a6 6 0 1 0-2.4 4.8" />
             </svg>
@@ -325,7 +324,7 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
           {sending ? (
             <span class="spinner" />
           ) : (
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <svg {...line} width={14} height={14} stroke-width={1.6}>
               <path d="M8 12.5v-9M4 7l4-4 4 4" />
             </svg>
           )}

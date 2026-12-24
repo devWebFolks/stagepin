@@ -1,6 +1,7 @@
 import { pagePathOf } from '@stagepin/shared/page';
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { CloseIcon, line } from './icons';
 import { clampWidth, FRAME_NAME, MAX_WIDTH, MIN_WIDTH, type FramedPage } from './frame';
 
 const PHONE = 375;
@@ -112,9 +113,7 @@ export function Stage({ frameRef, host, src, width, framed, left, bar, onWidth, 
           ))}
         </select>
         <button type="button" class="tool stage-close" aria-label="Close responsive view" title="Back to full width" onClick={onClose}>
-          <svg {...line}>
-            <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
-          </svg>
+          <CloseIcon />
         </button>
       </div>
       {silent && state === 'shown' && (
@@ -225,18 +224,6 @@ function useHiddenPage(host: HTMLElement) {
     };
   }, []);
 }
-
-const line = {
-  viewBox: '0 0 16 16',
-  width: 16,
-  height: 16,
-  'aria-hidden': true,
-  fill: 'none',
-  stroke: 'currentColor',
-  'stroke-width': 1.4,
-  'stroke-linecap': 'round',
-  'stroke-linejoin': 'round',
-} as const;
 
 export function PhoneIcon() {
   return (

@@ -15,6 +15,7 @@ import { browserLabel, deviceLabel, osLabel, screenKind } from '@stagepin/shared
 import type { Env, WidgetPrincipal } from './env';
 import type { Person } from './people';
 import { avatarPath } from './profile';
+import { readUntil, readerIds } from './reads';
 
 export type CommentRow = {
   id: string;
@@ -42,9 +43,11 @@ export type CommentRow = {
   author_avatar_v: string | null;
   /** The client profile of a guest author; null for members and for guests without an email. */
   author_client_id: string | null;
+  /** What the viewer has read up to, only in lists made for a viewer. */
+  read_until?: string;
 } & ResolverColumns;
 
-/** Who resolved a thread (a member, looked up from users, or a client) and who put it in review. */
+/** Who resolved a thread (a member, looked up from users, or a client) and who has it in work. */
 type ResolverColumns = {
   resolved_by: string | null;
   resolver_member: string | null;
@@ -130,6 +133,16 @@ function toReply(row: CommentRow, viewer: Author): CommentReplyDTO {
   };
 }
 
+/** What others wrote since the viewer last read the thread. Without `read_until` the viewer has just written it. */
+function unreadIn(row: CommentRow, replies: CommentReplyDTO[], viewer: Author) {
+  const until = row.read_until;
+  if (until === undefined) return { unread: false, newReplies: 0 };
+  const isNew = (m: { createdAt: string; mine: boolean }) => !m.mine && m.createdAt > until;
+  const news = replies.filter(isNew).length;
+  const root = isNew({ createdAt: row.created_at, mine: isMine(row, viewer) });
+  return { unread: root || news > 0, newReplies: root ? 0 : news };
+}
+
 function toRoot(row: CommentRow, replies: CommentReplyDTO[], viewer: Author): CommentDTO {
   return {
     id: row.id,
@@ -152,6 +165,7 @@ function toRoot(row: CommentRow, replies: CommentReplyDTO[], viewer: Author): Co
     mentions: mentionsOf(row, viewer),
     createdAt: row.created_at,
     mine: isMine(row, viewer),
+    ...unreadIn(row, replies, viewer),
     replies,
   };
 }
@@ -178,20 +192,20 @@ export async function listPageComments(
   viewer: Author,
 ): Promise<CommentDTO[]> {
   const { results } = await env.DB.prepare(
-    `SELECT ${COLUMNS} FROM comments
-      WHERE project_id = ? AND page_path = ?
+    `SELECT ${COLUMNS}, ${readUntil('?1', '?2')} FROM comments
+      WHERE project_id = ?3 AND page_path = ?4
       ORDER BY created_at ASC`,
   )
-    .bind(projectId, pagePath)
+    .bind(...readerIds(viewer), projectId, pagePath)
     .all<CommentRow>();
   return groupThreads(results, viewer);
 }
 
 export async function listAllComments(env: Env, projectId: string, viewer: Author): Promise<CommentDTO[]> {
   const { results } = await env.DB.prepare(
-    `SELECT ${COLUMNS} FROM comments WHERE project_id = ? ORDER BY created_at ASC`,
+    `SELECT ${COLUMNS}, ${readUntil('?1', '?2')} FROM comments WHERE project_id = ?3 ORDER BY created_at ASC`,
   )
-    .bind(projectId)
+    .bind(...readerIds(viewer), projectId)
     .all<CommentRow>();
   return groupThreads(results, viewer);
 }
@@ -208,7 +222,7 @@ export async function listThreads(env: Env, projectId: string, ids: string[], vi
   return groupThreads(results, viewer);
 }
 
-/** Threads that wait for work: open and not in review. */
+/** Threads that wait for work: open and not in work yet. */
 export async function listOpenThreads(env: Env, projectId: string, viewer: Author): Promise<CommentDTO[]> {
   const { results } = await env.DB.prepare(
     `SELECT ${COLUMNS} FROM comments
@@ -244,11 +258,11 @@ export async function findComment(env: Env, projectId: string, id: string): Prom
 /** The root comment with replies, as seen by `viewer`. */
 export async function loadThread(env: Env, projectId: string, rootId: string, viewer: Author): Promise<CommentDTO | null> {
   const { results } = await env.DB.prepare(
-    `SELECT ${COLUMNS} FROM comments
-      WHERE project_id = ?1 AND (id = ?2 OR parent_id = ?2)
+    `SELECT ${COLUMNS}, ${readUntil('?1', '?2')} FROM comments
+      WHERE project_id = ?3 AND (id = ?4 OR parent_id = ?4)
       ORDER BY created_at ASC`,
   )
-    .bind(projectId, rootId)
+    .bind(...readerIds(viewer), projectId, rootId)
     .all<CommentRow>();
   return groupThreads(results, viewer)[0] ?? null;
 }
@@ -395,8 +409,8 @@ export async function recentGuestWrites(env: Env, projectId: string): Promise<nu
   return row?.n ?? 0;
 }
 
-/** Root comments across pages for the dashboard table. */
-export async function listProjectCommentRows(env: Env, projectId: string): Promise<ProjectCommentRow[]> {
+/** Root comments across pages for the dashboard table, with what `userId` has not read. */
+export async function listProjectCommentRows(env: Env, projectId: string, userId: string): Promise<ProjectCommentRow[]> {
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.body, c.status, c.context, c.created_at,
             c.resolved_at, c.resolved_by, c.resolved_by_guest, c.review_by, c.review_at, ${RESOLVER.replaceAll('comments.', 'c.')},
@@ -404,15 +418,20 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
             (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = c.id AND ci.file_name IS NULL) AS image_count,
             (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = c.id AND ci.file_name IS NOT NULL) AS file_count, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
             cl.email AS author_email,
-            (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id) AS replies
+            (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id) AS replies,
+            c.author_user_id IS DISTINCT FROM ?2 AND c.created_at > GREATEST(p.reads_since, cr.read_at) AS is_new,
+            (SELECT COUNT(*) FROM comments r
+              WHERE r.parent_id = c.id AND r.author_user_id IS DISTINCT FROM ?2 AND r.created_at > GREATEST(p.reads_since, cr.read_at)) AS new_replies
        FROM comments c
+       JOIN projects p ON p.id = c.project_id
+       LEFT JOIN comment_reads cr ON cr.comment_id = c.id AND cr.reader_id = ?2
        LEFT JOIN users u ON u.id = c.author_user_id
        LEFT JOIN guests g ON g.id = c.author_guest_id
        LEFT JOIN clients cl ON cl.id = g.client_id
-      WHERE c.project_id = ? AND c.parent_id IS NULL
+      WHERE c.project_id = ?1 AND c.parent_id IS NULL
       ORDER BY c.number DESC`,
   )
-    .bind(projectId)
+    .bind(projectId, userId)
     .all<{
       id: string;
       number: number;
@@ -430,6 +449,8 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       author_avatar_v: string | null;
       author_email: string | null;
       replies: number;
+      is_new: boolean;
+      new_replies: number;
       resolved_at: string | null;
     } & ResolverColumns>();
   return results.map((r) => {
@@ -457,6 +478,8 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       imageCount: r.image_count,
       fileCount: r.file_count,
       createdAt: r.created_at,
+      unread: r.is_new || r.new_replies > 0,
+      newReplies: r.is_new ? 0 : r.new_replies,
     };
   });
 }
@@ -472,7 +495,7 @@ export function reopenStatement(env: Env, id: string, keepReview: boolean) {
 const reopenSet = (keepReview: boolean) =>
   `status = 'open', resolved_by = NULL, resolved_by_guest = NULL, resolved_at = NULL${keepReview ? '' : ', review_by = NULL, review_at = NULL'}`;
 
-/** Puts an open thread in review or takes it out. Who did it first stays on record. */
+/** Marks an open thread as in work or takes that back. Who did it first stays on record. */
 export function reviewStatement(env: Env, id: string, userId: string, on: boolean) {
   return on
     ? env.DB.prepare(
@@ -482,7 +505,7 @@ export function reviewStatement(env: Env, id: string, userId: string, on: boolea
 }
 
 /**
- * Dashboard actions on root comments: resolve or reopen, put in review (same effect as in the
+ * Dashboard actions on root comments: resolve or reopen, mark as in work (same effect as in the
  * widget). A fixed number of statements however many comments there are; ids the project does
  * not have are skipped.
  */

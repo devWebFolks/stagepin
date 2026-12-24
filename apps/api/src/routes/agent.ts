@@ -64,7 +64,7 @@ const TOOLS = [
     name: 'list_open_comments',
     title: 'List open comments',
     description:
-      'Returns the open comments of the site as Markdown, with their replies, the element each one is about, screen size and links to screenshots, and with instructions on how to work through them. Comments that are in review or resolved are left out.',
+      'Returns the open comments of the site as Markdown, with their replies, the element each one is about, screen size and links to screenshots, and with instructions on how to work through them. Comments that are already in work or resolved are left out.',
     inputSchema: {
       type: 'object',
       properties: { page: { type: 'string', description: 'Only comments on this page, by its path, such as /pricing. Leave out for all pages.' } },
@@ -73,10 +73,10 @@ const TOOLS = [
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
   {
-    name: 'mark_in_review',
-    title: 'Mark comments as in review',
+    name: 'mark_in_work',
+    title: 'Mark comments as in work',
     description:
-      'Marks fixed comments as in review, by their numbers. Whoever left them sees that the fix is ready to check, so call it only once the fixes are on the site, or when the user asks for it. It does not resolve them: a person does that.',
+      'Marks open comments as in work, by their numbers, so that the team and whoever left them see that someone is on them. Call it for the comments you start to fix, after you have read them: list_open_comments leaves them out from then on. It does not resolve them: a person does that.',
     inputSchema: {
       type: 'object',
       properties: { numbers: { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 1, maxItems: 200, description: 'Comment numbers, such as [12, 15]' } },
@@ -113,13 +113,15 @@ async function markTool(env: Env, agent: Agent, input: unknown): Promise<string>
   const skipped = [...new Set(numbers)].filter((n) => !open.some((c) => c.number === n));
   const list = (of: number[]) => of.map((n) => `#${n}`).join(', ');
   return [
-    ...(open.length > 0 ? [`Marked as in review: ${list(open.map((c) => c.number))}.`] : []),
+    ...(open.length > 0 ? [`Marked as in work: ${list(open.map((c) => c.number))}.`] : []),
     ...(skipped.length > 0 ? [`Left as they were, because they are not open: ${list(skipped)}.`] : []),
   ].join(' ');
 }
 
 const HANDLERS: Record<string, (env: Env, agent: Agent, input: unknown) => Promise<string>> = {
   list_open_comments: listTool,
+  mark_in_work: markTool,
+  // Its name until the status was renamed, for agents that keep the list of tools.
   mark_in_review: markTool,
 };
 

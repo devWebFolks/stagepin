@@ -114,7 +114,7 @@ describe('the agent key and MCP', () => {
     const found = await mcp('server/discover', {}, { key });
     expect(found.body.result).toMatchObject({ resultType: 'complete', supportedVersions: expect.arrayContaining([VERSION]), capabilities: { tools: {} } });
     const { result } = (await mcp('tools/list', {}, { key })).body;
-    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['list_open_comments', 'mark_in_review']);
+    expect(result.tools.map((t: { name: string }) => t.name)).toEqual(['list_open_comments', 'mark_in_work']);
   });
 
   it('answers older clients, which shake hands first', async () => {
@@ -143,22 +143,22 @@ describe('the agent key and MCP', () => {
     expect((await widget('GET', `/comments?projectKey=${project.publicKey}`, key)).status).toBe(401);
   });
 
-  it('lists what is open, on all pages or one, and marks comments as in review without resolving them', async () => {
+  it('lists what is open, on all pages or one, and marks comments as in work without resolving them', async () => {
     const [all] = (await tool('list_open_comments')).content;
     expect(all!.text).toContain('- 2 comments on 2 pages');
-    expect(all!.text).toContain('mark_in_review');
+    expect(all!.text).toContain('mark_in_work');
     expect(all!.text).not.toContain('> Done');
     expect(all!.text).not.toContain('> Waiting');
     expect((await tool('list_open_comments', { page: 'pricing/' })).content[0]!.text).toContain('- 1 comment on 1 page');
     expect((await tool('list_open_comments', { page: '/nowhere' })).content[0]!.text).toContain('Pages with open comments: /');
 
-    const marked = await tool('mark_in_review', { numbers: [numbers['Fix me'], numbers.Done, 999] });
-    expect(marked.content[0]!.text).toBe(`Marked as in review: #${numbers['Fix me']}. Left as they were, because they are not open: #${numbers.Done}, #999.`);
+    const marked = await tool('mark_in_work', { numbers: [numbers['Fix me'], numbers.Done, 999] });
+    expect(marked.content[0]!.text).toBe(`Marked as in work: #${numbers['Fix me']}. Left as they were, because they are not open: #${numbers.Done}, #999.`);
     const { comments } = (await dash('GET', `/projects/${project.id}/comments`, owner)).body;
     const row = (name: string) => comments.find((c: { id: string }) => c.id === ids[name]);
     expect(row('Fix me')).toMatchObject({ status: 'open', inReview: expect.any(Object) });
     expect(row('Done')).toMatchObject({ status: 'resolved' });
-    expect(await tool('mark_in_review', { numbers: [] })).toMatchObject({ isError: true });
+    expect(await tool('mark_in_work', { numbers: [] })).toMatchObject({ isError: true });
     expect((await agentKey('POST', owner)).body.lastUsedAt).toEqual(expect.any(String));
   });
 

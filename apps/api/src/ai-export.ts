@@ -28,7 +28,7 @@ const RULES = [
 const REPORT = 'answer with one table: comment number, fixed / skipped / question, and one line on what you changed or need to know.';
 const LAST_RULE: Record<Reader, string> = {
   paste: `When done, ${REPORT} Do not mark anything as resolved: a person checks each fix.`,
-  agent: `When done, ${REPORT} Then offer to mark the fixed ones as in review with \`mark_in_review\`: their authors see that as "ready to check", so the fixes have to be on the site first. A person checks each fix and resolves it.`,
+  agent: `Mark the comments you start to fix as in work with \`mark_in_work\`, so that others see they are taken. When done, ${REPORT} Do not call anything resolved: a person checks each fix and resolves it.`,
 };
 
 /** Text of someone else on one line, so that it cannot start a heading or a list of its own. */

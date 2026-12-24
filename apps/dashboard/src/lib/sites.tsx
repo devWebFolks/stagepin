@@ -8,6 +8,9 @@ import { useLive } from '@/lib/live';
 /** The list only sums up the sites, so it may lag a little; coming back to the tab still refreshes it at once. */
 const LIST_EVERY_MS = 60_000;
 
+/** What the open site's comments say, so that the sidebar does not wait for the list. */
+export type SiteCounts = { openComments: number; unread: number };
+
 type Sites = {
   /** Null until the first answer. Archived sites are in here too. */
   sites: ProjectDTO[] | null;
@@ -17,7 +20,7 @@ type Sites = {
   isFresh: () => boolean;
   /** Shows a site as a page just got or changed it, also a new one, without asking for the list again. */
   put: (site: ProjectDTO) => void;
-  setOpenComments: (id: string, count: number) => void;
+  setCounts: (id: string, counts: SiteCounts) => void;
 };
 
 const SitesContext = createContext<Sites | null>(null);
@@ -65,12 +68,14 @@ export function SitesProvider({ live, children }: { live: boolean; children: Rea
   }, live, LIST_EVERY_MS);
 
   const put = useCallback((site: ProjectDTO) => setSites((all) => all && (all.some((s) => s.id === site.id) ? all.map((s) => (s.id === site.id ? site : s)) : [site, ...all])), []);
-  const setOpenComments = useCallback(
-    (id: string, count: number) =>
-      setSites((all) => (all?.some((s) => s.id === id && s.openComments !== count) ? all.map((s) => (s.id === id ? { ...s, openComments: count } : s)) : all)),
+  const setCounts = useCallback(
+    (id: string, counts: SiteCounts) =>
+      setSites((all) =>
+        all?.some((s) => s.id === id && (s.openComments !== counts.openComments || s.unread !== counts.unread)) ? all.map((s) => (s.id === id ? { ...s, ...counts } : s)) : all,
+      ),
     [],
   );
 
-  const value = useMemo(() => ({ sites, error, reload, isFresh, put, setOpenComments }), [sites, error, reload, isFresh, put, setOpenComments]);
+  const value = useMemo(() => ({ sites, error, reload, isFresh, put, setCounts }), [sites, error, reload, isFresh, put, setCounts]);
   return <SitesContext value={value}>{children}</SitesContext>;
 }

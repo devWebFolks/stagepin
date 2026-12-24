@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { BRAND } from '@stagepin/shared/brand';
 import { SITE_PICTURE_MIN_WIDTH } from '@stagepin/shared/context';
 import { pagePathOf } from '@stagepin/shared/page';
-import type { CommentDTO } from '@stagepin/shared/schemas';
+import type { ListCommentsResponse } from '@stagepin/shared/schemas';
 import { WidgetApi, WidgetApiError } from './api';
 import { captureContext, captureViewport, prepareScreenshot } from './auto-capture';
 import { App, SignInPrompt, storeMode, type Mode } from './app';
@@ -84,10 +84,10 @@ class Widget {
   }
 
   /** Loads comments for the session; returns null when the session is no longer valid. */
-  async loadComments(session: Session): Promise<CommentDTO[] | null> {
+  async loadComments(session: Session): Promise<ListCommentsResponse | null> {
     this.api.setToken(session.token);
     try {
-      return (await this.api.listComments(pagePathOf(location.pathname))).comments;
+      return await this.api.listComments(pagePathOf(location.pathname));
     } catch (err) {
       if (err instanceof WidgetApiError && SESSION_ENDED.has(err.code)) {
         clearSession(this.api.projectKey);
@@ -107,7 +107,7 @@ class Widget {
     this.showSignIn();
   }
 
-  showApp(session: Session, comments: CommentDTO[]) {
+  showApp(session: Session, { comments, unreadElsewhere = 0 }: ListCommentsResponse) {
     if (session.token !== this.session?.token) forgetViewers();
     this.session = session;
     const { host, mount } = this.ensureMount();
@@ -121,6 +121,7 @@ class Widget {
         onSignOut={() => this.signOut()}
         onSignIn={() => this.signIn('comment')}
         initialComments={comments}
+        initialElsewhere={unreadElsewhere}
         autoScreenshot={this.autoScreenshot}
         onSessionChange={(next) => {
           this.session = next;

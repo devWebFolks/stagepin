@@ -82,7 +82,7 @@ test('a long list is drawn in parts as it is scrolled, and counts all of it', as
   await page.goto(`${DASHBOARD}/projects/${id}?view=list`);
   const rows = page.getByRole('row', { name: /Open comment/ });
   await expect(rows.first()).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Open\s*450$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^All\s*450$/ })).toBeVisible();
   expect(await rows.count()).toBeLessThan(250);
   await expect(async () => {
     await page.mouse.move(700, 500);

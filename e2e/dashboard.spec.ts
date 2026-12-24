@@ -327,9 +327,10 @@ test('inside a site the sidebar holds its sections', async () => {
   await expect(page.getByRole('row', { name: 'Open comment 3' })).toBeVisible();
   expect(await withoutHand(page)).toEqual([]);
   await shot('site-comments');
-  // The count follows what is done on the page.
+  // Only what is unread is counted here, and there is nothing of the kind.
   await page.getByRole('button', { name: 'Resolve comment 3' }).click();
-  await expect(nav.getByRole('listitem').filter({ hasText: 'Comments' })).toContainText('2');
+  await expect(page.getByRole('button', { name: 'Reopen comment 3' })).toBeVisible();
+  await expect(nav.getByRole('listitem').filter({ hasText: 'Comments' })).toHaveText('Comments');
   for (const [link, heading] of [
     ['Installation', 'Code snippet'],
     ['Notifications', 'New comments'],

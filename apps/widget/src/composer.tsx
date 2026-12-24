@@ -1,5 +1,6 @@
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { CloseIcon } from './icons';
 import { canCaptureTab, captureTab } from './capture-tab';
 import { useFocusTrap } from './focus';
 import { useFiles } from './files';
@@ -118,9 +119,7 @@ export function Composer({ draft, host, leftEdge, needsProfile, profile, loadPeo
           <span class="as">New comment</span>
         )}
         <button type="button" class="tool" aria-label="Cancel" title="Cancel" onClick={onCancel}>
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
-            <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
-          </svg>
+          <CloseIcon />
         </button>
       </div>
       {editing && (

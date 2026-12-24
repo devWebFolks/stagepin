@@ -127,7 +127,6 @@ test('the developer resolves in the widget and everyone sees who did it', async 
   await thread.getByRole('button', { name: 'Resolve', exact: true }).click();
   await expect(thread).toHaveCount(0);
   await showPanel(site);
-  await pickFilter(site, 'Show resolved comments');
   const card = site.getByRole('article', { name: `Comment ${number}` });
   await expect(card.getByTitle('Resolved')).toBeVisible();
   await expect(await openThread(site, number)).toContainText('Resolved by teammate');
@@ -139,7 +138,7 @@ test('the developer resolves in the widget and everyone sees who did it', async 
   await dash.getByRole('link', { name: 'Plain fixture' }).click();
   await dash.getByRole('group', { name: 'Status' }).getByRole('button', { name: 'Resolved' }).click();
   const row = dash.getByRole('row', { name: `Open comment ${number}` });
-  await expect(row).toContainText('Resolved by teammate');
+  await expect(row).toContainText(/Resolved\s*by teammate/);
   await shot(dash, 'dashboard-resolved-by');
   await row.click();
   const sheet = dash.getByRole('dialog', { name: `Comment #${number}` });

@@ -160,7 +160,7 @@ function ConnectAgent({ project, open, onOpenChange }: ConnectProps) {
         <DialogHeader>
           <DialogTitle>Connect an AI agent</DialogTitle>
           <DialogDescription>
-            The agent reads the open comments of {project.name} itself, so there is nothing to copy. It can mark comments as in review. Only people resolve them.
+            The agent reads the open comments of {project.name} itself, so there is nothing to copy. It can mark the comments it works on as in work. Only people resolve them.
           </DialogDescription>
         </DialogHeader>
         {error && <ErrorText>{error}</ErrorText>}

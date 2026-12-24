@@ -17,8 +17,12 @@ export const STYLES = `
   --muted: #6b7280;
   --line: #e5e7eb;
   --surface: #ffffff;
+  /* In work, and what needs a look. */
   --warn: #b45309;
+  --warn-soft: #fef3c7;
   --danger: #b91c1c;
+  --unread: #e5231b;
+  --done: #15803d;
   /* The bar in Comment mode. Keep the 44 px in step with BAR_HEIGHT in util.ts. */
   --bar: calc(44px + env(safe-area-inset-bottom, 0px));
   /* Controls: small, as in Figma, and full-size for fingers. */
@@ -34,6 +38,7 @@ select { cursor: pointer; }
 @media (pointer: coarse) {
   textarea, input { font-size: 16px; }
   .pin { width: 36px; height: 36px; margin: -36px 0 0 0; line-height: 32px; font-size: 15px; }
+  .pin.resolved::after { content: ''; position: absolute; inset: -10px; }
   :host { --control: 44px; }
   .menu.up button, .menu.up a { min-height: 44px; }
 }
@@ -324,14 +329,25 @@ button.file[aria-busy="true"] { opacity: 0.6; }
 .file .remove { position: relative; display: inline-flex; flex: none; padding: 4px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
 .file .remove:hover { color: var(--ink); }
 .count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.spacer { flex: 1; }
 .row { align-items: center; }
 .visually-hidden {
   position: absolute !important;
   width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
-.pin.resolved { background: var(--surface) !important; color: var(--accent); border-color: var(--accent); }
+/* Finished: a smaller green bubble with a check, out of the way of what is still open. */
+.pin.resolved { width: 24px; height: 24px; margin-top: -24px; background: var(--done) !important; color: var(--done); line-height: 0; }
+.pin.work { border-color: #f59e0b; }
+.work-mark {
+  position: absolute; right: -7px; bottom: -4px; display: flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; border: 1.5px solid var(--surface); border-radius: 50%; background: #f59e0b; color: #000;
+}
+/* The red dot of something unread, on the corner of a pin, a picture or a button. */
+.new-dot { position: absolute; top: -2px; right: -2px; width: 10px; height: 10px; border: 2px solid var(--surface); border-radius: 50%; background: var(--unread); }
+.pin .new-dot { top: -6px; right: -6px; width: 13px; height: 13px; }
+.face { position: relative; display: flex; }
+.bar-btn .new-dot { top: -3px; right: -4px; width: 9px; height: 9px; border-width: 1.5px; }
+.launch .new-dot { top: -4px; right: -4px; width: 13px; height: 13px; }
 .pin.selected { box-shadow: 0 0 0 3px rgba(31, 95, 224, 0.35), 0 1px 4px rgba(0, 0, 0, 0.3); }
 
 .avatar {
@@ -341,7 +357,7 @@ button.file[aria-busy="true"] { opacity: 0.6; }
 }
 img.avatar { object-fit: cover; background: var(--line); }
 /* The comment under the pointer. It grows out of its pin's corner and covers the pin. */
-.pin:has(.peek) { z-index: 1; background: transparent !important; border-color: transparent; box-shadow: none; }
+.pin:has(.peek) { z-index: 1; color: transparent; background: transparent !important; border-color: transparent; box-shadow: none; }
 .peek {
   position: absolute; bottom: -2px; left: -2px;
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
@@ -352,7 +368,13 @@ img.avatar { object-fit: cover; background: var(--line); }
 }
 .peek.down { bottom: auto; top: -2px; transform-origin: 0 0; }
 .peek > span { max-width: 100%; }
-.peek .faces { display: flex; align-items: center; gap: 4px; margin-bottom: 2px; }
+.peek .faces { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; margin-bottom: 2px; }
+.pills { display: flex; gap: 4px; margin-left: auto; }
+.pill { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap; }
+.pill.unread { background: #fee9e8; color: var(--danger); }
+.pill.unread::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--unread); }
+.pill.work { background: var(--warn-soft); color: var(--warn); }
+.pill.done { background: #dcfce7; color: var(--done); }
 .peek .more, .peek .time { color: var(--muted); }
 .peek .excerpt { -webkit-line-clamp: 6; line-clamp: 6; }
 .peek .extras { margin-top: 0; color: var(--muted); }
@@ -399,6 +421,8 @@ img.avatar { object-fit: cover; background: var(--line); }
 .tool svg[fill="none"] { fill: none; }
 .tool:hover { background: rgba(17, 24, 39, 0.08); }
 .tool.on { color: var(--accent); }
+.tool.work { color: var(--warn); }
+.tool.done { color: var(--done); }
 .tool:disabled { opacity: 0.5; cursor: default; }
 
 /* ---- Sidebar: a compact list of comments ---- */
@@ -423,7 +447,6 @@ img.avatar { object-fit: cover; background: var(--line); }
 /* Two rows as in Figma: the title with the way out, then search with the filters. */
 .panel header .head-row { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .panel header .title { gap: 6px; padding-left: 16px; }
-.panel header .title .count { font-size: 11px; line-height: 16px; }
 .panel header .title .tool { margin-left: auto; }
 .panel h2 { margin: 0; color: #1a1a1a; font-size: 11px; font-weight: 600; line-height: 16px; }
 .search { position: relative; display: flex; align-items: center; flex: 1; min-width: 0; margin-right: 4px; color: var(--muted); }
@@ -443,7 +466,24 @@ img.avatar { object-fit: cover; background: var(--line); }
 .menu .pick { display: flex; align-items: center; gap: 8px; }
 .menu .pick svg { flex: none; color: var(--accent); }
 .menu-line { height: 1px; margin: 4px 0; background: var(--line); }
+.tabs { display: flex; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.tabs button {
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 7px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--muted); font-size: 11px; font-weight: 500; white-space: nowrap;
+}
+.tabs button:hover { background: #f3f4f6; }
+.tabs .count { color: inherit; font-size: inherit; font-weight: 600; }
+.tabs [aria-pressed="true"] { background: var(--accent-soft) !important; color: var(--accent); }
+/* The dot on the Comments button may be about other pages: this says so, and leads there. */
+.elsewhere {
+  display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 16px; border: 0; border-bottom: 1px solid var(--line);
+  background: transparent; font-size: 11px; font-weight: 500; text-align: left;
+}
+.elsewhere:hover { background: #f9fafb; }
+.elsewhere .new-dot { position: static; width: 6px; height: 6px; border: 0; }
 @media (pointer: coarse) {
+  .tabs button { height: 44px; padding: 0 12px; font-size: 13px; }
+  .elsewhere { min-height: 44px; font-size: 13px; }
   .search input { height: 44px; font-size: 16px; }
   .panel header .tool { width: 44px; height: 44px; }
   .panel h2 { font-size: 13px; }
@@ -472,7 +512,10 @@ img.avatar { object-fit: cover; background: var(--line); }
 }
 .card .select > span { max-width: 100%; }
 .card .select:has(.extras) { padding-bottom: 12px; }
-.card .avatar { margin-bottom: 4px; }
+.card .face { margin-bottom: 4px; }
+.card.unread .author, .card.unread .excerpt { font-weight: 700; }
+.card.done .avatar { filter: grayscale(1); opacity: 0.7; }
+.card.done .author, .card.done .excerpt { color: var(--muted); }
 .who { display: flex; gap: 4px; }
 .who .author { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who .time { flex: none; }
@@ -488,24 +531,26 @@ img.avatar { object-fit: cover; background: var(--line); }
 }
 .meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .extras { display: flex; gap: 10px; margin-top: 4px; color: var(--accent); }
+.extras .new { color: var(--unread); font-weight: 600; }
 /* "Resolved by Dana · 2h ago": a quiet line with a check, under the comment text. */
 .resolved-by { display: flex; align-items: center; gap: 4px; margin-top: 6px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.resolved-by::before { content: '✓'; color: var(--accent); font-weight: 600; }
-/* "In review by Alex · 2h ago" on an open comment that waits for a check. */
-.in-review { display: flex; align-items: center; gap: 5px; margin-top: 6px; color: var(--accent); font-size: 12px; font-weight: 500; min-width: 0; }
-.in-review svg { flex: none; }
-.in-review span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resolved-by::before { content: '✓'; color: var(--done); font-weight: 600; }
+/* "In work by Alex · 2h ago" on an open comment that someone is on. */
+.in-work { display: flex; align-items: center; gap: 5px; margin-top: 6px; color: var(--warn); font-size: 12px; font-weight: 500; min-width: 0; }
+.in-work svg { flex: none; }
+.in-work span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The status sits in the card's top right corner. Pointing at an unresolved card puts Resolve there instead. */
-.card .state { position: absolute; top: 16px; right: 10px; display: flex; color: var(--accent); }
+.card .state { position: absolute; top: 16px; right: 10px; display: flex; color: var(--done); }
+.card .state.work { color: var(--warn); }
 .card .resolve { position: absolute; top: 10px; right: 4px; opacity: 0; }
 .card:hover .resolve, .card.selected .resolve, .card .resolve:focus-visible { opacity: 1; }
-.card:hover .state.review, .card.selected .state.review { opacity: 0; }
-.card:has(.resolve:focus-visible) .state.review { opacity: 0; }
+.card:hover .state.work, .card.selected .state.work { opacity: 0; }
+.card:has(.resolve:focus-visible) .state.work { opacity: 0; }
 /* Fingers do not hover: both show, side by side. */
 @media (pointer: coarse) {
   .card .select { font-size: 13px; line-height: 18px; }
   .card .resolve { opacity: 1; }
-  .card .state.review { right: 40px; opacity: 1 !important; }
+  .card .state.work { right: 40px; opacity: 1 !important; }
 }
 
 .badge {
@@ -514,7 +559,7 @@ img.avatar { object-fit: cover; background: var(--line); }
   padding: 1px 8px;
   border-radius: 999px;
   font-size: 11px;
-  background: #fef3c7;
+  background: var(--warn-soft);
   color: var(--warn);
 }
 

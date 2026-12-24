@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CommentDTO } from '@stagepin/shared/schemas';
 import { Avatar, avatarSrc } from './avatar';
 import { avatarColor, initial } from './initial';
-import { Extras, ScreenMark } from './panel';
+import { DoneIcon, WorkIcon } from './icons';
+import { Extras, ScreenMark, spokenState } from './panel';
 import { relativeTime } from './util';
 
 /** Long enough that crossing a pin on the way elsewhere opens nothing. */
@@ -36,9 +37,9 @@ export function Pin({ comment: c, x, y, selected, covered, onToggle }: Props) {
   return (
     <button
       type="button"
-      class={`pin${c.status === 'resolved' ? ' resolved' : ''}${selected ? ' selected' : ''}${covered ? ' covered' : ''}`}
+      class={`pin${c.status === 'resolved' ? ' resolved' : c.inReview ? ' work' : ''}${selected ? ' selected' : ''}${covered ? ' covered' : ''}`}
       data-pin-number={c.number}
-      aria-label={`Comment ${c.number} by ${c.authorName}`}
+      aria-label={`Comment ${c.number} by ${c.authorName}${spokenState(c)}`}
       style={{ transform: `translate(${x}px, ${y}px)`, background: avatarColor(c.authorName) }}
       aria-expanded={selected}
       onPointerEnter={(e) => {
@@ -51,7 +52,19 @@ export function Pin({ comment: c, x, y, selected, covered, onToggle }: Props) {
         onToggle();
       }}
     >
-      {avatarSrc(c.authorAvatar) ? <PinAvatar comment={c} /> : initial(c.authorName)}
+      {c.status === 'resolved' ? (
+        <DoneIcon size={20} />
+      ) : avatarSrc(c.authorAvatar) ? (
+        <PinAvatar comment={c} />
+      ) : (
+        initial(c.authorName)
+      )}
+      {c.inReview && (
+        <span class="work-mark">
+          <WorkIcon size={10} />
+        </span>
+      )}
+      {c.unread && <span class="new-dot" />}
       {peek && !selected && <Peek comment={c} x={x} y={y} />}
     </button>
   );
@@ -59,7 +72,7 @@ export function Pin({ comment: c, x, y, selected, covered, onToggle }: Props) {
 
 /**
  * The comment as Figma shows it under the pointer: who takes part, the author, the text and
- * how many replies. It lies over its pin and is a part of it, so a click anywhere on it opens the thread.
+ * how many replies. On top of that what is special about it: unread, in work or resolved. It lies over its pin and is a part of it, so a click anywhere on it opens the thread.
  */
 function Peek({ comment: c, x, y }: { comment: CommentDTO; x: number; y: number }) {
   const people = [...new Map([c, ...c.replies].map((m) => [`${m.authorKind}:${m.authorName}`, m])).values()];
@@ -72,6 +85,21 @@ function Peek({ comment: c, x, y }: { comment: CommentDTO; x: number; y: number 
           <Avatar key={`${m.authorKind}:${m.authorName}`} name={m.authorName} src={m.authorAvatar} />
         ))}
         {people.length > MAX_FACES && <span class="more">+{people.length - MAX_FACES}</span>}
+        <span class="pills">
+          {c.unread && <span class="pill unread">Unread</span>}
+          {c.inReview && (
+            <span class="pill work">
+              <WorkIcon size={12} />
+              In work
+            </span>
+          )}
+          {c.status === 'resolved' && (
+            <span class="pill done">
+              <DoneIcon size={12} />
+              Resolved
+            </span>
+          )}
+        </span>
       </span>
       <span class="who">
         <span class="author">{c.authorName}</span>

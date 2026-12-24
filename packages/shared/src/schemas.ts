@@ -131,7 +131,7 @@ export const UpdateCommentSchema = z
   .object({
     body: z.string().trim().min(1).max(5000).optional(),
     status: z.enum(['open', 'resolved']).optional(),
-    /** Members only: marks an open thread as done and waiting for the client's check. */
+    /** Members only: marks an open thread as in work. */
     inReview: z.boolean().optional(),
     // Attaches a screenshot after creation (the automatic screenshot shows the comment's
     // own numbered pin, and the number only exists once the comment does).
@@ -215,7 +215,7 @@ export type ResolvedByDTO = {
   avatar: string | null;
 };
 
-/** The member who marked an open thread as in review, and when. */
+/** The member who marked an open thread as in work, and when. People see "In work"; the API's name for it is older. */
 export type InReviewDTO = ResolvedByDTO & { at: string };
 
 export type CommentDTO = {
@@ -232,7 +232,7 @@ export type CommentDTO = {
   resolvedAt: string | null;
   /** Who resolved it; null while open, or for threads resolved before this was recorded. */
   resolvedBy: ResolvedByDTO | null;
-  /** Set while an open thread waits for the client's check; absent from an older API. */
+  /** Set while the team works on an open thread; absent from an older API. */
   inReview?: InReviewDTO | null;
   anchor: Anchor;
   context: Context | null;
@@ -243,10 +243,18 @@ export type CommentDTO = {
   mentions?: MentionDTO[];
   createdAt: string;
   mine: boolean;
+  /** Someone else wrote in the thread since the caller last opened it. Absent from an older API. */
+  unread?: boolean;
+  /** How many replies that is, once the comment itself has been read. */
+  newReplies?: number;
   replies: CommentReplyDTO[];
 };
 
-export type ListCommentsResponse = { comments: CommentDTO[] };
+/** `unreadElsewhere`: unread threads on the site's other pages. Absent from an older API. */
+export type ListCommentsResponse = { comments: CommentDTO[]; unreadElsewhere?: number };
+/** Marks one thread as read up to its message from `until`, or every thread of the site as it is now. */
+export const MarkReadSchema = z.union([z.object({ id: z.uuid(), until: z.iso.datetime() }), z.object({ all: z.literal(true) })]);
+export type MarkReadInput = z.infer<typeof MarkReadSchema>;
 export type PageCount = { pagePath: string; pageUrl: string; open: number; total: number };
 /** `path` omitted: counts per page plus every root comment across pages. */
 export type ListPagesResponse = { pages: PageCount[]; comments: CommentDTO[] };
@@ -507,6 +515,8 @@ export type ProjectDTO = {
   /** Comments get a screenshot of the reviewer's screen. Absent from an older API, where it is on. */
   autoScreenshot?: boolean;
   openComments: number;
+  /** Threads with something the caller has not read. Absent from an older API. */
+  unread?: number;
   /** When the widget last started on a staging host; null until it is installed. */
   widgetSeenAt: string | null;
   /** Newest comment or reply by anyone, and by a guest. */
@@ -620,10 +630,13 @@ export type ProjectCommentRow = {
   /** Other files the reviewer added. Absent from an older API. */
   fileCount?: number;
   createdAt: string;
+  /** As in CommentDTO. Absent from an older API. */
+  unread?: boolean;
+  newReplies?: number;
 };
 /** Dashboard: one thread with its replies, for the comment sheet. */
 export type ProjectThreadResponse = { comment: CommentDTO };
-/** Dashboard: resolve or reopen a root comment, or mark it as in review. */
+/** Dashboard: resolve or reopen a root comment, or mark it as in work. */
 export const UpdateProjectCommentSchema = z
   .object({ status: z.enum(['open', 'resolved']).optional(), inReview: z.boolean().optional() })
   .refine((v) => v.status !== undefined || v.inReview !== undefined, { message: 'Nothing to update' });

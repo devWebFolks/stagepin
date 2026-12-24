@@ -7,7 +7,7 @@ import { breakpointFor } from '@stagepin/shared/context';
 import { watchLive } from '@stagepin/shared/live';
 import { isWebUrl, siteLink } from '@stagepin/shared/links';
 import { pagePathOf, pageQueryOf } from '@stagepin/shared/page';
-import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
+import type { CommentDTO, CommentReplyDTO, ListCommentsResponse, MarkReadInput } from '@stagepin/shared/schemas';
 import { WidgetApiError, type WidgetApi } from './api';
 import { captureContext, captureViewport, loadPageTools, prepareScreenshot } from './auto-capture';
 import { Avatar } from './avatar';
@@ -25,6 +25,7 @@ import { finishHint, hintDone } from './onboarding';
 import { Pin } from './pin';
 import { loadGuestProfile, loadSession, saveGuestProfile, type GuestProfile, type KnownMember, type Session } from './session';
 import { Stage } from './stage';
+import { readStored, writeStored } from './storage';
 import { Thread } from './thread';
 import { DeleteDialog, ProfileDialog, ShareDialog, showShare } from './dialogs';
 import type { ShareProps } from './share-page';
@@ -39,33 +40,15 @@ const MODE_KEY = `${BRAND.slug}:comment-mode`;
 /** Below this width the sidebar is a sheet over the page, so a page change closes it. */
 const SHEET_BREAKPOINT = 480;
 
-function storedMode(): Mode {
-  try {
-    return window.sessionStorage.getItem(MODE_KEY) === '1' ? 'comment' : 'browse';
-  } catch {
-    return 'browse';
-  }
-}
+const storedMode = (): Mode => (readStored('sessionStorage', MODE_KEY) ? 'comment' : 'browse');
 
-export function storeMode(mode: Mode) {
-  try {
-    if (mode === 'comment') window.sessionStorage.setItem(MODE_KEY, '1');
-    else window.sessionStorage.removeItem(MODE_KEY);
-  } catch {
-    // Storage can be blocked; the mode then lasts until the page changes.
-  }
-}
+export const storeMode = (mode: Mode) => writeStored('sessionStorage', MODE_KEY, mode === 'comment' ? '1' : null);
 
 /** An opened sidebar stays open across page changes within the tab, until it is closed. */
 const PANEL_KEY = `${BRAND.slug}:panel`;
 
-function storedPanel(): boolean {
-  try {
-    return window.sessionStorage.getItem(PANEL_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
+/** Hiding the pins of resolved comments is a habit of the person: kept in this browser. */
+const HIDE_RESOLVED_KEY = `${BRAND.slug}:hide-resolved-pins`;
 
 const wideEnoughForSidebar = () => window.innerWidth >= SHEET_BREAKPOINT;
 /** Keep in step with `.panel { width }` in styles.ts. */
@@ -82,6 +65,8 @@ type Props = {
   host: HTMLElement;
   session: Session;
   initialComments: CommentDTO[];
+  /** Unread threads on the site's other pages. */
+  initialElsewhere: number;
   onSessionChange: (session: Session) => void;
   onSignOut: () => void;
   /** Opens the sign-in window for someone here as a guest who is on the team. */
@@ -139,6 +124,11 @@ function isAnotherPage(c: CommentDTO, element: Element | undefined): boolean {
   return element ? !showsSameContent(element, c.anchor) : query !== '';
 }
 
+/** When the last message of the thread was written. */
+const newestIn = (c: CommentDTO): string => [c, ...c.replies].reduce((last, m) => (m.createdAt > last ? m.createdAt : last), c.createdAt);
+
+const asRead = (c: CommentDTO): CommentDTO => (c.unread ? { ...c, unread: false, newReplies: 0 } : c);
+
 // ---- list updates shared by "this page" and "all pages" ----
 
 /** The same list object when nothing changed, so the pins are not looked up again. */
@@ -162,10 +152,11 @@ function removeAny(list: CommentDTO[], id: string): CommentDTO[] {
   return list.filter((c) => c.id !== id).map((c) => (c.replies.some((r) => r.id === id) ? { ...c, replies: c.replies.filter((r) => r.id !== id) } : c));
 }
 
-export function App({ api, host, session: initialSession, initialComments, onSessionChange, onSignOut, onSignIn, autoScreenshot }: Props) {
+export function App({ api, host, session: initialSession, initialComments, initialElsewhere, onSessionChange, onSignOut, onSignIn, autoScreenshot }: Props) {
   const [session, setSession] = useState(initialSession);
   const [comments, setComments] = useState(initialComments);
   const [all, setAll] = useState<CommentDTO[] | null>(null);
+  const [elsewhere, setElsewhere] = useState(initialElsewhere);
   const [mode, setMode] = useState<Mode>(storedMode);
   const [hint, setHint] = useState(() => initialSession.kind === 'guest' && !hintDone());
   const hintRef = useRef<HTMLDivElement>(null);
@@ -174,15 +165,10 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [flash, setFlash] = useState<{ el: Element; key: number } | null>(null);
   // Comment mode starts with the bar alone; the sidebar opens from its Comments button.
-  const [panelOpen, setPanelState] = useState(() => !inFrame && storedMode() === 'comment' && wideEnoughForSidebar() && storedPanel());
+  const [panelOpen, setPanelState] = useState(() => !inFrame && storedMode() === 'comment' && wideEnoughForSidebar() && readStored('sessionStorage', PANEL_KEY) !== null);
   const setPanelOpen = (open: boolean) => {
     setPanelState(open);
-    try {
-      if (open) window.sessionStorage.setItem(PANEL_KEY, '1');
-      else window.sessionStorage.removeItem(PANEL_KEY);
-    } catch {
-      // Storage can be blocked; the sidebar then closes with the page.
-    }
+    writeStored('sessionStorage', PANEL_KEY, open ? '1' : null);
   };
   const [dialog, setDialog] = useState<DialogName | null>(null);
   /** A guest gave this email and it is on the team: the dialog asks them to sign in. */
@@ -192,7 +178,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const [removing, setRemoving] = useState<CommentDTO | CommentReplyDTO | null>(null);
   const viewers = useViewers(api, !inFrame);
   const [query, setQuery] = useState('');
-  const [filters, setFilters] = useState<CommentFilters>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<CommentFilters>(() => ({ ...DEFAULT_FILTERS, resolvedPins: !readStored('localStorage', HIDE_RESOLVED_KEY) }));
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Responsive view, see frame.ts. Outside: the open view and what the widget in it reports.
@@ -202,8 +188,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const lastWidth = useRef(responsive?.width ?? 375);
   const frame = useRef<HTMLIFrameElement>(null);
   const other = () => (inFrame ? window.parent : frame.current?.contentWindow);
-  // Inside: the sidebar is outside, and says whether it lists resolved comments.
-  const [resolvedPins, setResolvedPins] = useState(false);
+  // Inside: the sidebar is outside, and says whether resolved comments keep their pins.
+  const [resolvedPins, setResolvedPins] = useState(filters.resolvedPins);
   /** The page being commented on: the one in the frame when there is one. */
   const path = framed?.path ?? pagePathOf(location.pathname);
   const pathRef = useRef(path);
@@ -239,12 +225,17 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           email: session.email ?? remembered?.email ?? '',
         };
 
-  const showResolvedPins = inFrame ? resolvedPins : panelOpen && filters.resolved;
+  const showResolvedPins = inFrame ? resolvedPins : filters.resolvedPins;
   // Outside Comment mode the page is shown clean: no pins, no sidebar, only the switch.
   const commenting = mode === 'comment';
   // With the view open, the comments are in the frame.
   const onPage = commenting && !responsive;
-  const pinned = onPage ? comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId) : [];
+  // Resolved ones first, so that they lie under what is still open.
+  const pinned = onPage
+    ? comments
+        .filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId)
+        .sort((a, b) => Number(b.status === 'resolved') - Number(a.status === 'resolved'))
+    : [];
   const placements = new Map<string, Placement>(comments.map((c) => [c.id, others.has(c.id) ? { status: 'elsewhere' } : place(c.anchor, resolved.get(c.id)?.element)]));
   // The spot being commented, marked from the click until the comment has its own pin there.
   const draftPin = draft ? place(draft.anchor, draft.element) : null;
@@ -281,7 +272,10 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const dock = inFrame || responsive ? { left: 0, bottom: 0 } : { left: window.innerWidth >= DOCK_BREAKPOINT ? panelWidth : 0, bottom: commenting ? BAR_HEIGHT : 0 };
   useDock(host, dock.left, dock.bottom);
 
-  const listed = listComments(filters.page ? comments : (all ?? []), filters, query);
+  const listable = filters.page ? comments : (all ?? []);
+  const listed = listComments(listable, filters, query);
+  const countOf = (status: CommentFilters['status']) => listComments(listable, { ...filters, status }, query).length;
+  const hasUnread = elsewhere > 0 || comments.some((c) => c.unread);
   // Only for a card that is still in the list: it may have been resolved away under the pointer.
   const pointedAt = inFrame || (panelOpen && listed.some((c) => c.id === highlighted)) ? highlighted : null;
   const pointedEl = pointedAt && !responsive ? resolved.get(pointedAt)?.element : undefined;
@@ -292,6 +286,21 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     setAll((prev) => (prev ? fn(prev) : prev));
     tell(other(), { type: 'changed' });
   };
+
+  /** Shown as read at once; the other window hears of it when the API has it, or it would ask too early. */
+  const markRead = (input: MarkReadInput) => {
+    const mark = (list: CommentDTO[]) => list.map((c) => ('all' in input || c.id === input.id ? asRead(c) : c));
+    setComments(mark);
+    setAll((prev) => (prev ? mark(prev) : prev));
+    if ('all' in input) setElsewhere(0);
+    // After a failure the next refresh brings the marks back.
+    api.markRead(input).then(() => tell(other(), { type: 'changed' }), () => undefined);
+  };
+  // An open thread is read, and so is what arrives while it is open. An API that knows nothing of it says nothing of it.
+  const reading = openComment?.unread ? openComment : null;
+  useEffect(() => {
+    if (reading) markRead({ id: reading.id, until: newestIn(reading) });
+  }, [reading && reading.id + newestIn(reading)]);
 
   const focusElement = (c: CommentDTO) => {
     // An element that is not rendered right now (an inactive slide or tab, hidden at
@@ -380,11 +389,13 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       // The sidebar, a thread and the lightbox close themselves on Esc.
       if (e.composedPath().includes(host)) return;
       e.preventDefault();
+      // A thread that has lost the focus, as after a press on one of its buttons, still goes first.
+      if (openComment) return setSelectedId(null);
       switchMode('browse');
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [mode, draft, hint, dialog, removing]);
+  }, [mode, draft, hint, dialog, removing, openComment?.id]);
 
   // C turns Comment mode on and off, as in Figma, unless someone is typing. Read through
   // a ref, so quick presses always act on the mode that is on screen.
@@ -513,11 +524,13 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   refresh.current = async () => {
     const path = pathRef.current;
     const before = api.writes;
-    const { comments: fresh } = await (listsAll ? api.listAll() : api.listComments(path));
+    const answer: ListCommentsResponse = await (listsAll ? api.listAll() : api.listComments(path));
+    const fresh = answer.comments;
     // A change made here meanwhile may be newer than this answer; the page may be another one.
     if (api.writes !== before || pathRef.current !== path) return;
     setComments((prev) => keepIfSame(prev, listsAll ? fresh.filter((c) => c.pagePath === path) : fresh));
     if (listsAll) setAll((prev) => keepIfSame(prev, fresh));
+    setElsewhere(listsAll ? fresh.filter((c) => c.unread && c.pagePath !== path).length : (answer.unreadElsewhere ?? 0));
   };
   const justLoaded = useRef(true);
   useEffect(() => {
@@ -676,7 +689,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     setStatus: async (c, status) => {
       const res = await api.updateComment(c.id, { status });
       if ('comment' in res) update((list) => replaceRoot(list, res.comment));
-      // Like Figma: a resolved comment leaves the canvas, so its popover closes.
+      // Like Figma: nothing is left to do in the thread, so it closes.
       if (status !== 'resolved' || c.id !== selectedId) return;
       setSelectedId(null);
       if (responsive) tell(other(), { type: 'select', id: null });
@@ -831,7 +844,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         <Panel
           leaving={!panelOpen}
           comments={listed}
-          total={(filters.page ? comments : (all ?? [])).length}
+          counts={{ all: countOf('all'), open: countOf('open'), resolved: countOf('resolved') }}
+          unreadElsewhere={elsewhere}
           query={query}
           filters={filters}
           selectedId={selectedId}
@@ -839,7 +853,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           actions={actions}
           loading={!filters.page && all === null}
           onQuery={setQuery}
-          onFilters={setFilters}
+          onFilters={(next) => {
+            setFilters(next);
+            writeStored('localStorage', HIDE_RESOLVED_KEY, next.resolvedPins ? null : '1');
+          }}
+          onReadAll={hasUnread ? () => markRead({ all: true }) : null}
           onClose={() => setPanelOpen(false)}
         />
       )}
@@ -868,6 +886,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           commentsRef={commentsButton}
           commenting={commenting}
           panelOpen={panelOpen}
+          unread={hasUnread}
           responsive={responsive !== null}
           viewers={viewers}
           account={account}
