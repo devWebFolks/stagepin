@@ -51,13 +51,21 @@ describe('fileProblem', () => {
     expect(fileProblem(bytes('{\\rtf1 {\\object{\\*\\objdata 01}}}'), 'rtf')).toContain('another file');
   });
 
-  it('is quick with files made to slow it down', () => {
+  it('is quick with files made to slow it down', { timeout: 30_000 }, () => {
     const size = 10 * 1024 * 1024;
-    const start = performance.now();
-    fileProblem(bytes('<svg>' + '<'.repeat(size)), 'svg');
-    fileProblem(bytes('<svg>' + ' on'.repeat(size / 3)), 'svg');
-    fileProblem(bytes('%PDF-' + '#4c'.repeat(size / 3)), 'pdf');
-    fileProblem(zip(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`${i}${'.'.repeat(60_000)}x`, '']))), 'zip');
-    expect(performance.now() - start).toBeLessThan(5000);
+    const slow: [Uint8Array, string][] = [
+      [bytes('<svg>' + '<'.repeat(size)), 'svg'],
+      [bytes('<svg>' + ' on'.repeat(size / 3)), 'svg'],
+      [bytes('%PDF-' + '#4c'.repeat(size / 3)), 'pdf'],
+      [zip(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`${i}${'.'.repeat(60_000)}x`, '']))), 'zip'],
+    ];
+    // Only the check is timed, not the making of the files.
+    for (const [file, type] of slow) {
+      const start = performance.now();
+      fileProblem(file, type);
+      const took = performance.now() - start;
+      if (process.env.TIMES) console.log(type, Math.round(took));
+      expect(took, type).toBeLessThan(3000);
+    }
   });
 });

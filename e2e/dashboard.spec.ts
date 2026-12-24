@@ -197,6 +197,10 @@ test('search, order and the view', async () => {
 
   await page.getByRole('combobox', { name: 'Sort by' }).click();
   await expect(page.getByRole('option', { name: 'Name' })).toBeVisible();
+  // The list opens under the button and leaves it in sight.
+  const button = (await page.getByRole('combobox', { name: 'Sort by' }).boundingBox())!;
+  await expect.poll(async () => (await page.getByRole('listbox').boundingBox())!.y).toBeGreaterThanOrEqual(button.y + button.height);
+  await shot('sites-sort');
   expect(await withoutHand(page)).toEqual([]);
   await page.getByRole('option', { name: 'Name' }).click();
   await expect(page.getByRole('article').first()).toContainText('Halden Architects');
