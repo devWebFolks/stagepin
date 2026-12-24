@@ -121,7 +121,7 @@ test('what was read on the site is read in the dashboard, and the other way roun
   await expect(commentsButton(site)).toHaveAccessibleName('Comments');
 });
 
-test('a new reply makes a thread unread again, also a resolved one or one in work', async () => {
+test('a new reply makes a thread unread again, and opens a resolved one', async () => {
   const thread = await openThread(site, first);
   await thread.getByRole('button', { name: 'In work' }).click();
   await expect(thread).toContainText('In work by');
@@ -129,13 +129,34 @@ test('a new reply makes a thread unread again, also a resolved one or one in wor
   await card(second).hover();
   await card(second).getByRole('button', { name: `Resolve comment ${second}` }).click();
   await expect(card(second).getByTitle('Resolved')).toBeVisible();
+  await expect(pin(second)).toHaveAccessibleName(/, resolved$/);
+  await hidePanel(site);
+  await pin(second).hover();
+  await expect(site.locator('.peek')).toContainText('Resolved');
+  await shot(site, 'widget-peek-resolved');
+  await site.mouse.move(5, 5);
+  await showPanel(site);
+
   await theirs.reload();
   await reply(theirs, first, 'And one more thing');
-  await reply(theirs, second, 'Not quite yet');
+  // The field says what a reply does here, and the thread shows it at once.
+  const settled = await openThread(theirs, second);
+  await expect(settled.getByPlaceholder('Not fixed? Reply to reopen')).toBeVisible();
+  await expect(settled).toContainText('Resolved by');
+  await shot(theirs, 'widget-reply-reopens');
+  await settled.getByRole('textbox', { name: 'Reply' }).fill('Not quite yet');
+  await settled.getByRole('textbox', { name: 'Reply' }).press('ControlOrMeta+Enter');
+  await expect(settled.getByRole('button', { name: 'Resolve', exact: true })).toBeVisible();
+  await expect(settled).not.toContainText('Resolved by');
+  await theirs.keyboard.press('Escape');
 
   await site.reload();
   await expect(card(first)).toContainText('1 reply · 1 new');
-  await expect(pin(second)).toHaveAccessibleName(/, unread, resolved$/);
+  await expect(pin(second)).toHaveAccessibleName(/, unread$/);
+  await statusTab(site, 'Open').click();
+  await expect(card(second)).toContainText('1 reply · 1 new');
+  await shot(site, 'widget-reopened');
+  await statusTab(site, 'All').click();
   await shot(site, 'widget-statuses');
   await hidePanel(site);
   await pin(first).hover();
@@ -144,10 +165,6 @@ test('a new reply makes a thread unread again, also a resolved one or one in wor
   await shot(site, 'widget-peek-work');
   await site.mouse.move(5, 5);
   await expect(site.locator('.peek')).toHaveCount(0);
-  await pin(second).hover();
-  await expect(site.locator('.peek')).toContainText('Resolved');
-  await shot(site, 'widget-peek-resolved');
-  await site.mouse.move(5, 5);
   await dash.reload();
   await expect(row(first)).toContainText('1 reply · 1 new');
   await shot(dash, 'dashboard-statuses');

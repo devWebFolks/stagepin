@@ -706,8 +706,11 @@ export function App({ api, host, session: initialSession, initialComments, initi
     remove: setRemoving,
     reply: async (c, written, profile) => {
       await ensureProfile(profile);
-      const { reply } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, context: await captureContext(dock.left), ...(await ready(written)) });
-      update((list) => upsertReply(list, reply));
+      const { reply, reopened } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, context: await captureContext(dock.left), ...(await ready(written)) });
+      update((list) => {
+        const next = upsertReply(list, reply);
+        return reopened ? next.map((x) => (x.id === c.id ? { ...x, status: 'open', resolvedAt: null, resolvedBy: null } : x)) : next;
+      });
     },
     loadImage,
     loadFile: (id, path) => api.image(id, path),

@@ -12,3 +12,4 @@ apps/api/public/
 supabase/functions/api/index.js
 supabase/.temp/
 supabase/.branches/
+__pycache__/

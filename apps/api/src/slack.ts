@@ -14,6 +14,8 @@ export type SlackCommentAlert = {
   projectName: string;
   number: number;
   isReply: boolean;
+  /** The reply opened a resolved comment again. */
+  reopened?: boolean;
   isGuest: boolean;
   author: string;
   /** A client's email, shown next to their name so the team knows who wrote. */
@@ -35,7 +37,7 @@ export function slackMessage(alert: SlackCommentAlert, dashboardUrl: string, lin
   const author = escape(oneLine(alert.author)) + (alert.isGuest ? ` (${escape(oneLine(who))})` : '');
   const body = oneLine(alert.body);
   const excerpt = escape(body.length > EXCERPT ? `${body.slice(0, EXCERPT)}…` : body);
-  const what = alert.isReply ? `replied in #${alert.number}` : `left comment #${alert.number}`;
+  const what = alert.isReply ? `${alert.reopened ? 'reopened' : 'replied in'} #${alert.number}` : `left comment #${alert.number}`;
   const dashboard = `${dashboardUrl.replace(/\/$/, '')}/projects/${alert.projectId}`;
   const page = escape(pageLabel(alert.pagePath || '/'));
 

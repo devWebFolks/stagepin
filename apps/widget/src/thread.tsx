@@ -502,7 +502,8 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
           )}
           <WriteField
             label={`Reply to comment ${c.number}`}
-            placeholder="Reply"
+            // A guest's reply opens the comment again.
+            placeholder={c.status === 'resolved' && !isMember ? 'Not fixed? Reply to reopen' : 'Reply'}
             sendLabel="Reply"
             enterSends
             ready={profileReady}

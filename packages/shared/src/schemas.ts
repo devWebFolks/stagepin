@@ -259,7 +259,8 @@ export type PageCount = { pagePath: string; pageUrl: string; open: number; total
 /** `path` omitted: counts per page plus every root comment across pages. */
 export type ListPagesResponse = { pages: PageCount[]; comments: CommentDTO[] };
 export type CreateCommentResponse = { comment: CommentDTO };
-export type CreateReplyResponse = { reply: CommentReplyDTO };
+/** `reopened`: a guest's reply has opened the resolved thread again. Absent from an older API. */
+export type CreateReplyResponse = { reply: CommentReplyDTO; reopened?: boolean };
 export type UpdateCommentResponse = { comment: CommentDTO } | { reply: CommentReplyDTO };
 
 // ---- Sessions (M1) ----

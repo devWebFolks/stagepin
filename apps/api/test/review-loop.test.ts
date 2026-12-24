@@ -101,6 +101,24 @@ describe('comments', () => {
     expect((await patch(memberToken, 'resolved')).body.comment.resolvedBy.name).not.toBe('Ann');
   });
 
+  it("a guest's reply opens a resolved comment again; the team's reply does not", async () => {
+    const c = await root(guestA);
+    const say = (token: string, body: string) =>
+      widget('POST', '/comments', token, { projectKey: project.publicKey, pageUrl: `${STAGING}/p/`, body, parentId: c.id });
+    const now = async () =>
+      (await widget('GET', `/comments?projectKey=${project.publicKey}&path=/p/`, memberToken)).body.comments.find((x: { id: string }) => x.id === c.id);
+    expect((await say(guestA, 'Any news?')).body.reopened).toBe(false);
+    await widget('PATCH', q(`/comments/${c.id}`), memberToken, { inReview: true });
+    await widget('PATCH', q(`/comments/${c.id}`), memberToken, { status: 'resolved' });
+
+    expect((await say(memberToken, 'It is on the site')).body.reopened).toBe(false);
+    expect(await now()).toMatchObject({ status: 'resolved', unread: true });
+
+    expect((await say(guestB, 'Still wrong on my phone')).body.reopened).toBe(true);
+    // Work on it starts anew, so the old mark is gone as well.
+    expect(await now()).toMatchObject({ status: 'open', resolvedAt: null, resolvedBy: null, inReview: null, unread: true });
+  });
+
   it('a member resolves and reopens', async () => {
     const c = await root(guestA);
     const resolved = await widget('PATCH', q(`/comments/${c.id}`), memberToken, { status: 'resolved' });
