@@ -366,12 +366,16 @@ widgetRoutes.post('/comments', async (c) => {
       files,
       mentions,
     });
+    // A guest writes in a resolved thread when something is still wrong: it must not stay among what is done.
+    const reopened = principal.kind === 'guest' && root.status === 'resolved';
+    if (reopened) await reopenStatement(c.env, root.id, false).run();
     ping(root.number ?? 0, root.page_url);
     notifySlack(c.env, {
       projectId: project.id,
       projectName: project.name,
       number: root.number ?? 0,
       isReply: true,
+      reopened,
       isGuest: principal.kind === 'guest',
       author: name,
       authorEmail,
@@ -379,7 +383,7 @@ widgetRoutes.post('/comments', async (c) => {
       pageUrl: root.page_url,
       pagePath: root.page_path,
     });
-    return c.json<CreateReplyResponse>({ reply }, 201);
+    return c.json<CreateReplyResponse>({ reply, reopened }, 201);
   }
 
   const pageUrl = new URL(input.pageUrl);

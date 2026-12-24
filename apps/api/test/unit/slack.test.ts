@@ -29,4 +29,8 @@ describe('slackMessage', () => {
     expect(mrkdwn).toContain('Anna &amp; Co replied in #7');
     expect(mrkdwn).toContain(`>${'x'.repeat(500)}…`);
   });
+
+  it('says so when a reply opens a resolved comment again', () => {
+    expect(slackMessage({ ...alert, isReply: true, reopened: true }, 'https://d').text).toBe('Acme <site>: Anna & Co reopened #7 on /pricing/');
+  });
 });
