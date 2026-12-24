@@ -16,6 +16,7 @@ import type { CommentDTO, MentionDTO, ProjectCommentRow, ProjectThreadResponse, 
 import { api } from '../api';
 import { InWorkLine, ResolvedLine, ScreenMark, StatusBadge, environmentLines } from './comment-parts';
 import { ErrorText } from '@/components/page';
+import { RowAction } from '@/components/row-action';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -209,10 +210,9 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                   {row.inReview ? 'Back to open' : 'Mark as in work'}
                 </Button>
               )}
-              <Button variant="ghost" disabled={busy} onClick={onDelete}>
-                <Trash2Icon data-icon="inline-start" />
-                Delete
-              </Button>
+              <RowAction label="Delete" hint="Delete" disabled={busy} onClick={onDelete}>
+                <Trash2Icon />
+              </RowAction>
               {url && (
                 <a href={url} target="_blank" rel="noopener" className={cn(buttonVariants({ variant: 'ghost' }), 'ml-auto')}>
                   Open on page

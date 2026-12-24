@@ -339,6 +339,7 @@ test('a member resolves and deletes a comment from the dashboard; deleted commen
   // The same from the sheet, which closes with its comment.
   await gone.click();
   const sheet = dash.getByRole('dialog', { name: `Comment #${doomed}` });
+  if (process.env.SHOTS) await dash.screenshot({ path: `${process.env.SHOTS}/dashboard-sheet-delete.png`, animations: 'disabled' });
   await sheet.getByRole('button', { name: 'Delete' }).click();
   await confirm.getByRole('button', { name: 'Delete comment' }).click();
   await expect(dash.getByText(`Comment #${doomed} deleted`)).toBeVisible();
