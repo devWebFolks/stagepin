@@ -37,7 +37,7 @@ type TeamAccessData = {
 };
 
 /**
- * The team of an open site, for the faces next to Share and the dialog behind it. Opening the
+ * The team of an open site, for the faces in the header and the Share dialog behind them. Opening the
  * dialog later checks again behind the list it already shows.
  */
 export function useTeam(project: ProjectDTO | null, open: boolean): TeamAccessData {

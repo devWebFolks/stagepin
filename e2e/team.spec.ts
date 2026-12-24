@@ -38,7 +38,7 @@ test('the owner invites several people at once from Share', async () => {
   await page.request.post(`${API}/v1/widget/boot`, { headers: { Origin: STAGING }, data: { projectKey: PROJECT_KEY } });
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
-  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  await page.getByRole('button', { name: 'Share this site' }).click();
   const share = page.getByRole('dialog', { name: /^Share/ });
   await share.getByLabel('Emails to invite').fill(`${TEAMMATE}, not-an-email, later@stagepin.local`);
   await share.getByRole('button', { name: 'Invite', exact: true }).click();
@@ -86,8 +86,8 @@ test('a developer opens the link, signs in and joins that project', async () => 
   // Settings stay with the owner.
   await expect(join.getByRole('link', { name: 'Settings' })).toHaveCount(0);
   await expect(join.getByRole('link', { name: 'Team' })).toHaveCount(0);
-  // A member invites too, and sees the people next to Share.
-  await join.getByRole('button', { name: 'Who has access' }).click();
+  // A member invites too, and sees the people in the header.
+  await join.getByRole('button', { name: 'Share this site' }).click();
   const share = join.getByRole('dialog', { name: /^Share/ });
   await share.getByLabel('Emails to invite').fill('third@stagepin.local');
   await share.getByRole('button', { name: 'Invite', exact: true }).click();
@@ -160,7 +160,7 @@ test('the owner replaces the link and removes a person', async () => {
   const page = await owner.newPage();
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
-  await page.getByRole('button', { name: 'Share', exact: true }).click();
+  await page.getByRole('button', { name: 'Share this site' }).click();
   const share = page.getByRole('dialog', { name: /^Share/ });
   const copied = async () => {
     await share.getByRole('button', { name: 'Copy link' }).click();

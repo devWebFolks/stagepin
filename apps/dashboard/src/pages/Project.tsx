@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ExternalLinkIcon, LinkIcon, Share2Icon } from 'lucide-react';
+import { ExternalLinkIcon, LinkIcon, UsersIcon } from 'lucide-react';
 import { BRAND } from '@stagepin/shared/brand';
 import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
@@ -27,7 +27,7 @@ const SECTION_TITLES: Record<SiteTab, string> = {
   settings: 'Settings',
 };
 
-/** How many of the team show next to Share. */
+/** How many of the team show on the button that opens Share. */
 const FACES = 4;
 
 /** One open site. Its sections are in the sidebar. `share` opens the Share dialog straight away. */
@@ -94,38 +94,30 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
         action={
           running && (
             <div className="flex flex-wrap gap-2">
-              {team.team && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="lg"
-                  className="hidden -space-x-2 px-1.5 sm:inline-flex"
-                  aria-label="Who has access"
-                  title="Who has access"
-                  onClick={() => setShareOpen(true)}
+              <Dialog open={shareOpen} onOpenChange={setShareOpen}>
+                {/* The people are the way into Share, so the button is there before they are. */}
+                <DialogTrigger
+                  render={<Button variant="ghost" size="lg" className="-space-x-2 px-1.5" aria-label="Share this site" title="Share this site" />}
                 >
-                  {team.team.members.slice(0, FACES).map((m) => (
-                    <PersonAvatar key={m.userId} name={m.name} src={m.avatarUrl} className="size-7 ring-2 ring-background" />
-                  ))}
-                  {team.team.members.length > FACES && (
+                  {team.team ? (
+                    team.team.members
+                      .slice(0, FACES)
+                      .map((m) => <PersonAvatar key={m.userId} name={m.name} src={m.avatarUrl} className="size-7 ring-2 ring-background" />)
+                  ) : (
+                    <span className="flex size-7 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                      <UsersIcon />
+                    </span>
+                  )}
+                  {team.team && team.team.members.length > FACES && (
                     <span className="pl-3 text-sm font-normal text-muted-foreground">+{team.team.members.length - FACES}</span>
                   )}
-                </Button>
-              )}
-              {/* As wide with "Copied" in it, so that the people beside it stay in place. */}
-              <CopyButton text={siteUrl(project)} label="Copy link" size="lg" icon={<LinkIcon data-icon="inline-start" />} className="min-w-33" />
-              <Dialog open={shareOpen} onOpenChange={setShareOpen}>
-                {/* The main thing to do with comments is to ask for them. Elsewhere the section has its own main button. */}
-                <DialogTrigger
-                  render={<Button size="lg" variant={wide ? 'default' : 'outline'} />}
-                >
-                  <Share2Icon data-icon="inline-start" />
-                  Share
                 </DialogTrigger>
                 <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-5 sm:max-w-lg *:min-w-0">
                   <Sharing project={project} access={team} onChange={change} />
                 </DialogContent>
               </Dialog>
+              {/* As wide with "Copied" in it, so that the people beside it stay in place. */}
+              <CopyButton text={siteUrl(project)} label="Copy link" variant="default" size="lg" icon={<LinkIcon data-icon="inline-start" />} className="min-w-33" />
             </div>
           )
         }

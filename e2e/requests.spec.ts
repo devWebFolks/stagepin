@@ -27,7 +27,7 @@ test('opening a site from the list asks only for its comments and its team', asy
   const lists = [...new Set(asked.filter((a) => a.startsWith('GET /v1/')))].sort();
   expect(lists).toHaveLength(2);
   expect(lists[0]).toMatch(/\/comments$/);
-  // The faces next to Share.
+  // The faces that open Share.
   expect(lists[1]).toMatch(/\/team$/);
 
   // Back to the list at once: it is still fresh.
