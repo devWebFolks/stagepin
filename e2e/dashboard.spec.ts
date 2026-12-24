@@ -361,6 +361,7 @@ test('a site archived for lack of use says so', async () => {
   });
   await page.goto(`${DASHBOARD}/archive`);
   await expect(card('Halden Architects')).toContainText('Archived automatically 2 days ago');
+  await expect(card('Halden Architects')).toContainText(/Will be deleted after \d+ \w+ \d{4}/);
   await shot('archive-auto');
   await page.unroute(pattern);
   await page.goto(`${DASHBOARD}/projects`);

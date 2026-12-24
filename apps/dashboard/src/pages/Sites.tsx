@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArchiveIcon, ExternalLinkIcon, LayoutGridIcon, ListIcon, MoreHorizontalIcon, PencilIcon, SearchIcon, SearchXIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { BRAND } from '@stagepin/shared/brand';
-import type { ProjectDTO } from '@stagepin/shared/schemas';
+import { ARCHIVE_KEPT_DAYS, type ProjectDTO } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { AddIcon } from '@/components/add-icon';
 import { NewSiteDialog } from '@/components/new-site-dialog';
@@ -230,7 +230,7 @@ export function SitesPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Archive {toArchive?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              The widget turns off on the staging site, for everyone with the link too. Comments stay, and you can restore the site from Archive at any time.
+              The widget turns off on the staging site, for everyone with the link too. You can restore the site from Archive within {ARCHIVE_KEPT_DAYS} days. After that it is deleted with its comments and files.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

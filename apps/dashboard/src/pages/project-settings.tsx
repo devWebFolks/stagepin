@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArchiveIcon, ArchiveRestoreIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { AUTO_ARCHIVE_DAYS, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
+import { ARCHIVE_KEPT_DAYS, AUTO_ARCHIVE_DAYS, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { HostsField, hostsText, InstallCode } from './project-install';
 import { NotificationsCard, TrackersCard } from './project-notifications';
@@ -23,6 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { errorText } from '@/lib/errors';
+import { formatDeletionDay } from '@/lib/format';
 
 type SectionProps = { project: ProjectDTO; onChange: (p: ProjectDTO) => void };
 
@@ -186,8 +187,8 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
         </CardTitle>
         <CardDescription>
           {archived
-            ? `${project.autoArchived ? `Nobody used this site for ${AUTO_ARCHIVE_DAYS} days, so it was archived automatically.` : 'This site is archived.'} The widget is off, and the comments stay.`
-            : `For a finished site. The widget turns off, the comments stay, and you can restore the site at any time. A site nobody uses for ${AUTO_ARCHIVE_DAYS} days is archived automatically.`}
+            ? `${project.autoArchived ? `Nobody used this site for ${AUTO_ARCHIVE_DAYS} days, so it was archived automatically.` : 'This site is archived.'} The widget is off. The site will be deleted with its comments and files after ${formatDeletionDay(project.archivedAt!)}, unless you restore it.`
+            : `For a finished site. The widget turns off, and you can restore the site within ${ARCHIVE_KEPT_DAYS} days. After that it is deleted with its comments and files. A site nobody uses for ${AUTO_ARCHIVE_DAYS} days is archived automatically.`}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-start gap-3">
@@ -208,7 +209,7 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Archive {project.name}?</AlertDialogTitle>
-            <AlertDialogDescription>The widget turns off on the staging site, for everyone with the link too. Comments stay, and you can restore the site from Archive at any time.</AlertDialogDescription>
+            <AlertDialogDescription>The widget turns off on the staging site, for everyone with the link too. You can restore the site from Archive within {ARCHIVE_KEPT_DAYS} days. After that it is deleted with its comments and files.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

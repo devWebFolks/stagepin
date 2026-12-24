@@ -6,7 +6,7 @@ import { CopyButton } from '@/components/copy-button';
 import { SitePreview } from '@/components/site-preview';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
-import { formatDateTime, formatRelative } from '@/lib/format';
+import { formatDateTime, formatDeletionDay, formatRelative } from '@/lib/format';
 import { isInstalled, siteUrl } from '@/lib/install';
 import { hasNews } from '@/lib/seen';
 import { cn } from '@/lib/utils';
@@ -153,6 +153,7 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
               <SiteStatus site={site} />
             </p>
           )}
+          {site.archivedAt && <p className="text-sm text-muted-foreground">Will be deleted after {formatDeletionDay(site.archivedAt)}</p>}
         </div>
         {menu && <div className="relative z-10">{menu}</div>}
       </div>

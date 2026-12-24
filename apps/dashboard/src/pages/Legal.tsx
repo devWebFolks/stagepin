@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowLeftIcon } from 'lucide-react';
 import { BRAND, LEGAL } from '@stagepin/shared/brand';
+import { ARCHIVE_KEPT_DAYS, AUTO_ARCHIVE_DAYS } from '@stagepin/shared/schemas';
 import { AppLink } from '@/components/auth-parts';
 import { Logo } from '@/components/logo';
 import { Separator } from '@/components/ui/separator';
@@ -113,7 +114,8 @@ export function PrivacyPage() {
       <h2>How long we keep it</h2>
       <p>
         Account data stays while your account exists. Resolved comments, with their replies, screenshots, images and files, are deleted
-        365 days after they were resolved. Sign-in codes and links expire after 15 minutes and work only once.
+        365 days after they were resolved. A site nobody uses for {AUTO_ARCHIVE_DAYS} days is archived, and an archived site is deleted
+        with all its comments and files after {ARCHIVE_KEPT_DAYS} days. Sign-in codes and links expire after 15 minutes and work only once.
       </p>
       <h2>Storage in your browser</h2>
       <p>

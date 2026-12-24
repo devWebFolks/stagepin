@@ -491,6 +491,8 @@ export const UpdateProjectSchema = z
 
 /** A site nobody has used for this long goes to the archive by itself. */
 export const AUTO_ARCHIVE_DAYS = 30;
+/** An archived site is deleted after this long, with its comments and files. */
+export const ARCHIVE_KEPT_DAYS = 90;
 
 export type ProjectDTO = {
   id: string;
