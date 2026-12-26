@@ -115,7 +115,7 @@ app.get('/avatars/:userId', async (c) => {
   return c.body(image.bytes.buffer as ArrayBuffer);
 });
 
-// For the worker that shows uploaded sites. It says no more than the site itself does to anyone who opens it.
+// For apps/sites, which shows uploaded sites. It says no more than the site itself does to anyone who opens it.
 app.get('/hosted/:host', async (c) => c.json<HostedSiteResponse>(await hostedSite(c.env, c.req.param('host'))));
 
 app.route('/', authRoutes);

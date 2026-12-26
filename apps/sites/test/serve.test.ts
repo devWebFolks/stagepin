@@ -1,10 +1,10 @@
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostedSiteResponse, PackedFile } from '@stagepin/shared/site-pack';
-import worker from '../src/worker';
-import { memoryCache } from './cache';
+import { serve } from '../src/serve';
+import { memoryHost } from './memory-host';
 
-const HOST = 'acme-12345678-preview.example.com';
+const HOST = 'acme-12345678.preview.example.com';
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 /** A pack the way the dashboard makes one, or a hostile one with the index as given. */
@@ -25,7 +25,7 @@ function pack(files: Record<string, Uint8Array>, gzipped: string[] = [], index?:
 let site: HostedSiteResponse;
 let stored: Buffer;
 let asked: string[];
-let waiting: Promise<unknown>[];
+let host: ReturnType<typeof memoryHost>;
 let nextId = 0;
 
 function online(files: Record<string, Uint8Array>, gzipped: string[] = [], index?: string) {
@@ -36,17 +36,15 @@ function online(files: Record<string, Uint8Array>, gzipped: string[] = [], index
 
 async function get(path: string, headers: Record<string, string> = {}, method = 'GET') {
   const request = new Request(`https://${HOST}${path}`, { method, headers });
-  const res = await worker.fetch(request, { API_URL: 'https://api.example.com' }, { waitUntil: (p) => void waiting.push(p) });
+  const res = await serve(request, { API_URL: 'https://api.example.com' }, host);
   const body = Buffer.from(await res.arrayBuffer());
-  await Promise.all(waiting.splice(0));
   return { status: res.status, headers: res.headers, body, text: body.toString() };
 }
 const page = (path: string) => get(path, { Accept: 'text/html' });
 
 beforeEach(() => {
   asked = [];
-  waiting = [];
-  vi.stubGlobal('caches', { default: memoryCache() });
+  host = memoryHost();
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     asked.push(url);
     if (url.startsWith('https://api.example.com/')) return Response.json(site);
@@ -80,18 +78,14 @@ describe('an uploaded site', () => {
     expect(plain.text).toBe('let a = 1;'.repeat(50));
   });
 
-  it('gives a video in parts, from the storage and then from the cache', async () => {
-    for (let i = 0; i < 2; i++) {
-      const part = await get('/film.mp4', { Range: 'bytes=100-199' });
-      expect(part.status).toBe(206);
-      expect(part.headers.get('Content-Range')).toBe('bytes 100-199/1000');
-      expect(part.body).toEqual(Buffer.from(video.subarray(100, 200)));
-    }
-    asked = [];
+  it('gives a video in parts', async () => {
+    const part = await get('/film.mp4', { Range: 'bytes=100-199' });
+    expect(part.status).toBe(206);
+    expect(part.headers.get('Content-Range')).toBe('bytes 100-199/1000');
+    expect(part.body).toEqual(Buffer.from(video.subarray(100, 200)));
     expect((await get('/film.mp4', { Range: 'bytes=-50' })).body).toEqual(Buffer.from(video.subarray(950)));
     expect((await get('/film.mp4', { Range: 'bytes=990-' })).body).toEqual(Buffer.from(video.subarray(990)));
     expect((await get('/film.mp4')).body).toEqual(Buffer.from(video));
-    expect(asked).toEqual([]);
     expect((await get('/film.mp4', { Range: 'bytes=5000-' })).status).toBe(416);
   });
 
@@ -120,6 +114,43 @@ describe('an uploaded site', () => {
     expect((await page('/')).status).toBe(200);
   });
 
+  it('lets the CDN keep whole files, and neither pages nor parts nor errors', async () => {
+    const kept = async (...args: Parameters<typeof get>) => (await get(...args)).headers.get('Vercel-CDN-Cache-Control');
+    expect(await kept('/app.js')).toBe('public, max-age=3600');
+    expect((await get('/film.mp4')).headers.get('Vercel-Cache-Tag')).toBe(HOST);
+    expect(await kept('/')).toBeNull();
+    expect(await kept('/index.html')).toBeNull();
+    expect(await kept('/film.mp4', { Range: 'bytes=0-9' })).toBeNull();
+    expect(await kept('/film.mp4', {}, 'HEAD')).toBeNull();
+    expect(await kept('/missing.js')).toBeNull();
+  });
+
+  it('has the CDN drop the old files when a page finds a new version, and only then', async () => {
+    await page('/');
+    host.forgotten.length = 0;
+    asked = [];
+    await page('/');
+    await get('/app.js');
+    expect(host.forgotten).toEqual([]);
+    expect(asked.filter((url) => url.includes('api.example.com'))).toHaveLength(1); // the page alone
+    online({ 'index.html': bytes('Second'), 'app.js': bytes('new') });
+    await page('/');
+    expect(host.forgotten).toEqual([HOST]);
+    expect((await get('/app.js')).text).toBe('new');
+    site = { state: 'archived' };
+    await page('/');
+    expect(host.forgotten).toEqual([HOST, HOST]);
+  });
+
+  it('works while the memory and the CDN do not answer', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = async () => {
+      throw new Error('down');
+    };
+    host = { forgotten: [], memory: { get: broken, set: broken }, forget: broken };
+    expect((await page('/')).status).toBe(200);
+  });
+
   it('takes no writes and no service workers', async () => {
     expect((await get('/', {}, 'POST')).status).toBe(405);
     expect((await get('/app.js', { 'Service-Worker': 'script' })).status).toBe(403);
@@ -136,7 +167,7 @@ describe('a pack somebody made by hand', () => {
     }
   });
 
-  it('cannot point outside its own files or break the worker', async () => {
+  it('cannot point outside its own files or break the server', async () => {
     for (const index of ['nonsense', '{"files":{"index.html":[0,999999,0]}}', '{"files":{"index.html":[-5,3,0]}}', '{"files":null}']) {
       online({ 'index.html': bytes('x') }, [], index);
       expect((await page('/')).status, index).toBe(404);

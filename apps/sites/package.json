@@ -4,14 +4,15 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "deploy": "pnpm dlx wrangler@4 deploy"
+    "test": "vitest run"
   },
   "dependencies": {
-    "@stagepin/shared": "workspace:*"
+    "@stagepin/shared": "workspace:*",
+    "@vercel/functions": "^4.0.8"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

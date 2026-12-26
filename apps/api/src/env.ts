@@ -16,8 +16,8 @@ export type Env = {
   /** Dashboard origin, e.g. http://localhost:5173. The only origin allowed for dashboard routes. */
   DASHBOARD_URL: string;
   /**
-   * Where uploaded sites open, with a star for the site's own name: https://*-preview.example.com.
-   * The worker in apps/sites answers there. Without it, uploading a site is off.
+   * Where uploaded sites open, with a star for the site's own name: https://*.preview.example.com.
+   * apps/sites answers there. Without it, uploading a site is off.
    */
   SITES_URL?: string;
   /** Emails that may upload sites, separated by commas; * for everyone. Nobody when empty: the sites open on a domain of ours. */

@@ -57,7 +57,7 @@ test('a .zip becomes a site with the widget, without programs and hidden files',
   await dialog.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('dialog', { name: 'The site is ready' })).toBeVisible();
   address = `http://${/online at (\S+)\. /.exec(await dialog.getByRole('status').innerText())![1]}:5175`;
-  expect(address).toMatch(/^http:\/\/acme-zip-[a-v0-9]{8}-preview\.localhost:5175$/);
+  expect(address).toMatch(/^http:\/\/acme-zip-[a-v0-9]{8}\.preview\.localhost:5175$/);
   await dialog.getByRole('button', { name: 'Go to the site' }).click();
   await expect(page.getByRole('main').getByRole('link', { name: 'Acme zip' })).toBeVisible();
 

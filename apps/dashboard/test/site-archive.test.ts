@@ -81,7 +81,7 @@ describe('addWidget', () => {
 });
 
 describe('packSite', () => {
-  it('makes a pack that the worker can read', async () => {
+  it('makes a pack that apps/sites can read', async () => {
     const picture = Uint8Array.from({ length: 300 }, (_, i) => i % 256);
     const site = await readArchive(zip({ 'index.html': `<head></head>${'text '.repeat(200)}`, 'a.png': picture }));
     const { pack, indexStart } = await packSite(site, KEY);

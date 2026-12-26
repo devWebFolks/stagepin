@@ -15,7 +15,7 @@ const ALL_SITES_MAX_BYTES = 700 * MB;
 const WORKSPACE_MAX_BYTES = 200 * MB;
 /** An upload counts as the largest one until it is checked: its link takes a file of any size up to that. */
 const COUNTED = `CASE WHEN u.ready_at IS NULL THEN ${SITE_PACK_MAX_BYTES} ELSE u.size END`;
-/** The worker asks again long before a link ends. */
+/** apps/sites asks again long before a link ends. */
 const LINK_SECONDS = 60 * 60;
 
 /** Anyone can sign up, and a stranger's page on our domain could give the domain a bad name. */
@@ -28,7 +28,7 @@ export function requireUploads(env: Env, email: string): void {
   if (!mayUpload(env, email)) throw new ApiFailure('validation', 'Uploading a site is not available for this account yet');
 }
 
-/** `STAGEPIN_SITES_URL`, such as https://*-preview.example.com, with the site's own name in place of the star. */
+/** `STAGEPIN_SITES_URL`, such as https://*.preview.example.com, with the site's own name in place of the star. */
 export function newHostedOrigin(sitesUrl: string, name: string): URL {
   const words = name.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-');
   const slug = words.slice(0, 30).replace(/^-+|-+$/g, '') || 'site';
@@ -85,7 +85,7 @@ export async function finishUpload(env: Env, projectId: string, uploadId: string
   }
 }
 
-/** For the worker: the version to show on a host, with a link to its pack. */
+/** For apps/sites: the version to show on a host, with a link to its pack. */
 export async function hostedSite(env: Env, host: string): Promise<HostedSiteResponse> {
   const row = await env.DB.prepare(
     `SELECT p.archived_at, u.id, u.object_key, u.size, u.index_start

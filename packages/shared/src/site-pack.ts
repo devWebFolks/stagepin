@@ -1,13 +1,13 @@
 // A site uploaded as a .zip. The dashboard unpacks it in the browser and packs the files again into
 // one "pack": the files one after another, then an index in JSON that says where each one is. The
-// API keeps the pack as bytes and never looks inside; the worker in apps/sites serves single files.
+// API keeps the pack as bytes and never looks inside; apps/sites serves single files.
 
 /** As much as Supabase's free plan takes in one file. */
 export const SITE_PACK_MAX_BYTES = 50 * 1024 * 1024;
 /** What an archive may unpack to: more would fill the memory of the browser that unpacks it. */
 export const SITE_UNPACKED_MAX_BYTES = 200 * 1024 * 1024;
 export const SITE_MAX_FILES = 3000;
-/** The list of files, which the worker reads whole. Plenty for that many files. */
+/** The list of files, which apps/sites reads whole. Plenty for that many files. */
 export const SITE_INDEX_MAX_BYTES = 1024 * 1024;
 
 /** Where a file starts in the pack, how long it is there, and whether it is gzipped. */
@@ -124,7 +124,7 @@ export function parseIndex(text: string, indexStart: number): PackIndex | null {
   }
 }
 
-/** What the API tells the worker about the site on a host. */
+/** What the API tells apps/sites about the site on a host. */
 export type HostedSiteResponse =
   | { state: 'live'; id: string; url: string; size: number; indexStart: number }
   | { state: 'archived' | 'none' };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mayUpload } from '../../src/site-uploads';
 
-const SITES_URL = 'https://*-preview.example.com';
+const SITES_URL = 'https://*.preview.example.com';
 
 describe('who may upload a site', () => {
   it('is only the people on the list, and nobody without one', () => {

@@ -1,4 +1,4 @@
--- Sites uploaded as a .zip and shown by the worker in apps/sites.
+-- Sites uploaded as a .zip and shown by apps/sites.
 -- The address made for the site; NULL for a site that lives on its own host.
 ALTER TABLE projects ADD COLUMN hosted_host TEXT UNIQUE;
 

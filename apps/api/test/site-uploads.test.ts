@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { call, dash, signIn } from './helpers';
 
-// Sites uploaded as a .zip: what the API lets through on the way to the storage and to the worker.
+// Sites uploaded as a .zip: what the API lets through on the way to the storage and to the server that shows them.
 
 let alice: string;
 let bob: string;
@@ -35,7 +35,7 @@ describe('a site from an archive', () => {
     expect((await dash('GET', '/projects', alice)).body.hosting).toBe(true);
     const one = await createHosted(alice);
     const two = await createHosted(alice);
-    expect(one.allowedHosts[0]).toMatch(/^my-cafe-site-[a-v0-9]{8}-preview\.localhost$/);
+    expect(one.allowedHosts[0]).toMatch(/^my-cafe-site-[a-v0-9]{8}\.preview\.localhost$/);
     expect(two.allowedHosts[0]).not.toBe(one.allowedHosts[0]);
     expect(await project(alice, one.id)).toMatchObject({ hosted: true, upload: null, widgetSeenAt: null });
     // An address that a person types is no reason to host anything there.
@@ -117,6 +117,6 @@ describe('a site from an archive', () => {
   });
 
   it('says nothing about hosts it does not know', async () => {
-    for (const host of ['acme.com', 'nope-00000000-preview.localhost', "x'%20OR%201=1"]) expect(await hosted(host)).toEqual({ state: 'none' });
+    for (const host of ['acme.com', 'nope-00000000.preview.localhost', "x'%20OR%201=1"]) expect(await hosted(host)).toEqual({ state: 'none' });
   });
 });
