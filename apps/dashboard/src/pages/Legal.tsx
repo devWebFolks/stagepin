@@ -115,7 +115,7 @@ export function PrivacyPage() {
       <p>
         Account data stays while your account exists. Resolved comments, with their replies, screenshots, images and files, are deleted
         365 days after they were resolved. A site nobody uses for {AUTO_ARCHIVE_DAYS} days is archived, and an archived site is deleted
-        with all its comments and files after {ARCHIVE_KEPT_DAYS} days. Sign-in codes and links expire after 15 minutes and work only once.
+        with all its comments and files after {ARCHIVE_KEPT_DAYS} days, or at once when its owner deletes it there. Sign-in codes and links expire after 15 minutes and work only once.
       </p>
       <h2>Storage in your browser</h2>
       <p>

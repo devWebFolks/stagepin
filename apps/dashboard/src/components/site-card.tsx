@@ -153,10 +153,11 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
               <SiteStatus site={site} />
             </p>
           )}
-          {site.archivedAt && <p className="text-sm text-muted-foreground">Will be deleted after {formatDeletionDay(site.archivedAt)}</p>}
         </div>
         {menu && <div className="relative z-10">{menu}</div>}
       </div>
+      {/* Under the buttons, not beside them: the date needs the width of the card. */}
+      {site.archivedAt && <p className="-mt-3 px-4 pb-3.5 text-sm text-muted-foreground">Will be deleted after {formatDeletionDay(site.archivedAt)}</p>}
     </article>
   );
 }

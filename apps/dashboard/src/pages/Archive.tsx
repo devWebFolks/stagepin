@@ -1,11 +1,22 @@
 import { useState } from 'react';
-import { ArchiveRestoreIcon } from 'lucide-react';
+import { ArchiveRestoreIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { ARCHIVE_KEPT_DAYS, AUTO_ARCHIVE_DAYS, type ProjectDTO } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { WebsiteInBox } from '@/components/illustrations';
 import { CardsSkeleton, EmptyPage, ErrorText, PageHeader } from '@/components/page';
+import { RowAction } from '@/components/row-action';
 import { SITE_GRID, SiteCard } from '@/components/site-card';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { errorText } from '@/lib/errors';
 import { useSites } from '@/lib/sites';
@@ -14,6 +25,7 @@ import { useSites } from '@/lib/sites';
 export function ArchivePage() {
   const { sites, error, reload } = useSites();
   const [restoring, setRestoring] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<ProjectDTO | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const archived = (sites ?? []).filter((s) => s.archivedAt).sort((a, b) => (b.archivedAt ?? '').localeCompare(a.archivedAt ?? ''));
 
@@ -49,16 +61,69 @@ export function ArchivePage() {
               site={site}
               menu={
                 site.role === 'owner' && (
-                  <Button variant="outline" size="sm" disabled={restoring !== null} aria-label={`Restore ${site.name}`} onClick={() => restore(site)}>
-                    <ArchiveRestoreIcon data-icon="inline-start" />
-                    Restore
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    <Button variant="outline" size="sm" disabled={restoring !== null} aria-label={`Restore ${site.name}`} onClick={() => restore(site)}>
+                      <ArchiveRestoreIcon data-icon="inline-start" />
+                      Restore
+                    </Button>
+                    <RowAction label={`Delete ${site.name}`} hint="Delete forever" disabled={restoring !== null} onClick={() => setToDelete(site)}>
+                      <Trash2Icon />
+                    </RowAction>
+                  </div>
                 )
               }
             />
           ))}
         </div>
       )}
+      <DeleteSite site={toDelete} onDeleted={reload} onClose={() => setToDelete(null)} />
     </section>
+  );
+}
+
+/** Asks before a site is deleted for good. Stays open with the reason when that fails. */
+function DeleteSite({ site, onDeleted, onClose }: { site: ProjectDTO | null; onDeleted: () => Promise<void>; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // The site asked about last, so the text does not change while the dialog fades out.
+  const [shown, setShown] = useState<ProjectDTO | null>(null);
+  if (site && site !== shown) {
+    setShown(site);
+    setError(null);
+  }
+
+  const confirm = async (target: ProjectDTO) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api<void>('DELETE', `/projects/${target.id}`);
+      await onDeleted();
+      toast.success(`${target.name} deleted`);
+      onClose();
+    } catch (err) {
+      setError(errorText(err, 'Could not delete the site'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AlertDialog open={site !== null} onOpenChange={(open) => !open && !busy && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete {shown?.name} forever?</AlertDialogTitle>
+          <AlertDialogDescription>
+            The site is deleted for the whole team, with all its comments and files. This cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {error && <ErrorText>{error}</ErrorText>}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" disabled={busy} onClick={() => shown && void confirm(shown)}>
+            Delete site
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
