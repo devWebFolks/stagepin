@@ -1,10 +1,12 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CodeXmlIcon, Loader2Icon, PuzzleIcon, UploadIcon } from 'lucide-react';
 import { HostnameSchema, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { navigate } from '../router';
+import { EXTENSION_TEXT, ExtensionSetup } from '@/components/extension-setup';
 import { INSTALL_TEXT, InstallCheckStatus, SnippetField, useInstallCheck } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
+import { ArchiveField, UploadStatus, useSiteUpload } from '@/components/site-archive';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -12,24 +14,30 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { errorText } from '@/lib/errors';
+import { saveInstallMethod, type InstallMethod } from '@/lib/extension';
+import { isInstalled } from '@/lib/install';
+import type { PickedArchive } from '@/lib/site-upload';
 import { useSites } from '@/lib/sites';
 import { cn } from '@/lib/utils';
+import { useInstallWatch } from '@/pages/project-install';
 
-type Method = 'snippet' | 'extension' | 'archive';
+type Method = InstallMethod | 'archive';
 
 const METHODS: { value: Method; icon: ReactNode; title: string; text: string; soon?: boolean }[] = [
   { value: 'snippet', icon: <CodeXmlIcon />, title: 'Code snippet', text: 'Works on all browsers and mobile, accessible to all reporters.' },
-  { value: 'extension', icon: <PuzzleIcon />, title: 'Chrome extension', text: 'No code on the site. Each teammate turns it on in Chrome.', soon: true },
-  { value: 'archive', icon: <UploadIcon />, title: 'Upload the site', text: 'Upload a .zip of the site, and we host a copy to review.', soon: true },
+  { value: 'extension', icon: <PuzzleIcon />, title: 'Chrome extension', text: 'No code on the site. Only for your team, each in their own Chrome.' },
+  { value: 'archive', icon: <UploadIcon />, title: 'Upload the site', text: 'Upload a .zip of the site, and we host a copy to review.' },
 ];
 
-/** Two steps in one popup: what the site is, then the code in its head and a check that it is there. */
+/** Two steps in one popup: what the site is, then the code in its head, the extension in Chrome or the upload. */
 export function NewSiteDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [site, setSite] = useState<ProjectDTO | null>(null);
+  const [method, setMethod] = useState<InstallMethod>('snippet');
+  const [archive, setArchive] = useState<PickedArchive | null>(null);
   const { reload } = useSites();
 
   useEffect(() => {
-    if (open) setSite(null);
+    if (open) (setSite(null), setArchive(null));
   }, [open]);
 
   const close = () => {
@@ -37,13 +45,27 @@ export function NewSiteDialog({ open, onClose }: { open: boolean; onClose: () =>
     if (site) void reload();
   };
 
+  const created = (next: ProjectDTO, chosen: InstallMethod) => {
+    saveInstallMethod(next.id, chosen);
+    setMethod(chosen);
+    setSite(next);
+  };
+  const toSite = () => {
+    onClose();
+    if (site) navigate(`/projects/${site.id}`);
+  };
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
-      <DialogContent className="gap-6 p-6 sm:max-w-lg">
-        {site ? (
-          <InstallStep site={site} onDone={() => (onClose(), navigate(`/projects/${site.id}`))} />
+      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-6 overflow-y-auto p-6 sm:max-w-lg">
+        {!site ? (
+          <AboutStep archive={archive} onArchive={setArchive} onCreated={created} />
+        ) : site.hosted && archive ? (
+          <UploadStep site={site} archive={archive} onArchive={setArchive} onDone={toSite} />
+        ) : method === 'extension' ? (
+          <ExtensionStep site={site} onChange={setSite} onDone={toSite} />
         ) : (
-          <AboutStep onCreated={setSite} />
+          <InstallStep site={site} onDone={toSite} />
         )}
       </DialogContent>
     </Dialog>
@@ -62,7 +84,16 @@ function Steps({ step }: { step: 1 | 2 }) {
   );
 }
 
-function AboutStep({ onCreated }: { onCreated: (site: ProjectDTO) => void }) {
+/** "toggl-case-study.zip" as people would write it: Toggl case study. */
+function nameFrom(file: string): string {
+  const words = file.replace(/\.zip$/i, '').replace(/[-_\s]+/g, ' ').trim();
+  return (words.charAt(0).toUpperCase() + words.slice(1)).slice(0, 120);
+}
+
+type ArchiveProps = { archive: PickedArchive | null; onArchive: (archive: PickedArchive | null) => void };
+
+function AboutStep({ archive, onArchive, onCreated }: ArchiveProps & { onCreated: (site: ProjectDTO, method: InstallMethod) => void }) {
+  const { hosting } = useSites();
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [method, setMethod] = useState<Method>('snippet');
@@ -70,10 +101,17 @@ function AboutStep({ onCreated }: { onCreated: (site: ProjectDTO) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const pickArchive = (picked: PickedArchive | null) => {
+    onArchive(picked);
+    if (picked && !name.trim()) setName(nameFrom(picked.name));
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const upload = method === 'archive';
+    if (upload && !archive) return;
     const host = HostnameSchema.safeParse(address);
-    if (!host.success) {
+    if (!upload && !host.success) {
       setAddressError(address.trim() ? (host.error.issues[0]?.message ?? 'That is not a site address') : 'Enter the address, such as acme.webflow.io');
       return;
     }
@@ -82,8 +120,8 @@ function AboutStep({ onCreated }: { onCreated: (site: ProjectDTO) => void }) {
     setSaving(true);
     try {
       // As typed: the API also keeps http:// and the port.
-      const { project } = await api<ProjectResponse>('POST', '/projects', { name: name.trim(), allowedHosts: [address.trim()] });
-      onCreated(project);
+      const { project } = await api<ProjectResponse>('POST', '/projects', { name: name.trim(), ...(upload ? { hosted: true } : { allowedHosts: [address.trim()] }) });
+      onCreated(project, method === 'extension' ? 'extension' : 'snippet');
     } catch (err) {
       setError(errorText(err, 'Could not add the site'));
     } finally {
@@ -101,7 +139,12 @@ function AboutStep({ onCreated }: { onCreated: (site: ProjectDTO) => void }) {
         <Label htmlFor="site-name">Site name</Label>
         <Input id="site-name" className="h-10" required maxLength={120} placeholder="Acme website" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
       </div>
-      <div className="flex flex-col gap-2">
+      {/* In the place of the address, which an uploaded site gets from us. */}
+      <div className={cn('flex flex-col gap-2', method !== 'archive' && 'hidden')}>
+        <Label htmlFor="new-site-archive">Site archive</Label>
+        <ArchiveField id="new-site-archive" archive={archive} onPick={pickArchive} />
+      </div>
+      <div className={cn('flex flex-col gap-2', method === 'archive' && 'hidden')}>
         <Label htmlFor="site-host">URL address</Label>
         <Input
           id="site-host"
@@ -125,7 +168,7 @@ function AboutStep({ onCreated }: { onCreated: (site: ProjectDTO) => void }) {
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-3 text-sm font-medium">How to add Stagepin to the site</legend>
         <RadioGroup value={method} onValueChange={(v) => setMethod(v as Method)} className="gap-2">
-          {METHODS.map((m) => (
+          {METHODS.map((m) => (m.value === 'archive' ? { ...m, soon: !hosting } : m)).map((m) => (
             <label
               key={m.value}
               className={cn(
@@ -154,11 +197,45 @@ function AboutStep({ onCreated }: { onCreated: (site: ProjectDTO) => void }) {
         </RadioGroup>
       </fieldset>
       {error && <ErrorText>{error}</ErrorText>}
-      <Button type="submit" size="lg" className="w-full" disabled={saving || !name.trim()} aria-busy={saving}>
+      <Button type="submit" size="lg" className="w-full" disabled={saving || !name.trim() || (method === 'archive' && !archive)} aria-busy={saving}>
         {saving && <Loader2Icon data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />}
         Continue
       </Button>
     </form>
+  );
+}
+
+function UploadStep({ site, archive, onArchive, onDone }: ArchiveProps & { site: ProjectDTO; archive: PickedArchive; onDone: () => void }) {
+  const { put } = useSites();
+  const { upload, start } = useSiteUpload(put);
+  const sent = useRef(false);
+  useEffect(() => {
+    if (sent.current) return;
+    sent.current = true;
+    start(site, archive);
+  }, []);
+  const failed = upload.state === 'failed';
+
+  return (
+    <div className="flex flex-col gap-6">
+      <DialogHeader className="gap-2">
+        <DialogTitle className="text-2xl font-semibold tracking-tight">
+          {upload.state === 'done' ? 'The site is ready' : failed ? 'The site was not uploaded' : 'Uploading the site'}
+        </DialogTitle>
+        <Steps step={2} />
+      </DialogHeader>
+      {failed && <ArchiveField id="retry-archive" archive={archive} onPick={(next) => next && onArchive(next)} />}
+      <UploadStatus upload={upload} host={site.allowedHosts[0] ?? ''} />
+      {failed ? (
+        <Button size="lg" className="w-full" onClick={() => start(site, archive)}>
+          Try again
+        </Button>
+      ) : (
+        <Button size="lg" className="w-full" disabled={upload.state !== 'done'} onClick={onDone}>
+          Go to the site
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -191,6 +268,35 @@ function InstallStep({ site, onDone }: { site: ProjectDTO; onDone: () => void })
           </Button>
         )}
       </div>
+    </div>
+  );
+}
+
+function ExtensionStep({ site, onChange, onDone }: { site: ProjectDTO; onChange: (site: ProjectDTO) => void; onDone: () => void }) {
+  useInstallWatch(site, onChange);
+  const running = isInstalled(site);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <DialogHeader className="gap-2">
+        <DialogTitle className="text-2xl font-semibold tracking-tight">{running ? 'Comments are on' : 'Turn on the extension'}</DialogTitle>
+        <Steps step={2} />
+        <DialogDescription className="pt-2 text-base">
+          {running ? `You can comment on ${site.allowedHosts[0]} now. Teammates need the extension too.` : EXTENSION_TEXT}
+        </DialogDescription>
+      </DialogHeader>
+      {running ? (
+        <Button size="lg" className="w-full" onClick={onDone}>
+          Go to the site
+        </Button>
+      ) : (
+        <>
+          <ExtensionSetup site={site} onChange={onChange} />
+          <Button variant="ghost" className="w-full text-muted-foreground" onClick={onDone}>
+            I’ll do it later
+          </Button>
+        </>
+      )}
     </div>
   );
 }

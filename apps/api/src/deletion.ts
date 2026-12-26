@@ -1,4 +1,5 @@
 import type { Env } from './env';
+import { dropUploads } from './site-uploads';
 import { screenshotStore } from './storage';
 
 // Keeps each statement's parameter list and each storage delete call small.
@@ -32,6 +33,7 @@ export async function deleteArchivedProject(env: Env, id: string, cutoff: string
     .bind(id)
     .all<{ object_key: string }>();
   await deleteUploads(env, files.map((f) => f.object_key));
+  await dropUploads(env, 'project_id = ?', [id]);
   // Comments, links, guests, members and the rest go with their site (ON DELETE CASCADE).
   const { results } = await env.DB.prepare('DELETE FROM projects WHERE id = ? AND archived_at < ? RETURNING id')
     .bind(id, cutoff)

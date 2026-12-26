@@ -14,6 +14,8 @@ export type SiteCounts = { openComments: number; unread: number };
 type Sites = {
   /** Null until the first answer. Archived sites are in here too. */
   sites: ProjectDTO[] | null;
+  /** This Stagepin can take a site as an archive. */
+  hosting: boolean;
   error: string | null;
   reload: () => Promise<void>;
   /** The list is recent enough to open a site from it without asking for the site as well. */
@@ -37,21 +39,23 @@ export function useSites(): Sites {
  */
 export function SitesProvider({ live, children }: { live: boolean; children: ReactNode }) {
   const [sites, setSites] = useState<ProjectDTO[] | null>(null);
+  const [hosting, setHosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   /** When the list was last asked for and answered. */
   const loadedAt = useRef(0);
   const isFresh = useCallback(() => Date.now() - loadedAt.current < LIST_EVERY_MS, []);
 
-  const show = useCallback((projects: ProjectDTO[], asked: number) => {
+  const show = useCallback((answer: ProjectsResponse, asked: number) => {
     loadedAt.current = asked;
-    setSites(projects);
+    setSites(answer.projects);
+    setHosting(answer.hosting === true);
     setError(null);
   }, []);
   const reload = useCallback(async () => {
     const asked = Date.now();
     try {
-      show((await api<ProjectsResponse>('GET', '/projects')).projects, asked);
+      show(await api<ProjectsResponse>('GET', '/projects'), asked);
     } catch (err) {
       setError(errorText(err, 'Could not load your sites'));
     }
@@ -63,8 +67,8 @@ export function SitesProvider({ live, children }: { live: boolean; children: Rea
   }, [live, reload]);
   useLive(async () => {
     const asked = Date.now();
-    const { projects } = await api<ProjectsResponse>('GET', '/projects');
-    return () => show(projects, asked);
+    const answer = await api<ProjectsResponse>('GET', '/projects');
+    return () => show(answer, asked);
   }, live, LIST_EVERY_MS);
 
   const put = useCallback((site: ProjectDTO) => setSites((all) => all && (all.some((s) => s.id === site.id) ? all.map((s) => (s.id === site.id ? site : s)) : [site, ...all])), []);
@@ -76,6 +80,6 @@ export function SitesProvider({ live, children }: { live: boolean; children: Rea
     [],
   );
 
-  const value = useMemo(() => ({ sites, error, reload, isFresh, put, setCounts }), [sites, error, reload, isFresh, put, setCounts]);
+  const value = useMemo(() => ({ sites, hosting, error, reload, isFresh, put, setCounts }), [sites, hosting, error, reload, isFresh, put, setCounts]);
   return <SitesContext value={value}>{children}</SitesContext>;
 }

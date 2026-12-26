@@ -213,7 +213,7 @@ function Access({ ask, who, viewers }: { ask: Ask; who: string; viewers: ViewerD
       <Invite who={who} onInvited={refresh} />
       <h3 class="access-title">Who has access</h3>
       <ul class="access" aria-label="Who has access" tabIndex={0}>
-        <AnyoneRow />
+        {!__EXTENSION__ && <AnyoneRow />}
         {team?.members.map((m) => {
           const viewer = viewers.find((v) => v.id === m.userId);
           return (
@@ -254,15 +254,20 @@ function Share({ ask, who, link, failed, viewers }: ShareProps) {
   const visitors = ask ? viewers.filter((v) => !v.isMember) : viewers;
   return (
     <>
-      <CopyLink link={link} />
-      {failed && (
+      {__EXTENSION__ ? (
+        // Without the head script the link opens a site with no widget on it.
+        <p>Comments here show only to your team, each with the extension. To share a link with anyone, add the code to the site.</p>
+      ) : (
+        <CopyLink link={link} />
+      )}
+      {failed && !__EXTENSION__ && (
         <p class="error" role="alert">
           Could not get the link. Close this and try again.
         </p>
       )}
       {ask ? (
         <Access ask={ask} who={who} viewers={viewers} />
-      ) : (
+      ) : __EXTENSION__ ? null : (
         <ul class="access">
           <AnyoneRow />
         </ul>

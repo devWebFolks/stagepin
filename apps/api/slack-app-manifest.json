@@ -8,7 +8,7 @@
     "bot_user": { "display_name": "Stagepin", "always_online": false }
   },
   "oauth_config": {
-    "redirect_urls": ["https://devwebfolks.github.io/stagepin/slack/callback"],
+    "redirect_urls": ["https://stagepin.olexlebid.de/slack/callback"],
     "scopes": { "bot": ["incoming-webhook"] }
   },
   "settings": {

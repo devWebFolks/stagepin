@@ -19,6 +19,7 @@ type ProjectRow = {
   auto_screenshot: boolean;
   preview_image_url?: string | null;
   preview_shot_path?: string | null;
+  hosted_host: string | null;
   created_at: string;
 };
 
@@ -107,8 +108,11 @@ const DTO_SELECT = `
     SELECT COUNT(DISTINCT COALESCE(m.parent_id, m.id)) FROM comments m
       LEFT JOIN comment_reads cr ON cr.comment_id = COALESCE(m.parent_id, m.id) AND cr.reader_id = ?
      WHERE m.project_id = projects.id AND m.author_user_id IS DISTINCT FROM ? AND m.created_at > GREATEST(projects.reads_since, cr.read_at)
-  ) AS unread
-  FROM projects`;
+  ) AS unread, up.file_name AS upload_name, up.ready_at AS uploaded_at
+  FROM projects LEFT JOIN LATERAL (
+    SELECT file_name, ready_at FROM site_uploads
+     WHERE site_uploads.project_id = projects.id AND ready_at IS NOT NULL ORDER BY ready_at DESC LIMIT 1
+  ) up ON TRUE`;
 
 type DashboardRow = ProjectRow & {
   role: 'owner' | 'member';
@@ -117,6 +121,8 @@ type DashboardRow = ProjectRow & {
   last_comment_at: string | null;
   last_guest_comment_at: string | null;
   unread: number;
+  upload_name: string | null;
+  uploaded_at: string | null;
 };
 
 function toDto(row: DashboardRow): ProjectDTO {
@@ -126,6 +132,8 @@ function toDto(row: DashboardRow): ProjectDTO {
     publicKey: row.public_key,
     allowedHosts: HostsSchema.parse(JSON.parse(row.allowed_hosts)),
     origins: OriginsSchema.parse(JSON.parse(row.site_origins)),
+    hosted: row.hosted_host !== null,
+    upload: row.upload_name !== null && row.uploaded_at !== null ? { fileName: row.upload_name, uploadedAt: row.uploaded_at } : null,
     archivedAt: row.archived_at,
     autoArchived: row.auto_archived,
     autoScreenshot: row.auto_screenshot,

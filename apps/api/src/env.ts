@@ -1,11 +1,11 @@
 import type { SiteOrigins } from '@stagepin/shared/schemas';
 import type { Db } from './db';
-import type { ScreenshotStore } from './storage';
+import type { SiteStore } from './storage';
 
 export type Env = {
   DB: Db;
   /** Set by the Node dev/test runtime: in-memory screenshots instead of Supabase Storage. */
-  STORE?: ScreenshotStore;
+  STORE?: SiteStore;
   /** Supabase Storage (private bucket). Images are served only through the authenticated API route. */
   SUPABASE_URL?: string;
   SUPABASE_SECRET_KEY?: string;
@@ -15,6 +15,13 @@ export type Env = {
   API_URL: string;
   /** Dashboard origin, e.g. http://localhost:5173. The only origin allowed for dashboard routes. */
   DASHBOARD_URL: string;
+  /**
+   * Where uploaded sites open, with a star for the site's own name: https://*.preview.example.com.
+   * apps/sites answers there. Without it, uploading a site is off.
+   */
+  SITES_URL?: string;
+  /** Emails that may upload sites, separated by commas; * for everyone. Nobody when empty: the sites open on a domain of ours. */
+  SITES_USERS?: string;
   /** HS256 secret for widget JWTs. */
   JWT_SECRET: string;
   /** Resend. Without a key in development, magic links are written to the log instead. */

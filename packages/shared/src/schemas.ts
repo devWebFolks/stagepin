@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { extensionOf, isFileType, MAX_ATTACHMENTS, type FileDTO } from '@stagepin/shared/attachments';
 import { MAX_IMAGE_LINKS } from '@stagepin/shared/image-links';
 import { MAX_MENTIONS } from '@stagepin/shared/mentions';
-import { isWebUrl } from '@stagepin/shared/links';
+import { SITE_INDEX_MAX_BYTES, SITE_PACK_MAX_BYTES } from '@stagepin/shared/site-pack';
+import { normalizeHost, splitSite, type SiteOrigins } from '@stagepin/shared/site';
 import type { Anchor } from './anchor/types';
 import type { Context } from './context';
 
@@ -376,90 +377,8 @@ export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>;
 
 // ---- Projects and review links ----
 
-/**
- * A staging site is a hostname (acme.webflow.io: every page of the host) or a hostname with
- * a path prefix (olexlebid.github.io/amaro-v2: that path and everything under it, while
- * olexlebid.github.io/amaro-v1 stays a different site).
- *
- * Reduces whatever people paste (https://acme.webflow.io/?x=1, acme.webflow.io:443,
- * ACME.webflow.io/, https://olexlebid.github.io/amaro-v2/index.html) to "host" or "host/path":
- * no scheme, port, query, fragment, trailing slash or index.html. Input that is not a URL is
- * returned trimmed and lower-cased, so the check below rejects it.
- */
-export function normalizeHost(input: string): string {
-  const raw = input.trim();
-  if (!raw) return raw;
-  try {
-    const url = new URL(raw.includes('://') ? raw : `http://${raw}`);
-    // An email is not a site: "qa@example.com" would read as example.com with a user name.
-    if (!isWebUrl(url) || (!raw.includes('://') && url.username)) return raw.toLowerCase();
-    const host = url.hostname.replace(/\.$/, '');
-    // Path case is kept: most static hosts (GitHub Pages among them) treat paths case-sensitively.
-    const path = url.pathname.replace(/\/index\.html?$/i, '').replace(/\/+$/, '');
-    return host + path;
-  } catch {
-    return raw.toLowerCase();
-  }
-}
-
-/** Addresses by host, for sites that do not open on https and its usual port. */
-export type SiteOrigins = Record<string, string>;
-
-/**
- * Picks out of what people typed the addresses with http:// or a port, which normalizeHost
- * drops. A host that comes without either (as in the saved list) keeps what was known.
- */
-export function siteOrigins(typed: readonly string[], known: SiteOrigins = {}): SiteOrigins {
-  const origins: SiteOrigins = {};
-  for (const input of typed) {
-    const raw = input.trim();
-    const full = raw.includes('://');
-    if (!URL.canParse(full ? raw : `http://${raw}`)) continue;
-    const url = new URL(full ? raw : `http://${raw}`);
-    const host = url.hostname.replace(/\.$/, '');
-    if (!isWebUrl(url)) continue;
-    if (full ? url.origin !== `https://${url.hostname}` : url.port !== '' && url.port !== '443') origins[host] = url.origin;
-    else if (!full && known[host]) origins[host] = known[host];
-  }
-  return origins;
-}
-
-/** The address a site opens on. */
-export function siteAddress(site: string, origins: SiteOrigins = {}): string {
-  const { host, path } = splitSite(site);
-  return `${origins[host] ?? `https://${host}`}${path}/`;
-}
-
-/** Splits a staging site entry into its host and path prefix ('' when the whole host). */
-export function splitSite(site: string): { host: string; path: string } {
-  const slash = site.indexOf('/');
-  return slash === -1 ? { host: site, path: '' } : { host: site.slice(0, slash), path: site.slice(slash) };
-}
-
-/** True when the page is on the site: a web page on the same host and, for a path prefix, on a segment boundary. */
-export function siteMatchesUrl(site: string, url: URL | string): boolean {
-  let page: URL;
-  try {
-    page = typeof url === 'string' ? new URL(url) : url;
-  } catch {
-    return false;
-  }
-  // Any other scheme has a hostname too ("javascript://acme.com/...") but is not a page.
-  if (!isWebUrl(page)) return false;
-  const { host, path } = splitSite(site);
-  if (page.hostname !== host) return false;
-  return path === '' || page.pathname === path || page.pathname.startsWith(`${path}/`);
-}
-
-/** True when any of the sites covers the page. */
-export function sitesMatchUrl(sites: readonly string[], url: URL | string): boolean {
-  return sites.some((site) => siteMatchesUrl(site, url));
-}
-
-/** True when any of the sites lives on this host (any path). Used where only an Origin is known. */
-export function sitesIncludeHost(sites: readonly string[], host: string): boolean {
-  return sites.some((site) => splitSite(site).host === host);
-}
+// Site addresses live in site.ts, which the extension uses without zod.
+export { normalizeHost, siteAddress, siteMatchesUrl, siteOrigins, sitesIncludeHost, sitesMatchUrl, splitSite, withoutPageSlash, type SiteOrigins } from '@stagepin/shared/site';
 
 const HOST_PATTERN = '(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*';
 // Path segments: URL-safe characters except *, so a wildcard is never read as a literal path.
@@ -487,7 +406,21 @@ export const AllowedHostsSchema = z.array(HostnameSchema).max(50);
 export const CreateProjectSchema = z.object({
   name: z.string().trim().min(1).max(120),
   allowedHosts: AllowedHostsSchema.default([]),
+  /** The site comes as an archive: it gets an address of ours, and `allowedHosts` does not count. */
+  hosted: z.boolean().optional(),
 });
+
+/** A site's files, packed by the dashboard (see site-pack.ts), about to be sent to the storage. */
+export const StartUploadSchema = z
+  .object({
+    fileName: z.string().trim().min(1).max(255),
+    size: z.number().int().min(1).max(SITE_PACK_MAX_BYTES, `A site can take up to ${SITE_PACK_MAX_BYTES / 1024 / 1024} MB`),
+    indexStart: z.number().int().min(0),
+  })
+  .refine((v) => v.indexStart < v.size, { message: 'Must be inside the file', path: ['indexStart'] })
+  .refine((v) => v.size - v.indexStart <= SITE_INDEX_MAX_BYTES, { message: 'The names of the files take too much room', path: ['indexStart'] });
+export type StartUploadInput = z.infer<typeof StartUploadSchema>;
+export type StartUploadResponse = { id: string; uploadUrl: string };
 
 export const UpdateProjectSchema = z
   .object({
@@ -510,6 +443,10 @@ export type ProjectDTO = {
   allowedHosts: string[];
   /** Where a host opens when that is not https on the usual port, for siteAddress(). Absent from an older API. */
   origins?: SiteOrigins;
+  /** Uploaded as an archive and shown at an address of ours. Absent from an older API. */
+  hosted?: boolean;
+  /** The archive people see now; null until the first one has arrived. */
+  upload?: { fileName: string; uploadedAt: string } | null;
   archivedAt: string | null;
   /** Archived by the daily job, not by the owner. Absent from an older API. */
   autoArchived?: boolean;
@@ -536,7 +473,8 @@ export type ProjectDTO = {
   ownerName: string;
 };
 export type ProjectRole = 'owner' | 'member';
-export type ProjectsResponse = { projects: ProjectDTO[] };
+/** `hosting`: this API can take a site as an archive. */
+export type ProjectsResponse = { projects: ProjectDTO[]; hosting?: boolean };
 export type ProjectResponse = { project: ProjectDTO };
 
 export const InstallCheckRequestSchema = z.object({ url: z.url().max(2000) });

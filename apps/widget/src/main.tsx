@@ -52,6 +52,8 @@ function watchNavigation(onChange: () => void): void {
     };
   }
   window.addEventListener('popstate', check);
+  // An extension cannot see the page's own calls to history, only this event.
+  if (__EXTENSION__) window.navigation?.addEventListener('currententrychange', check);
 }
 
 class Widget {
@@ -206,13 +208,13 @@ function isInvited(projectKey: string): boolean {
 /**
  * Starts the widget, unless nobody invited is looking: the code may stay on a public site, and
  * its visitors must not cost an API call each. For them it only leaves the way to sign in.
+ * The extension runs only where a team member has turned it on, so there everyone is invited.
  */
-async function boot(script: HTMLScriptElement | null, invited?: boolean): Promise<Widget | null> {
-  const projectKey = script?.dataset.project;
+async function boot(projectKey: string | undefined, invited: boolean = __EXTENSION__): Promise<Widget | null> {
   if (!projectKey) return null;
-  if (!(invited ?? isInvited(projectKey))) {
+  if (!invited && !isInvited(projectKey)) {
     const signIn = () => {
-      boot(script, true)
+      boot(projectKey, true)
         .then((widget) => widget?.signIn())
         .catch(() => {});
     };
@@ -275,7 +277,8 @@ async function boot(script: HTMLScriptElement | null, invited?: boolean): Promis
   // The team is asked to sign in also where they were a guest before; a reload brings that back.
   if (session && comments && (!code || session.kind === 'member')) {
     widget.showApp(session, comments);
-  } else if (code) {
+  } else if (code || __EXTENSION__) {
+    // Whoever turned the extension on here wants to comment: no code or link needed.
     widget.showSignIn();
   }
   // Otherwise: no session, render nothing.
@@ -285,9 +288,9 @@ async function boot(script: HTMLScriptElement | null, invited?: boolean): Promis
 function start() {
   if (window.__stagepin) return; // embedded twice
   window.__stagepin = { version: VERSION, signIn: () => {} };
-  const script = findScript();
+  const projectKey = __EXTENSION__ ? window.__stagepinProject : findScript()?.dataset.project;
   const run = () => {
-    boot(script).catch(() => {
+    boot(projectKey).catch(() => {
       // Never break the host page: boot failures leave the page untouched.
     });
   };

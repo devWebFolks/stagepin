@@ -3,8 +3,9 @@ import { ArchiveIcon, ArchiveRestoreIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { ARCHIVE_KEPT_DAYS, AUTO_ARCHIVE_DAYS, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { HostsField, hostsText, InstallCode } from './project-install';
+import { HostedSite, HostsField, hostsText, InstallCode } from './project-install';
 import { NotificationsCard, TrackersCard } from './project-notifications';
+import { EXTENSION_TEXT, ExtensionSetup } from '@/components/extension-setup';
 import { INSTALL_TEXT } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
 import {
@@ -27,8 +28,9 @@ import { formatDeletionDay } from '@/lib/format';
 
 type SectionProps = { project: ProjectDTO; onChange: (p: ProjectDTO) => void };
 
-/** The code first, as that is what people come for, then where it works. */
+/** The code first, as that is what people come for, then the way without it, then where it works. */
 export function InstallSection({ project, onChange }: SectionProps) {
+  if (project.hosted) return <HostedSite project={project} onChange={onChange} />;
   return (
     <div className="flex max-w-3xl flex-col gap-4">
       <Card>
@@ -40,6 +42,17 @@ export function InstallSection({ project, onChange }: SectionProps) {
         </CardHeader>
         <CardContent>
           <InstallCode project={project} onChange={onChange} />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>Chrome extension</h2>
+          </CardTitle>
+          <CardDescription>{EXTENSION_TEXT}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ExtensionSetup site={project} onChange={onChange} quiet />
         </CardContent>
       </Card>
       <Card>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { CheckIcon, GlobeIcon, XIcon } from 'lucide-react';
+import { CheckIcon, FileArchiveIcon, GlobeIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { RETURN_GAP_MS, watchLive } from '@stagepin/shared/live';
 import {
@@ -10,13 +10,18 @@ import {
   type ProjectResponse,
 } from '@stagepin/shared/schemas';
 import { api } from '../api';
+import { EXTENSION_TEXT, ExtensionSetup } from '@/components/extension-setup';
 import { INSTALL_TEXT, InstallCheckStatus, SnippetField, useInstallCheck } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
+import { UploadForm } from '@/components/site-archive';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { errorText } from '@/lib/errors';
+import { readInstallMethod, saveInstallMethod, type InstallMethod } from '@/lib/extension';
+import { formatDateTime, formatRelative } from '@/lib/format';
 import { isInstalled } from '@/lib/install';
 import { cn } from '@/lib/utils';
 
@@ -35,7 +40,7 @@ export function useInstallWatch(project: ProjectDTO | null, onChange: (p: Projec
   const id = project?.id;
   const host = project?.allowedHosts[0];
   const url = host && siteAddress(host, project?.origins);
-  const waiting = project !== null && !project.archivedAt && !isInstalled(project) && url !== undefined;
+  const waiting = project !== null && !project.hosted && !project.archivedAt && !isInstalled(project) && url !== undefined;
   const latest = useRef(onChange);
   latest.current = onChange;
 
@@ -68,8 +73,8 @@ export function useInstallWatch(project: ProjectDTO | null, onChange: (p: Projec
 
 /** One line for the project header, only when the widget does not run: that it works needs no words. */
 export function InstallStatus({ project }: { project: ProjectDTO }) {
-  if (project.archivedAt) return <span>Archived, the widget is off</span>;
-  return isInstalled(project) ? null : <span>Not installed yet</span>;
+  if (project.archivedAt) return <span>{project.hosted ? 'Archived, the site is offline' : 'Archived, the widget is off'}</span>;
+  return isInstalled(project) ? null : <span>{project.hosted ? 'Not uploaded yet' : 'Not installed yet'}</span>;
 }
 
 /** What the list of addresses means, for one or several. */
@@ -191,6 +196,41 @@ function HostForm({ host = '', saving, error, onSave, onCancel }: HostFormProps)
   );
 }
 
+/** A site that came as an archive: what is online, and a new version of it. */
+export function HostedSite({ project, onChange }: ProjectProps) {
+  const { upload } = project;
+  return (
+    <Card className="max-w-3xl">
+      <CardHeader>
+        <CardTitle>
+          <h2>{upload ? 'Uploaded site' : 'Upload the site'}</h2>
+        </CardTitle>
+        <CardDescription>
+          {upload ? 'Upload a new version here. The address, the link and the comments stay.' : 'Once the site is online, its comments show up here.'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {upload && (
+          <div className="flex items-center gap-3 rounded-lg border p-3.5">
+            <FileArchiveIcon className="size-4 flex-none text-muted-foreground" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-medium">{upload.fileName}</p>
+              <p className="text-sm break-all text-muted-foreground">
+                <span title={formatDateTime(upload.uploadedAt)}>Uploaded {formatRelative(upload.uploadedAt)}</span> · {project.allowedHosts[0]}
+              </p>
+            </div>
+          </div>
+        )}
+        {project.archivedAt ? (
+          <p className="text-sm text-muted-foreground">Restore the site to upload a new version.</p>
+        ) : (
+          <UploadForm site={project} onChange={onChange} />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 /** The code to paste, and whether it is on the site. */
 export function InstallCode({ project, onChange }: ProjectProps) {
   const { check, run } = useInstallCheck(project, {
@@ -247,8 +287,19 @@ function Step({ n, title, description, state, children }: StepProps) {
 }
 
 /** What a new project shows in place of its comments until the widget runs on staging. */
-export function FirstSteps({ project, onChange }: ProjectProps) {
+export function FirstSteps(props: ProjectProps) {
+  // A site from an archive is here only when its upload did not finish.
+  return props.project.hosted ? <HostedSite {...props} /> : <InstallSteps {...props} />;
+}
+
+function InstallSteps({ project, onChange }: ProjectProps) {
+  const [method, setMethod] = useState(() => readInstallMethod(project.id));
   const hasAddress = project.allowedHosts.length > 0;
+  const choose = (next: InstallMethod) => {
+    setMethod(next);
+    saveInstallMethod(project.id, next);
+  };
+  const viaExtension = method === 'extension';
   return (
     <Card className="max-w-3xl">
       <CardHeader>
@@ -262,14 +313,33 @@ export function FirstSteps({ project, onChange }: ProjectProps) {
           <Step n={1} state={hasAddress ? 'done' : 'current'} title="Add the URL address" description={hostsText(project)}>
             <HostsField project={project} onChange={onChange} />
           </Step>
-          <Step n={2} state={hasAddress ? 'current' : 'next'} title="Paste the code" description={INSTALL_TEXT}>
-            <InstallCode project={project} onChange={onChange} />
+          <Step n={2} state={hasAddress ? 'current' : 'next'} title="Add Stagepin to the site" description={viaExtension ? EXTENSION_TEXT : INSTALL_TEXT}>
+            <Tabs value={method} onValueChange={(v) => choose(v as InstallMethod)} className="gap-4">
+              <TabsList>
+                <TabsTrigger value="snippet" className="px-3">
+                  Code snippet
+                </TabsTrigger>
+                <TabsTrigger value="extension" className="px-3">
+                  Chrome extension
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="snippet">
+                <InstallCode project={project} onChange={onChange} />
+              </TabsContent>
+              <TabsContent value="extension">
+                <ExtensionSetup site={project} onChange={onChange} />
+              </TabsContent>
+            </Tabs>
           </Step>
           <Step
             n={3}
             state="next"
-            title="Share the link"
-            description="The Share button appears here once the widget is installed. Reviewers need no account, only a name and an email."
+            title={viaExtension ? 'Invite the team' : 'Share the link'}
+            description={
+              viaExtension
+                ? 'The Share button appears here once comments are on. Each teammate adds the extension too.'
+                : 'The Share button appears here once the widget is installed. Reviewers need no account, only a name and an email.'
+            }
           />
         </ol>
       </CardContent>

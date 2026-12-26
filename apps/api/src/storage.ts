@@ -11,12 +11,20 @@ export interface ScreenshotStore {
   links(keys: string[], seconds: number): Promise<Map<string, string>>;
 }
 
+/** Where uploaded sites are kept. The browser sends the file straight to the storage: it is too large for the API. */
+export interface SiteStore extends ScreenshotStore {
+  /** A link to PUT one new file to, without any other key. */
+  uploadLink(key: string): Promise<string>;
+  /** Null when there is no such file. */
+  size(key: string): Promise<number | null>;
+}
+
 /**
  * Supabase Storage through its REST API, with a server-side secret key on a private bucket.
  * New `sb_secret_…` keys go only in the apikey header; legacy service_role JWTs also go in
  * Authorization.
  */
-export function supabaseStore(url: string, key: string, bucket: string, fetcher: typeof fetch = fetch): ScreenshotStore {
+export function supabaseStore(url: string, key: string, bucket: string, fetcher: typeof fetch = fetch): SiteStore {
   const base = `${url.replace(/\/$/, '')}/storage/v1/object`;
   const headers = (extra: Record<string, string> = {}): Record<string, string> => ({
     apikey: key,
@@ -61,11 +69,23 @@ export function supabaseStore(url: string, key: string, bucket: string, fetcher:
       const signed = (await res.json()) as { path: string | null; signedURL: string | null }[];
       return new Map(signed.flatMap((s) => (s.path && s.signedURL ? [[s.path, `${base.slice(0, -'/object'.length)}${s.signedURL}`]] : [])));
     },
+    async uploadLink(k) {
+      const path = `${encodeURIComponent(bucket)}/${k.split('/').map(encodeURIComponent).join('/')}`;
+      const res = await fetcher(`${base}/upload/sign/${path}`, { method: 'POST', headers: headers({ 'Content-Type': 'application/json' }), body: '{}' });
+      if (!res.ok) throw new Error(`Storage upload signing failed: ${res.status}`);
+      return `${base.slice(0, -'/object'.length)}${((await res.json()) as { url: string }).url}`;
+    },
+    async size(k) {
+      const res = await fetcher(objectUrl(k).replace(base, `${base}/info`), { headers: headers() });
+      if (res.status === 400 || res.status === 404) return null;
+      if (!res.ok) throw new Error(`Storage info failed: ${res.status}`);
+      return Number(((await res.json()) as { size: number }).size);
+    },
   };
 }
 
 /** In-memory store for local development and tests. `origin` is where its links lead, see runtime/node.ts. */
-export function memoryStore(origin = ''): ScreenshotStore {
+export function memoryStore(origin = ''): SiteStore {
   const objects = new Map<string, { body: ArrayBuffer; contentType: string }>();
   return {
     async put(key, body, contentType) {
@@ -81,6 +101,12 @@ export function memoryStore(origin = ''): ScreenshotStore {
     async links(keys) {
       return new Map(keys.filter((k) => objects.has(k)).map((k) => [k, `${origin}/storage/${k}`]));
     },
+    async uploadLink(key) {
+      return `${origin}/storage/${key}`;
+    },
+    async size(key) {
+      return objects.get(key)?.body.byteLength ?? null;
+    },
   };
 }
 
@@ -91,4 +117,11 @@ export function screenshotStore(env: Env): ScreenshotStore {
   }
   if (env.STORE) return env.STORE;
   throw new Error('No screenshot storage configured');
+}
+
+/** The same storage for uploaded sites, in a bucket of their own. */
+export function siteStore(env: Env): SiteStore {
+  if (env.SUPABASE_URL && env.SUPABASE_SECRET_KEY) return supabaseStore(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, 'sites');
+  if (env.STORE) return env.STORE;
+  throw new Error('No storage configured for sites');
 }
