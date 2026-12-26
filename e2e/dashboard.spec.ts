@@ -14,7 +14,7 @@ let page: Page;
 let token = '';
 
 async function shot(name: string) {
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, animations: 'disabled' });
+  if (process.env.SHOTS) await page.screenshot({ fullPage: name.startsWith('billing'), path: `${process.env.SHOTS}/${name}.png`, animations: 'disabled' });
 }
 const noSidewaysScroll = async () =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
@@ -423,8 +423,15 @@ test('billing says what is true, settings hold the profile', async () => {
   const nav = page.getByRole('navigation', { name: 'Main' });
   await nav.getByRole('link', { name: 'Billing' }).click();
   await expect(page.getByText(/has no paid plans yet/)).toBeVisible();
-  await expect(page.getByText('Active sites').locator('..')).toContainText('5');
+  const row = (group: string, label: string) => page.getByRole('region', { name: group }).getByText(label, { exact: true }).locator('..');
+  await expect(row('Sites', 'Active sites')).toContainText('5');
+  await expect(row('Files and storage', 'Storage for uploaded sites')).toContainText('0 KB');
+  await expect(row('Files and storage', 'Storage for files and screenshots')).toContainText(/\d (KB|MB)/);
   await shot('billing');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await noSidewaysScroll();
+  await shot('billing-320');
+  await page.setViewportSize({ width: 1440, height: 900 });
   await nav.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('button', { name: 'Save profile' })).toBeDisabled();
   await page.getByLabel('Name').fill('Sam Sites');

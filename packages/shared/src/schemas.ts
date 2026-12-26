@@ -477,6 +477,31 @@ export type ProjectRole = 'owner' | 'member';
 export type ProjectsResponse = { projects: ProjectDTO[]; hosting?: boolean };
 export type ProjectResponse = { project: ProjectDTO };
 
+/** What the caller's own sites use, archived ones included. Sizes are in bytes. */
+export type UsageResponse = {
+  activeSites: number;
+  archivedSites: number;
+  /** Uploaded as a .zip and hosted by us. */
+  uploadedSites: number;
+  /** The owner and everyone invited to any of the sites, each counted once. */
+  teamMembers: number;
+  pendingInvites: number;
+  /** People without an account who gave a name. */
+  guests: number;
+  comments: number;
+  replies: number;
+  /** Comments and replies of the last 30 days. */
+  recentComments: number;
+  /** Pages that have a comment. */
+  pages: number;
+  attachments: number;
+  screenshots: number;
+  commentBytes: number;
+  siteBytes: number;
+  slackSites: number;
+  agentKeys: number;
+};
+
 export const InstallCheckRequestSchema = z.object({ url: z.url().max(2000) });
 export type InstallCheckResponse = { installed: boolean; reason?: string };
 

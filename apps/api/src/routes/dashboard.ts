@@ -27,6 +27,7 @@ import {
   type ReviewLinksResponse,
   type SlackAuthorizeResponse,
   type StartUploadResponse,
+  type UsageResponse,
   sitesIncludeHost,
   siteOrigins,
   sitesMatchUrl,
@@ -45,6 +46,7 @@ import { ApiFailure } from '../errors';
 import { parse, readJson, type Ctx } from '../http';
 import { withLinks } from '../links';
 import { loadNotifications, removeNotification, saveSlackWebhook, slackWebhookFor } from '../notifications';
+import { loadUsage } from '../usage';
 import { ACCESS, canUseProject, findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireOwnerProject, requireProjectAccess } from '../projects';
 
 export const dashboardRoutes = new Hono<AppEnv>();
@@ -64,6 +66,12 @@ const projectFor = async (c: Ctx, user: SessionUser, id: string) =>
 dashboardRoutes.get('/projects', async (c) => {
   const user = await session(c);
   return c.json<ProjectsResponse>({ projects: await withLinks(c.env, await listWorkspaceProjects(c.env, user), user.userId), hosting: mayUpload(c.env, user.email) });
+});
+
+// For the Billing page: what the caller's own sites use, not the ones shared with them.
+dashboardRoutes.get('/usage', async (c) => {
+  const user = await session(c);
+  return c.json<UsageResponse>(await loadUsage(c.env, user.workspaceId));
 });
 
 dashboardRoutes.post('/projects', async (c) => {
