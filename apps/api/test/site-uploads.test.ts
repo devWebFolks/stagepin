@@ -72,14 +72,14 @@ describe('a site from an archive', () => {
 
   it('refuses sizes that cannot be', async () => {
     const { id } = await createHosted(alice);
-    for (const [size, indexStart] of [[51 * MB, 1], [0, 0], [5, 6], [-1, 0], [1.5, 1]] as const) expect((await start(alice, id, size, indexStart)).status, `${size}`).toBe(400);
+    for (const [size, indexStart] of [[51 * MB, 1], [0, 0], [5, 6], [-1, 0], [1.5, 1], [2 * MB, 1]] as const) expect((await start(alice, id, size, indexStart)).status, `${size}`).toBe(400);
   });
 
   it('has only so much room for one workspace, counting uploads that did not finish as full', async () => {
     const carol = await signIn('zip-carol@example.com');
     const ids = await Promise.all(Array.from({ length: 5 }, async (_, i) => (await createHosted(carol, `Site ${i}`)).id));
     for (const id of ids.slice(0, 3)) expect((await start(carol, id, 5)).status).toBe(201);
-    expect((await start(carol, ids[3]!, 50 * MB)).status).toBe(201);
+    expect((await start(carol, ids[3]!, 50 * MB, 50 * MB - 2)).status).toBe(201);
     const full = await start(carol, ids[4]!, 5);
     expect(full.status).toBe(400);
     expect(full.body.error.message).toContain('no room');

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { extensionOf, isFileType, MAX_ATTACHMENTS, type FileDTO } from '@stagepin/shared/attachments';
 import { MAX_IMAGE_LINKS } from '@stagepin/shared/image-links';
 import { MAX_MENTIONS } from '@stagepin/shared/mentions';
-import { SITE_PACK_MAX_BYTES } from '@stagepin/shared/site-pack';
+import { SITE_INDEX_MAX_BYTES, SITE_PACK_MAX_BYTES } from '@stagepin/shared/site-pack';
 import { normalizeHost, splitSite, type SiteOrigins } from '@stagepin/shared/site';
 import type { Anchor } from './anchor/types';
 import type { Context } from './context';
@@ -417,7 +417,8 @@ export const StartUploadSchema = z
     size: z.number().int().min(1).max(SITE_PACK_MAX_BYTES, `A site can take up to ${SITE_PACK_MAX_BYTES / 1024 / 1024} MB`),
     indexStart: z.number().int().min(0),
   })
-  .refine((v) => v.indexStart < v.size, { message: 'Must be inside the file', path: ['indexStart'] });
+  .refine((v) => v.indexStart < v.size, { message: 'Must be inside the file', path: ['indexStart'] })
+  .refine((v) => v.size - v.indexStart <= SITE_INDEX_MAX_BYTES, { message: 'The names of the files take too much room', path: ['indexStart'] });
 export type StartUploadInput = z.infer<typeof StartUploadSchema>;
 export type StartUploadResponse = { id: string; uploadUrl: string };
 

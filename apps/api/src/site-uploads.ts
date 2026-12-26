@@ -18,6 +18,16 @@ const COUNTED = `CASE WHEN u.ready_at IS NULL THEN ${SITE_PACK_MAX_BYTES} ELSE u
 /** The worker asks again long before a link ends. */
 const LINK_SECONDS = 60 * 60;
 
+/** Anyone can sign up, and a stranger's page on our domain could give the domain a bad name. */
+export function mayUpload(env: Pick<Env, 'SITES_URL' | 'SITES_USERS'>, email: string): boolean {
+  const allowed = (env.SITES_USERS ?? '').toLowerCase().split(',').map((e) => e.trim());
+  return !!env.SITES_URL && (allowed.includes('*') || allowed.includes(email.toLowerCase()));
+}
+
+export function requireUploads(env: Env, email: string): void {
+  if (!mayUpload(env, email)) throw new ApiFailure('validation', 'Uploading a site is not available for this account yet');
+}
+
 /** `STAGEPIN_SITES_URL`, such as https://*-preview.example.com, with the site's own name in place of the star. */
 export function newHostedOrigin(sitesUrl: string, name: string): URL {
   const words = name.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-');

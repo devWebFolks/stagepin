@@ -20,6 +20,8 @@ export type Env = {
    * The worker in apps/sites answers there. Without it, uploading a site is off.
    */
   SITES_URL?: string;
+  /** Emails that may upload sites, separated by commas; * for everyone. Nobody when empty: the sites open on a domain of ours. */
+  SITES_USERS?: string;
   /** HS256 secret for widget JWTs. */
   JWT_SECRET: string;
   /** Resend. Without a key in development, magic links are written to the log instead. */

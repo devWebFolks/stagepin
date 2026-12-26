@@ -1,4 +1,4 @@
-import { parseIndex, resolvePath, siteFileType, type HostedSiteResponse, type PackedFile, type PackIndex } from '@stagepin/shared/site-pack';
+import { parseIndex, resolvePath, SITE_INDEX_MAX_BYTES, siteFileType, type HostedSiteResponse, type PackedFile, type PackIndex } from '@stagepin/shared/site-pack';
 import { inRegion } from '@stagepin/shared/region';
 
 // Shows sites that were uploaded as a .zip, each on a host of its own, so that the scripts of one
@@ -71,6 +71,7 @@ const indexes = new Map<string, PackIndex>();
 async function indexOf(site: LiveSite, host: string, ctx: Ctx): Promise<PackIndex | null> {
   const known = indexes.get(site.id);
   if (known) return known;
+  if (site.size - site.indexStart > SITE_INDEX_MAX_BYTES) return null;
   const key = `https://${host}/__stagepin/${site.id}/index`;
   let text = await (await cache().match(key))?.text();
   if (text === undefined) {

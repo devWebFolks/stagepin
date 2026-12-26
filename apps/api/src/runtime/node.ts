@@ -37,6 +37,7 @@ const env: Env = {
   API_URL: process.env.API_URL ?? `http://localhost:${port}`,
   DASHBOARD_URL: process.env.DASHBOARD_URL ?? 'http://localhost:5173',
   SITES_URL: process.env.SITES_URL,
+  SITES_USERS: process.env.SITES_USERS,
   JWT_SECRET: process.env.JWT_SECRET ?? 'dev-secret-dev-secret-dev-secret-0123456789',
   RESEND_API_KEY: process.env.RESEND_API_KEY ?? '',
   EMAIL_FROM: 'Stagepin <login@example.com>',

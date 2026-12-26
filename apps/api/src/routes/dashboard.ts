@@ -35,7 +35,7 @@ import { memberSession, requireSession, requireSiteSession } from '../auth';
 import { listProjectCommentRows, loadThread, updateRootComments } from '../comments';
 import { markRead } from '../reads';
 import { deleteComments } from '../deletion';
-import { finishUpload, newHostedOrigin, startUpload } from '../site-uploads';
+import { finishUpload, mayUpload, newHostedOrigin, requireUploads, startUpload } from '../site-uploads';
 import { sendSlackTest } from '../slack';
 import { exchangeSlackCode, slackAppEnabled, slackAuthorizeUrl, slackStateMatches } from '../slack-oauth';
 import { imageLinks, imagePart, imagePosition, sendImage, type ImageRef } from '../uploads';
@@ -63,7 +63,7 @@ const projectFor = async (c: Ctx, user: SessionUser, id: string) =>
 
 dashboardRoutes.get('/projects', async (c) => {
   const user = await session(c);
-  return c.json<ProjectsResponse>({ projects: await withLinks(c.env, await listWorkspaceProjects(c.env, user), user.userId), hosting: !!c.env.SITES_URL });
+  return c.json<ProjectsResponse>({ projects: await withLinks(c.env, await listWorkspaceProjects(c.env, user), user.userId), hosting: mayUpload(c.env, user.email) });
 });
 
 dashboardRoutes.post('/projects', async (c) => {
@@ -71,7 +71,7 @@ dashboardRoutes.post('/projects', async (c) => {
   const body = await readJson(c);
   const input = parse(CreateProjectSchema, body);
   const id = crypto.randomUUID();
-  if (input.hosted && !c.env.SITES_URL) throw new ApiFailure('validation', 'Uploading a site is not set up yet');
+  if (input.hosted) requireUploads(c.env, user.email);
   const hosted = input.hosted ? newHostedOrigin(c.env.SITES_URL!, input.name) : null;
   const hosts = hosted ? [hosted.hostname] : [...new Set(input.allowedHosts)];
   const origins = siteOrigins(hosted ? [hosted.origin] : typedHosts(body));
@@ -114,6 +114,7 @@ dashboardRoutes.patch('/projects/:id', async (c) => {
 dashboardRoutes.post('/projects/:id/uploads', async (c) => {
   const user = await session(c);
   const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  requireUploads(c.env, user.email);
   const input = parse(StartUploadSchema, await readJson(c));
   return c.json<StartUploadResponse>(await startUpload(c.env, project, user.workspaceId, user.userId, input), 201);
 });
