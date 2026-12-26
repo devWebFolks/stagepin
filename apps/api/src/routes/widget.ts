@@ -1,9 +1,9 @@
 import { Hono } from 'hono';
+import { ATTACHMENTS_MAX_BYTES } from '@stagepin/shared/attachments';
 import {
   BootRequestSchema,
-  CreateInviteSchema,
   CreateCommentSchema,
-  SCREENSHOT_MAX_BYTES,
+  ImageLinksRequestSchema,
   UpdateCommentSchema,
   type CreateReplyResponse,
   type UpdateCommentResponse,
@@ -11,10 +11,10 @@ import {
   GuestMeRequestSchema,
   GuestSessionRequestSchema,
   ListCommentsQuerySchema,
+  MarkReadSchema,
   ProjectKeySchema,
   type BootResponse,
   type CreateCommentResponse,
-  type CreateInviteResponse,
   type GuestMeResponse,
   type GuestSessionResponse,
   type ListCommentsResponse,
@@ -25,8 +25,11 @@ import {
   type ShareTokenResponse,
   type ViewersResponse,
   SiteCodeRequestSchema,
+  siteAddress,
   sitesMatchUrl,
+  splitSite,
 } from '@stagepin/shared/schemas';
+import { SITE_PICTURE_MIN_WIDTH } from '@stagepin/shared/context';
 import { pagePathOf } from '@stagepin/shared/page';
 import { z } from 'zod';
 import { authenticateWidget, authorIdentity, issueGuestToken, memberSession } from '../auth';
@@ -48,18 +51,21 @@ import {
   reopenStatement,
   replyDto,
   reviewStatement,
+  type NewFile,
 } from '../comments';
 import { nowIso, sha256Hex } from '../crypto';
 import { deleteComments } from '../deletion';
-import { imagePosition, recentUploads, requireOwnUpload, sendImage, storeUpload, UPLOADS_PER_MINUTE } from '../uploads';
+import { imageLinks, imagePart, imagePosition, limitUploads, requireOwnUpload, sendImage, storeUpload, TOO_LARGE } from '../uploads';
 import type { AppEnv } from '../env';
 import { ApiFailure } from '../errors';
 import { clientIp, parse, readJson, setCors, type Ctx } from '../http';
 import { projectLinkToken, takeSiteCode, tokenOfLink } from '../links';
 import { canUseProject, isTeamEmail, markWidgetSeen, originHost, requireWidgetProject } from '../projects';
 import { listPeople, mentionedPeople, notifyMentioned, personDto } from '../people';
+import { fetchPreviewImage } from '../preview-image';
+import { countUnreadElsewhere, markRead } from '../reads';
 import { notifySlack } from '../slack';
-import { createInvite, loadTeam } from '../team';
+import { loadTeam } from '../team';
 import { listViewers, markViewing } from '../viewers';
 
 /** A comment the caller may act on. */
@@ -99,30 +105,59 @@ widgetRoutes.post('/widget/boot', async (c) => {
     siteNeedsPreview(c, project.id).catch(() => false),
     markWidgetSeen(c.env, project.id).catch((err) => console.error('[boot] last seen', err)),
   ]);
-  return c.json<BootResponse>({ enabled: true, projectName: project.name, autoScreenshot: project.autoScreenshot, needsPreview });
+  if (needsPreview) {
+    const looking = findSharingPicture(c, project).catch((err) => console.error('[boot] og:image', err));
+    c.env.waitUntil?.(looking);
+  }
+  return c.json<BootResponse>({
+    enabled: true,
+    projectName: project.name,
+    autoScreenshot: project.autoScreenshot,
+    needsPreview: needsPreview && isHomePage(project.allowedHosts, pageUrl),
+  });
 });
 
-/** No og:image, no screenshot of its own and no comment with one: the site card has nothing to show. */
+/** The page a site opens on: the site card shows its hero, not some page further in. */
+function isHomePage(sites: string[], pageUrl: string | undefined): boolean {
+  if (pageUrl === undefined) return false;
+  const { hostname, pathname } = new URL(pageUrl);
+  return sites.map(splitSite).some(({ host, path }) => host === hostname && pagePathOf(pathname) === (path || '/'));
+}
+
+/** No og:image and no screenshot of its own: the site card has nothing to show. */
 async function siteNeedsPreview(c: Ctx, projectId: string): Promise<boolean> {
   const row = await c.env.DB.prepare(
-    `SELECT 1 AS yes FROM projects
-      WHERE id = ? AND preview_image_url IS NULL AND preview_shot_path IS NULL
-        AND NOT EXISTS (SELECT 1 FROM comments WHERE comments.project_id = projects.id AND comments.screenshot_path IS NOT NULL)`,
+    'SELECT 1 AS yes FROM projects WHERE id = ? AND preview_image_url IS NULL AND preview_shot_path IS NULL',
   )
     .bind(projectId)
     .first<{ yes: number }>();
   return !!row;
 }
 
+/** Keeps the og:image of the site's home page for its card, whatever page the widget started on. */
+async function findSharingPicture(c: Ctx, project: Awaited<ReturnType<typeof widgetProject>>): Promise<void> {
+  const host = originHost(c.req.header('Origin'));
+  const site = project.allowedHosts.find((s) => splitSite(s).host === host);
+  const picture = site ? await fetchPreviewImage(siteAddress(site, project.origins)) : null;
+  if (!picture) return;
+  await c.env.DB.prepare('UPDATE projects SET preview_image_url = ? WHERE id = ? AND preview_image_url IS NULL').bind(picture, project.id).run();
+}
+
 /**
- * The screenshot the widget took for the site card, after uploading it. Only the first one
- * counts, and only from someone signed in: a member or a guest with a review link.
+ * The screenshot the widget took for the site card, after uploading it, for a site without an
+ * og:image. Only the first one from a wide window counts, and only from someone signed in: a
+ * member or a guest with a review link.
  */
 widgetRoutes.post('/site-preview', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   const author = authorOf(await authenticateWidget(c.env, c.req.header('Authorization'), project));
-  const { screenshotPath } = parse(z.object({ screenshotPath: z.string().min(1).max(300) }), await readJson(c));
+  const { screenshotPath, width } = parse(
+    z.object({ screenshotPath: z.string().min(1).max(300), width: z.number().optional() }),
+    await readJson(c),
+  );
   await requireOwnUpload(c.env, project.id, author, screenshotPath);
+  // Widgets from before the width was sent took it on phones too.
+  if (width === undefined || width < SITE_PICTURE_MIN_WIDTH) return c.json({ ok: true });
   await c.env.DB.prepare('UPDATE projects SET preview_shot_path = ? WHERE id = ? AND preview_shot_path IS NULL')
     .bind(screenshotPath, project.id)
     .run();
@@ -133,9 +168,9 @@ widgetRoutes.post('/site-preview', async (c) => {
 widgetRoutes.post('/widget/site-code', async (c) => {
   const { projectKey, code } = parse(SiteCodeRequestSchema, await readJson(c));
   const project = await widgetProject(c, projectKey);
-  const userId = await takeSiteCode(c.env, code, project.id, originHost(c.req.header('Origin')) ?? '');
-  if (!userId || !(await canUseProject(c.env, project, userId))) throw new ApiFailure('unauthorized', 'Sign in again');
-  return c.json<MemberTokenResponse>(await memberSession(c.env, userId, project.id));
+  const who = await takeSiteCode(c.env, code, project.id, originHost(c.req.header('Origin')) ?? '');
+  if (!who || !(await canUseProject(c.env, project, who.userId))) throw new ApiFailure('unauthorized', 'Sign in again');
+  return c.json<MemberTokenResponse>(await memberSession(c.env, who.userId, project.id, who.sessionId));
 });
 
 widgetRoutes.post('/guest/session', async (c) => {
@@ -240,10 +275,10 @@ async function teamMember(c: Ctx) {
   return { project, userId: principal.userId };
 }
 
-/** For the staging site: invites by email only, and no links, which would let anyone holding them in. */
+/** For the staging site: no invite links, which its scripts could read. */
 const withoutLinks = ({ members, invites }: ProjectTeamResponse): ProjectTeamResponse => ({
   members,
-  invites: invites.filter((i) => i.email).map((i) => ({ ...i, url: null })),
+  invites: invites.map((i) => ({ ...i, url: null })),
 });
 
 widgetRoutes.get('/team', async (c) => {
@@ -251,12 +286,11 @@ widgetRoutes.get('/team', async (c) => {
   return c.json<ProjectTeamResponse>(withoutLinks(await loadTeam(c.env, userId, project.id)));
 });
 
+// Inviting takes the dashboard. The widget's token can be read by any script of the site, and
+// an invite would turn a copied token into lasting access. Widgets cached from before still ask.
 widgetRoutes.post('/team/invites', async (c) => {
-  const { project, userId } = await teamMember(c);
-  const { email } = parse(CreateInviteSchema.required(), await readJson(c));
-  const { invite, team, emailed } = await createInvite(c.env, project, userId, email);
-  // The link comes back only when there is no other way to pass it on.
-  return c.json<CreateInviteResponse>({ invite: emailed ? { ...invite, url: null } : invite, team: withoutLinks(team), emailed }, 201);
+  await teamMember(c);
+  throw new ApiFailure('forbidden', 'To invite people, open this site in Stagepin and choose Share.');
 });
 
 widgetRoutes.get('/comments', async (c) => {
@@ -274,7 +308,20 @@ widgetRoutes.get('/comments', async (c) => {
     ]);
     return c.json<ListPagesResponse>({ pages, comments });
   }
-  return c.json<ListCommentsResponse>({ comments: await listPageComments(c.env, project.id, pagePathOf(query.path), viewer) });
+  const path = pagePathOf(query.path);
+  const [comments, unreadElsewhere] = await Promise.all([
+    listPageComments(c.env, project.id, path, viewer),
+    countUnreadElsewhere(c.env, project.id, path, viewer),
+  ]);
+  return c.json<ListCommentsResponse>({ comments, unreadElsewhere });
+});
+
+// The caller has opened a thread, or marks everything as read.
+widgetRoutes.post('/comments/read', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  await markRead(c.env, project.id, authorOf(principal), parse(MarkReadSchema, await readJson(c)));
+  return c.json({ ok: true });
 });
 
 widgetRoutes.post('/comments', async (c) => {
@@ -290,9 +337,16 @@ widgetRoutes.post('/comments', async (c) => {
     throw new ApiFailure('rate_limited', 'Too many comments on this site, try again in a minute');
   }
   const imagePaths = input.imagePaths ?? [];
-  for (const path of input.screenshotPath ? [...imagePaths, input.screenshotPath] : imagePaths) {
-    await requireOwnUpload(c.env, project.id, author, path);
+  let total = 0;
+  for (const path of imagePaths) total += await requireOwnUpload(c.env, project.id, author, path);
+  const files: NewFile[] = [];
+  for (const { path, name } of input.files ?? []) {
+    const size = await requireOwnUpload(c.env, project.id, author, path);
+    files.push({ key: path, name, size });
+    total += size;
   }
+  if (total > ATTACHMENTS_MAX_BYTES) throw new ApiFailure('validation', `${TOO_LARGE} in one comment`);
+  if (input.screenshotPath) await requireOwnUpload(c.env, project.id, author, input.screenshotPath);
   const { name, email: authorEmail } = await authorIdentity(c.env, principal);
   const mentions = await mentionedPeople(c.env, project, input.body, input.mentions ?? []);
   const ping = (number: number, pageUrl: string) =>
@@ -309,14 +363,19 @@ widgetRoutes.post('/comments', async (c) => {
       context: input.context,
       screenshotPath: input.screenshotPath ?? null,
       imagePaths,
+      files,
       mentions,
     });
+    // A guest writes in a resolved thread when something is still wrong: it must not stay among what is done.
+    const reopened = principal.kind === 'guest' && root.status === 'resolved';
+    if (reopened) await reopenStatement(c.env, root.id, false).run();
     ping(root.number ?? 0, root.page_url);
     notifySlack(c.env, {
       projectId: project.id,
       projectName: project.name,
       number: root.number ?? 0,
       isReply: true,
+      reopened,
       isGuest: principal.kind === 'guest',
       author: name,
       authorEmail,
@@ -324,7 +383,7 @@ widgetRoutes.post('/comments', async (c) => {
       pageUrl: root.page_url,
       pagePath: root.page_path,
     });
-    return c.json<CreateReplyResponse>({ reply }, 201);
+    return c.json<CreateReplyResponse>({ reply, reopened }, 201);
   }
 
   const pageUrl = new URL(input.pageUrl);
@@ -343,6 +402,7 @@ widgetRoutes.post('/comments', async (c) => {
     context: input.context,
     screenshotPath: input.screenshotPath ?? null,
     imagePaths,
+    files,
     mentions,
   });
   ping(comment.number, pageUrl.toString());
@@ -361,7 +421,7 @@ widgetRoutes.post('/comments', async (c) => {
   return c.json<CreateCommentResponse>({ comment }, 201);
 });
 
-// Author edits the body or attaches a screenshot once; members and clients change status, members put a thread in review (root comments only).
+// Author edits the body or attaches a screenshot once; members and clients change status, members mark a thread as in work (root comments only).
 widgetRoutes.patch('/comments/:id', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
@@ -376,7 +436,7 @@ widgetRoutes.patch('/comments/:id', async (c) => {
     if (row.parent_id !== null) throw new ApiFailure('validation', 'Replies have no status');
   }
   if (input.inReview !== undefined) {
-    if (principal.kind !== 'member') throw new ApiFailure('forbidden', 'Only the team can mark a comment as in review');
+    if (principal.kind !== 'member') throw new ApiFailure('forbidden', 'Only the team can mark a comment as in work');
     if (row.parent_id !== null) throw new ApiFailure('validation', 'Replies have no status');
   }
 
@@ -437,16 +497,29 @@ widgetRoutes.delete('/comments/:id', async (c) => {
   return c.json({ ok: true });
 });
 
+// An image as it is, or with `ext` a file of that kind.
 widgetRoutes.post('/uploads', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   const author = authorOf(await authenticateWidget(c.env, c.req.header('Authorization'), project));
-  if ((await recentUploads(c.env, author)) >= UPLOADS_PER_MINUTE) {
-    throw new ApiFailure('rate_limited', 'Too many uploads, try again in a minute');
-  }
+  await limitUploads(c.env, author);
   const declared = Number(c.req.header('Content-Length') ?? '0');
-  if (declared > SCREENSHOT_MAX_BYTES) throw new ApiFailure('validation', 'Images must be 5 MB or smaller');
-  const screenshotPath = await storeUpload(c.env, project.id, author, await c.req.arrayBuffer());
+  if (declared > ATTACHMENTS_MAX_BYTES) throw new ApiFailure('validation', TOO_LARGE);
+  const screenshotPath = await storeUpload(c.env, project.id, author, await c.req.arrayBuffer(), c.req.query('ext'));
   return c.json<UploadResponse>({ screenshotPath }, 201);
+});
+
+// Links for the pictures of a thread, by the paths of the two routes below, which stay for
+// when a link does not work.
+widgetRoutes.post('/image-links', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  const { paths } = parse(ImageLinksRequestSchema, await readJson(c));
+  const refs = paths.flatMap((path) => {
+    const [, comment, part] = /^\/comments\/([\w-]+)\/(.+)$/.exec(path) ?? [];
+    const position = imagePart(part ?? '');
+    return comment && position !== undefined ? [{ path, project: project.id, comment, position }] : [];
+  });
+  return c.json(await imageLinks(c.env, refs, 'projects.id = ?', [project.id]));
 });
 
 // Streams the image after the auth check. The bucket itself is private.
@@ -457,7 +530,7 @@ widgetRoutes.get('/comments/:id/screenshot', async (c) => {
   return sendImage(c, row.screenshot_path);
 });
 
-widgetRoutes.get('/comments/:id/images/:position', async (c) => {
+widgetRoutes.get('/comments/:id/:kind{images|files}/:position', async (c) => {
   const project = await widgetProject(c, projectKeyQuery(c));
   await authenticateWidget(c.env, c.req.header('Authorization'), project);
   const row = await commentFor(c, project.id, c.req.param('id'));

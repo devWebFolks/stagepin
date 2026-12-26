@@ -1,3 +1,13 @@
+/** The same from a page on the web; null when it does not open. */
+export async function fetchPreviewImage(address: string): Promise<string | null> {
+  try {
+    const res = await fetch(address, { headers: { Accept: 'text/html' }, signal: AbortSignal.timeout(5000) });
+    return res.ok ? findPreviewImage(await res.text(), new URL(address)) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The page's sharing picture (og:image, else twitter:image) as an absolute https address. */
 export function findPreviewImage(html: string, page: URL): string | null {
   const head = html.slice(0, 200_000);

@@ -90,7 +90,7 @@ describe('comments', () => {
     expect(row.resolvedBy).toEqual({ name: 'Ann', avatar: null });
 
     expect((await patch(guestA, 'open')).body.comment).toMatchObject({ status: 'open', resolvedAt: null, resolvedBy: null });
-    // In review is the team's word for "done, please check"; the client sees it but cannot set it.
+    // In work is the team's word for "someone is on it"; the client sees it but cannot set it.
     const byClient = await widget('PATCH', q(`/comments/${c.id}`), guestA, { inReview: true });
     expect(byClient.body.error.code).toBe('forbidden');
     await widget('PATCH', q(`/comments/${c.id}`), memberToken, { inReview: true });
@@ -99,6 +99,24 @@ describe('comments', () => {
 
     // The last one to resolve is the one on record, also when the team does it after the client.
     expect((await patch(memberToken, 'resolved')).body.comment.resolvedBy.name).not.toBe('Ann');
+  });
+
+  it("a guest's reply opens a resolved comment again; the team's reply does not", async () => {
+    const c = await root(guestA);
+    const say = (token: string, body: string) =>
+      widget('POST', '/comments', token, { projectKey: project.publicKey, pageUrl: `${STAGING}/p/`, body, parentId: c.id });
+    const now = async () =>
+      (await widget('GET', `/comments?projectKey=${project.publicKey}&path=/p/`, memberToken)).body.comments.find((x: { id: string }) => x.id === c.id);
+    expect((await say(guestA, 'Any news?')).body.reopened).toBe(false);
+    await widget('PATCH', q(`/comments/${c.id}`), memberToken, { inReview: true });
+    await widget('PATCH', q(`/comments/${c.id}`), memberToken, { status: 'resolved' });
+
+    expect((await say(memberToken, 'It is on the site')).body.reopened).toBe(false);
+    expect(await now()).toMatchObject({ status: 'resolved', unread: true });
+
+    expect((await say(guestB, 'Still wrong on my phone')).body.reopened).toBe(true);
+    // Work on it starts anew, so the old mark is gone as well.
+    expect(await now()).toMatchObject({ status: 'open', resolvedAt: null, resolvedBy: null, inReview: null, unread: true });
   });
 
   it('a member resolves and reopens', async () => {
@@ -165,17 +183,18 @@ describe('comments', () => {
       browser: 'Safari 18.2',
       os: 'iOS 18.2',
       device: 'iPhone (mobile)',
+      screen: 'mobile',
     });
     expect((await dash('GET', `/projects/${project.id}/comments`, stranger)).status).toBe(403);
   });
 });
 
 describe('screenshots', () => {
-  it('accept PNG, JPEG and WebP only, up to 5 MB', async () => {
+  it('accept PNG, JPEG and WebP only, up to 10 MB', async () => {
     expect((await upload(project.publicKey, guestA, PNG)).status).toBe(201);
     const text = await upload(project.publicKey, guestA, new TextEncoder().encode('<svg></svg>'), 'image/png');
     expect(text.body.error.code).toBe('validation');
-    const big = new Uint8Array(5 * 1024 * 1024 + 1);
+    const big = new Uint8Array(10 * 1024 * 1024 + 1);
     big.set(PNG.slice(0, 8));
     expect((await upload(project.publicKey, guestA, big)).body.error.code).toBe('validation');
   });

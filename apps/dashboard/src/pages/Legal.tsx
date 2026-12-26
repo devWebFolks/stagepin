@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowLeftIcon } from 'lucide-react';
 import { BRAND, LEGAL } from '@stagepin/shared/brand';
+import { ARCHIVE_KEPT_DAYS, AUTO_ARCHIVE_DAYS } from '@stagepin/shared/schemas';
 import { AppLink } from '@/components/auth-parts';
 import { Logo } from '@/components/logo';
 import { Separator } from '@/components/ui/separator';
@@ -88,7 +89,7 @@ export function PrivacyPage() {
       <h2>What we collect</h2>
       <ul>
         <li>Account details: your email address, and the name and picture you add. From Google we take only your email address.</li>
-        <li>Content: comments, replies, mentions and images you add, with the page address, browser, device, language and screen size.</li>
+        <li>Content: comments, replies, mentions, images and files you add, with the page address, browser, device, language and screen size.</li>
         <li>
           Screenshots: each new comment comes with a picture of what its author saw on the page, unless the site's owner turned
           this off.
@@ -112,8 +113,9 @@ export function PrivacyPage() {
       </ul>
       <h2>How long we keep it</h2>
       <p>
-        Account data stays while your account exists. Resolved comments, with their replies, screenshots and images, are deleted
-        365 days after they were resolved. Sign-in codes and links expire after 15 minutes and work only once.
+        Account data stays while your account exists. Resolved comments, with their replies, screenshots, images and files, are deleted
+        365 days after they were resolved. A site nobody uses for {AUTO_ARCHIVE_DAYS} days is archived, and an archived site is deleted
+        with all its comments and files after {ARCHIVE_KEPT_DAYS} days. Sign-in codes and links expire after 15 minutes and work only once.
       </p>
       <h2>Storage in your browser</h2>
       <p>

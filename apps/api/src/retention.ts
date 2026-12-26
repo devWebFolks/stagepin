@@ -34,6 +34,7 @@ export async function runRetention(env: Env, now = Date.now()): Promise<{ thread
     .all<{ object_key: string }>();
   await deleteUploads(env, orphans.map((o) => o.object_key));
   await env.DB.prepare('DELETE FROM comment_log WHERE created_at < ?').bind(dayAgo).run();
+  await env.DB.prepare('DELETE FROM mail_log WHERE created_at < ?').bind(dayAgo).run();
   // Emails and addresses behind sign-in codes, only needed for the limits per hour.
   await env.DB.prepare('DELETE FROM login_tokens WHERE created_at < ?').bind(dayAgo).run();
   await env.DB.prepare('UPDATE guests SET ip_hash = NULL WHERE ip_hash IS NOT NULL AND created_at < ?').bind(dayAgo).run();

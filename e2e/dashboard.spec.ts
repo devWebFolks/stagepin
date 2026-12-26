@@ -46,12 +46,16 @@ async function addSite(name: string, host: string, look?: { title: string; colou
   );
   const picture = await canvas.screenshot();
   await canvas.close();
-  const upload = await member.request.post(`${API}/v1/uploads?projectKey=${project.publicKey}`, {
-    headers: { Origin: STAGING, Authorization: `Bearer ${widget}`, 'Content-Type': 'image/png' },
-    data: picture,
-  });
-  expect(upload.status()).toBe(201);
-  const { screenshotPath } = await upload.json();
+  const upload = async (): Promise<string> => {
+    const res = await member.request.post(`${API}/v1/uploads?projectKey=${project.publicKey}`, {
+      headers: { Origin: STAGING, Authorization: `Bearer ${widget}`, 'Content-Type': 'image/png' },
+      data: picture,
+    });
+    expect(res.status()).toBe(201);
+    return (await res.json()).screenshotPath;
+  };
+  await call('POST', `/site-preview?projectKey=${project.publicKey}`, { screenshotPath: await upload(), width: 1440 }, STAGING, widget);
+  const screenshotPath = await upload();
   const fallback = { pageX: 1, pageY: 1, docWidth: 100, docHeight: 100 };
   for (let i = 0; i < look.comments; i++) {
     const body = {
@@ -101,17 +105,32 @@ test('a card shows the picture of the site and where it stands', async () => {
   await expect(card('Lumen Health')).toContainText('Finish setup');
   expect(await withoutHand(page)).toEqual([]);
   await card('Northwind Coffee').hover();
-  await expect(card('Northwind Coffee').getByRole('link', { name: 'Open site' })).toHaveAttribute('href', /^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}$/);
+  await expect(card('Northwind Coffee').getByRole('link', { name: 'northwind.webflow.io' })).toHaveAttribute('href', /^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}$/);
   // The picture says what a click brings up, and only while the mouse is over the card.
   const says = (name: string, text: string) => card(name).getByText(text, { exact: true }).locator('..');
   await expect(says('Northwind Coffee', 'View comments')).toHaveCSS('opacity', '1');
   await expect(says('Halden Architects', 'View comments')).toHaveCSS('opacity', '0');
   await shot('sites-grid');
+  // Copying the link and opening the site do not open the comments, which the rest of the card does.
+  const address = card('Northwind Coffee').getByRole('link', { name: 'northwind.webflow.io' });
+  const link = (await address.getAttribute('href'))!;
+  await member.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await card('Northwind Coffee').getByRole('button', { name: 'Copy link' }).click();
+  await expect(card('Northwind Coffee').getByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+  await shot('sites-copied');
+  const opened = member.waitForEvent('page');
+  await address.click();
+  await (await opened).close();
+  await expect(page).toHaveURL(`${DASHBOARD}/projects`);
+  // The code is not on this one yet, so there is no site to open.
+  await expect(card('Lumen Health').getByRole('link', { name: 'lumen-health.webflow.io' })).toHaveCount(0);
   await card('Lumen Health').hover();
   await expect(says('Northwind Coffee', 'View comments')).toHaveCSS('opacity', '0');
   // Without the code on the site there are no comments yet: the click leads to the first steps.
   const setup = card('Lumen Health').locator('[aria-hidden]').getByText('Finish setup', { exact: true });
   await expect(setup.locator('..')).toHaveCSS('opacity', '1');
+  await expect(card('Lumen Health').getByText('Copy link', { exact: true })).toHaveCount(0);
   await shot('sites-grid-setup');
   // The same for the keyboard.
   await page.mouse.move(0, 0);
@@ -120,7 +139,43 @@ test('a card shows the picture of the site and where it stands', async () => {
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
   await expect(setup.locator('..')).toHaveCSS('opacity', '1');
+  await card('Lumen Health').getByRole('button', { name: 'Actions for Lumen Health' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Rename', 'Archive']);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  // Share is on the page of the site.
+  await card('Northwind Coffee').getByRole('button', { name: 'Actions for Northwind Coffee' }).click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Open site', 'Rename', 'Archive']);
+  await shot('sites-menu');
+  await page.keyboard.press('Escape');
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+});
+
+test('a kept picture is not shown once the site has another one', async () => {
+  const asked: string[] = [];
+  const listen = (r: { url(): string; postData(): string | null }) => {
+    if (r.url().endsWith('/projects/image-links')) asked.push(...(JSON.parse(r.postData() ?? '{}').paths ?? []));
+  };
+  page.on('request', listen);
+  await page.reload();
+  await expect(card('Northwind Coffee').locator('img')).toBeVisible();
+  expect(asked).toEqual([]); // both come from the browser's own store
+  const list = /\/v1\/projects(\?.*)?$/;
+  await page.route(list, async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    for (const site of json.projects ?? []) if (site.name === 'Northwind Coffee') site.previewShot = 'a-later-one';
+    await route.fulfill({ response: res, json });
+  });
+  await page.reload();
+  await expect(card('Northwind Coffee').locator('img')).toBeVisible();
+  expect(asked).toEqual([expect.stringMatching(/\/preview\/a-later-one$/)]);
+  await page.unroute(list);
+  page.off('request', listen);
+  await page.reload();
+  // The shape of a sharing picture: 1200 x 630.
+  const box = (await card('Northwind Coffee').locator('img').boundingBox())!;
+  expect(box.width / box.height).toBeCloseTo(1200 / 630, 1);
 });
 
 test('search, order and the view', async () => {
@@ -129,27 +184,23 @@ test('search, order and the view', async () => {
   await expect(page.getByRole('article')).toHaveCount(1);
   // Going into a site and back keeps the search.
   await page.getByRole('link', { name: 'Lumen Health' }).click();
-  await expect(page.getByRole('heading', { name: 'Lumen Health' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Comments', exact: true })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Lumen Health');
   await page.goBack();
   await expect(page.getByRole('article')).toHaveCount(1);
   await search.fill('nothing like it');
   await page.getByRole('button', { name: 'Show all sites' }).click();
   await expect(page.getByRole('article')).toHaveCount(3);
 
-  const show = page.getByRole('group', { name: 'Show' });
-  await show.getByRole('button', { name: 'Shared with me' }).click();
-  await expect(page.getByText('Nothing shared with you yet')).toBeVisible();
-  await shot('sites-shared-empty');
-  // The filter is in the address, so a reload keeps it.
-  await page.reload();
-  await expect(page.getByText('Nothing shared with you yet')).toBeVisible();
-  await show.getByRole('button', { name: 'Created by me' }).click();
-  await expect(page.getByRole('article')).toHaveCount(3);
-  await shot('sites-created-by-me');
-  await show.getByRole('button', { name: 'All' }).click();
+  // All three are one's own, so there is nothing to tell apart.
+  await expect(page.getByRole('group', { name: 'Show' })).toHaveCount(0);
 
   await page.getByRole('combobox', { name: 'Sort by' }).click();
   await expect(page.getByRole('option', { name: 'Name' })).toBeVisible();
+  // The list opens under the button and leaves it in sight.
+  const button = (await page.getByRole('combobox', { name: 'Sort by' }).boundingBox())!;
+  await expect.poll(async () => (await page.getByRole('listbox').boundingBox())!.y).toBeGreaterThanOrEqual(button.y + button.height);
+  await shot('sites-sort');
   expect(await withoutHand(page)).toEqual([]);
   await page.getByRole('option', { name: 'Name' }).click();
   await expect(page.getByRole('article').first()).toContainText('Halden Architects');
@@ -157,9 +208,68 @@ test('search, order and the view', async () => {
   await view.getByRole('button', { name: 'List' }).click();
   await expect(page.getByRole('row', { name: /Northwind Coffee/ })).toContainText('3 open comments');
   await shot('sites-list');
+  // The open comments are a link to them, and so is the setup that is left to do.
+  const row = (name: RegExp) => page.getByRole('row', { name });
+  await expect(row(/Lumen Health/).getByRole('link', { name: 'Finish setup' })).toBeVisible();
+  await row(/Northwind Coffee/).getByRole('link', { name: '3 open comments' }).click();
+  await expect(page.getByRole('heading', { name: 'Comments', exact: true })).toBeVisible();
+  await expect(page.getByRole('row', { name: /^Open comment/ })).toHaveCount(3);
+  await page.goBack();
+  await expect(page.getByRole('table')).toBeVisible();
   await page.reload();
   await expect(page.getByRole('table')).toBeVisible();
   await view.getByRole('button', { name: 'Grid' }).click();
+});
+
+test('search, order and the filter show once they have something to do', async () => {
+  const list = /\/v1\/projects(\?.*)?$/;
+  /** The first `count` sites by name; the ones in `shared` as if someone else had invited this person. */
+  const having = async (count: number, shared: string[] = []) => {
+    await page.unroute(list);
+    await page.route(list, async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      const projects = (json.projects as { name: string }[])
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .slice(0, count)
+        .map((p) => (shared.includes(p.name) ? { ...p, role: 'member', ownerName: 'Mia' } : p));
+      await route.fulfill({ response: res, json: { ...json, projects } });
+    });
+  };
+  const search = page.getByRole('searchbox', { name: 'Search sites' });
+  const sort = page.getByRole('combobox', { name: 'Sort by' });
+  const show = page.getByRole('group', { name: 'Show' });
+
+  // One site: only its card, whatever the address says.
+  await having(1);
+  await page.goto(`${DASHBOARD}/projects?q=nothing&show=shared`);
+  await expect(page.getByRole('article')).toHaveCount(1);
+  for (const control of [search, sort, show, page.getByRole('group', { name: 'View' })]) await expect(control).toHaveCount(0);
+  await shot('sites-one');
+
+  await having(2);
+  await page.goto(`${DASHBOARD}/projects?show=shared`);
+  await expect(page.getByRole('article')).toHaveCount(2);
+  await expect(search).toBeVisible();
+  await expect(sort).toBeVisible();
+  await expect(show).toHaveCount(0);
+  await shot('sites-two');
+
+  // One's own and someone else's.
+  await having(3, ['Lumen Health']);
+  await page.goto(`${DASHBOARD}/projects`);
+  await show.getByRole('button', { name: 'Created by me' }).click();
+  await expect(page.getByRole('article')).toHaveCount(2);
+  await show.getByRole('button', { name: 'Shared with me' }).click();
+  await expect(page.getByRole('article')).toHaveCount(1);
+  // The filter is in the address, so a reload keeps it.
+  await page.reload();
+  await expect(show.locator('[aria-pressed=true]')).toHaveText('Shared with me');
+  await expect(card('Lumen Health')).toBeVisible();
+  await shot('sites-shared-with-me');
+  await page.unroute(list);
+  await page.goto(`${DASHBOARD}/projects`);
+  await expect(page.getByRole('article')).toHaveCount(3);
 });
 
 test('a new site takes a name and its URL address, then shows the code to paste and checks for it', async () => {
@@ -182,11 +292,31 @@ test('a new site takes a name and its URL address, then shows the code to paste 
   await expect(install.getByTestId('snippet')).toContainText('data-project=');
     await install.getByRole('button', { name: 'Check installation' }).click();
   await expect(install.getByRole('status')).toContainText('Not found yet');
+  await expect(install.getByRole('link', { name: 'Open the site' })).toHaveAttribute('href', /fjord-travel\.webflow\.io/);
   await shot('site-new-code');
   await install.getByRole('button', { name: 'I’ll do it later' }).click();
   await expect(page.getByRole('heading', { name: '3 steps to the first comment' })).toBeVisible();
   await expect(page.getByTestId('hosts')).toContainText('fjord-travel.webflow.io');
+  // The address is already given: the step shows it, with no field for another one.
+  await expect(page.getByLabel('URL address')).toHaveCount(0);
   await shot('site-first-steps');
+  // It changes in its own row, on the Installation page too.
+  await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Installation' }).click();
+  await expect(page.getByRole('heading', { name: 'URL address', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Change fjord-travel.webflow.io' }).click();
+  const field = page.getByLabel('URL address');
+  await expect(field).toBeFocused();
+  await field.fill('fjord');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await shot('site-address-edit');
+  await field.press('Escape');
+  await expect(page.getByTestId('hosts')).toContainText('fjord-travel.webflow.io');
+  await page.getByRole('button', { name: 'Change fjord-travel.webflow.io' }).click();
+  await field.fill('https://fjord.webflow.io/');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByTestId('hosts')).toHaveText(/^fjord\.webflow\.io/);
+  await shot('site-address');
 });
 
 test('inside a site the sidebar holds its sections', async () => {
@@ -197,26 +327,46 @@ test('inside a site the sidebar holds its sections', async () => {
   await expect(page.getByRole('row', { name: 'Open comment 3' })).toBeVisible();
   expect(await withoutHand(page)).toEqual([]);
   await shot('site-comments');
-  // The count follows what is done on the page.
+  // Only what is unread is counted here, and there is nothing of the kind.
   await page.getByRole('button', { name: 'Resolve comment 3' }).click();
-  await expect(nav.getByRole('listitem').filter({ hasText: 'Comments' })).toContainText('2');
+  await expect(page.getByRole('button', { name: 'Reopen comment 3' })).toBeVisible();
+  await expect(nav.getByRole('listitem').filter({ hasText: 'Comments' })).toHaveText('Comments');
   for (const [link, heading] of [
-    ['Team', 'People on this site'],
     ['Installation', 'Code snippet'],
-    ['Notifications', 'Notifications'],
+    ['Notifications', 'New comments'],
     ['Settings', 'General'],
   ] as const) {
     await nav.getByRole('link', { name: link }).click();
-    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: link, level: 1, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: heading, level: 2, exact: true })).toBeVisible();
     expect(await withoutHand(page)).toEqual([]);
     await shot(`site-${link.toLowerCase()}`);
   }
   await page.getByLabel('Site name').fill('Northwind Roasters');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Northwind Roasters' })).toBeVisible();
+  await expect(page.getByRole('main')).toContainText('Northwind Roasters');
   await expect(nav).toContainText('Northwind Roasters');
   await nav.getByRole('link', { name: 'All sites' }).click();
   await expect(card('Northwind Roasters')).toContainText('2 open comments');
+});
+
+test('a site archived for lack of use says so', async () => {
+  const pattern = /\/v1\/projects(\?.*)?$/;
+  await page.route(pattern, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const body = await response.json();
+    const site = body.projects.find((p: { name: string }) => p.name === 'Halden Architects');
+    Object.assign(site, { archivedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(), autoArchived: true });
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`${DASHBOARD}/archive`);
+  await expect(card('Halden Architects')).toContainText('Archived automatically 2 days ago');
+  await expect(card('Halden Architects')).toContainText(/Will be deleted after \d+ \w+ \d{4}/);
+  await shot('archive-auto');
+  await page.unroute(pattern);
+  await page.goto(`${DASHBOARD}/projects`);
+  await expect(card('Halden Architects')).toBeVisible();
 });
 
 test('a site goes to the archive and comes back', async () => {
@@ -292,8 +442,8 @@ test('on a phone the menu opens over the page', async () => {
   await noSidewaysScroll();
   await shot('site-375');
   await page.getByRole('button', { name: 'Toggle sidebar' }).click();
-  await menu.getByRole('link', { name: 'Team' }).click();
-  await expect(page.getByRole('heading', { name: 'People on this site' })).toBeVisible();
+  await menu.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('heading', { name: 'General' })).toBeVisible();
   await expect(menu).toHaveCount(0);
   await noSidewaysScroll();
 });

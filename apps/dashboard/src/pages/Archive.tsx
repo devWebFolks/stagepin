@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArchiveRestoreIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ProjectDTO } from '@stagepin/shared/schemas';
+import { ARCHIVE_KEPT_DAYS, AUTO_ARCHIVE_DAYS, type ProjectDTO } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { WebsiteInBox } from '@/components/illustrations';
 import { CardsSkeleton, EmptyPage, ErrorText, PageHeader } from '@/components/page';
@@ -33,13 +33,13 @@ export function ArchivePage() {
 
   return (
     <section className="flex flex-col gap-6">
-      <PageHeader title="Archive" description="Finished sites. The widget is off on them, and their comments stay." />
+      <PageHeader title="Archive" description={`Finished sites, and sites nobody used for ${AUTO_ARCHIVE_DAYS} days. The widget is off on them. After ${ARCHIVE_KEPT_DAYS} days here a site is deleted with its comments and files.`} />
       {(actionError ?? error) && <ErrorText>{actionError ?? error}</ErrorText>}
       {sites === null ? (
         !error && <CardsSkeleton />
       ) : archived.length === 0 ? (
         <EmptyPage art={<WebsiteInBox />} title="Nothing archived yet">
-          When a site goes live, archive it from its menu in Sites. Its comments stay here, and you can restore it any time.
+          When a site goes live, archive it from its menu in Sites. A site nobody uses for {AUTO_ARCHIVE_DAYS} days comes here by itself. You can restore it within {ARCHIVE_KEPT_DAYS} days, then it is deleted with its comments and files.
         </EmptyPage>
       ) : (
         <div className={SITE_GRID}>

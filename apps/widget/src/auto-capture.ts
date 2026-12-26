@@ -1,7 +1,18 @@
 // Lazy loader for review-capture.js, which sits next to review.js. Keeps the page
-// renderer out of the main bundle until a reviewer opens the composer.
-import type { CaptureViewport } from './capture-page';
+// renderer out of the main bundle until Comment mode is on.
+import type { PageTools } from './capture-page';
 import { loadSibling } from './lazy';
+
+export const loadPageTools = () => loadSibling<PageTools>('review-capture.js', '__stagepinPage');
+
+/** The browser and device, see context.ts. A comment can do without it. */
+export const captureContext = (beside: number) =>
+  loadPageTools()
+    .then((tools) => tools.captureContext(beside))
+    .catch(() => undefined);
+
+/** Makes an image fit for sending, see image.ts. */
+export const prepareScreenshot = async (file: Blob): Promise<Blob> => (await loadPageTools()).prepareScreenshot(file);
 
 /**
  * Resolves inside an animation frame, after the page's own animation callbacks: a WebGL
@@ -23,8 +34,8 @@ function lateInFrame<T>(run: () => T): Promise<T> {
 
 /** Screenshot of the visible viewport without the widget, with the commented element outlined. */
 export async function captureViewport(host: HTMLElement, mark: Element | null, room: { left: number; bottom: number }): Promise<Blob> {
-  const capture = await loadSibling<CaptureViewport>('review-capture.js', '__stagepinCapture');
+  const tools = await loadPageTools();
   // Wrapped, or the promise would wait for the drawing inside the frame.
-  const { shot } = await lateInFrame(() => ({ shot: capture(host, mark, room) }));
+  const { shot } = await lateInFrame(() => ({ shot: tools.captureViewport(host, mark, room) }));
   return shot;
 }

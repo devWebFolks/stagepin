@@ -20,6 +20,25 @@ export async function deleteUploads(env: Env, keys: string[]): Promise<void> {
   }
 }
 
+/**
+ * Deletes a site archived before `cutoff` for good, with everything that belongs to it. The files
+ * go first: their list goes with the site, so a site whose files could not be deleted stays for the
+ * next run. False when the site was restored in the meantime.
+ */
+export async function deleteArchivedProject(env: Env, id: string, cutoff: string): Promise<boolean> {
+  const still = await env.DB.prepare('SELECT 1 AS yes FROM projects WHERE id = ? AND archived_at < ?').bind(id, cutoff).first();
+  if (!still) return false;
+  const { results: files } = await env.DB.prepare('SELECT object_key FROM uploads WHERE project_id = ?')
+    .bind(id)
+    .all<{ object_key: string }>();
+  await deleteUploads(env, files.map((f) => f.object_key));
+  // Comments, links, guests, members and the rest go with their site (ON DELETE CASCADE).
+  const { results } = await env.DB.prepare('DELETE FROM projects WHERE id = ? AND archived_at < ? RETURNING id')
+    .bind(id, cutoff)
+    .all<{ id: string }>();
+  return results.length > 0;
+}
+
 /** Deletes comments for good, with their replies, screenshots and images. */
 export async function deleteComments(env: Env, all: string[]): Promise<void> {
   for (const ids of chunks(all, BATCH)) {

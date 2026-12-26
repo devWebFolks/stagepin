@@ -2,7 +2,7 @@ import { useState, type DragEvent, type KeyboardEvent } from 'react';
 import { ArrowRightIcon, EllipsisIcon, Trash2Icon } from 'lucide-react';
 import type { ProjectCommentRow } from '@stagepin/shared/schemas';
 import { cn } from 'cn';
-import { InReviewLine, PageFilterLink, ResolvedLine, Thumbnail } from './comment-parts';
+import { Extras, InWorkLine, PageFilterLink, ResolvedLine, ScreenMark, StatusIcon, Thumbnail, UnreadDot } from './comment-parts';
 import { PersonAvatar } from '@/components/person-avatar';
 import { useChunks } from '@/components/show-more';
 import { Button } from '@/components/ui/button';
@@ -94,6 +94,7 @@ export function CommentBoard({ projectId, rows, listKey, openId, busy, onOpen, o
               {...dropOn(status)}
             >
               <h3 className="flex items-center gap-2 px-1 text-sm font-medium">
+                <StatusIcon status={status} />
                 {STATUS_LABELS[status]}
                 <span className="font-normal text-muted-foreground tabular-nums">{cards.length}</span>
               </h3>
@@ -149,7 +150,7 @@ function BoardCard({ projectId, row: r, selected, dragged, busy, onOpen, onMove,
       size="sm"
       role="article"
       tabIndex={0}
-      aria-label={`Open comment ${r.number}`}
+      aria-label={`Open comment ${r.number}${r.unread ? ', unread' : ''}`}
       draggable={!busy}
       className={cn(
         'cursor-pointer gap-2 px-3 shadow-xs outline-none transition-shadow hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing',
@@ -170,13 +171,17 @@ function BoardCard({ projectId, row: r, selected, dragged, busy, onOpen, onMove,
       onDragEnd={onDragEnd}
     >
       <div className="flex items-center gap-2">
-        <PersonAvatar name={r.authorName} src={r.authorAvatar} className="size-6" />
+        <span className="relative flex flex-none">
+          <PersonAvatar name={r.authorName} src={r.authorAvatar} className="size-6" />
+          {r.unread && <UnreadDot className="absolute -top-0.5 -right-0.5 size-2.5 ring-2 ring-card" />}
+        </span>
         <span className="truncate font-medium" title={r.authorEmail ?? undefined}>
           {r.authorName}
         </span>
         <span className="flex-none text-xs text-muted-foreground" title={formatDateTime(r.createdAt)}>
           {formatRelative(r.createdAt)}
         </span>
+        <ScreenMark row={r} />
         {/* The menu is no part of the card's own click, its popup included. */}
         <span className="ml-auto" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <DropdownMenu>
@@ -204,17 +209,13 @@ function BoardCard({ projectId, row: r, selected, dragged, busy, onOpen, onMove,
         <PageFilterLink path={r.pagePath} onPick={onPage} />
       </p>
       <div className="flex items-start gap-3">
-        <p className="line-clamp-3 min-w-0 flex-1 break-words">{r.body}</p>
+        <p className={cn('line-clamp-3 min-w-0 flex-1 break-words', r.unread && 'font-semibold', r.status === 'resolved' && 'text-muted-foreground')}>{r.body}</p>
         <Thumbnail projectId={projectId} row={r} />
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground empty:hidden">
-        <InReviewLine row={r} />
+        <InWorkLine row={r} />
         <ResolvedLine row={r} />
-        {r.replies > 0 && (
-          <span>
-            {r.replies} {r.replies === 1 ? 'reply' : 'replies'}
-          </span>
-        )}
+        <Extras row={r} />
       </div>
     </Card>
   );

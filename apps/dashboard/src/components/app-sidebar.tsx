@@ -36,10 +36,10 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { isInstalled } from '@/lib/install';
 import { memberName, useMe } from '@/lib/me';
-import { hasNews } from '@/lib/seen';
 import { useSites } from '@/lib/sites';
+import { cn } from '@/lib/utils';
 
-export type SiteTab = 'comments' | 'team' | 'install' | 'notifications' | 'settings';
+export type SiteTab = 'comments' | 'install' | 'notifications' | 'settings';
 export type Place = { page: 'sites' | 'archive' | 'billing' | 'settings' | 'missing' } | { page: 'site'; id: string; tab: SiteTab };
 
 /** The address of a section of a site. Comments are the site's own address, as links in mails and Slack have it. */
@@ -79,7 +79,7 @@ function HomeLink() {
   );
 }
 
-type ItemProps = { to: string; icon: LucideIcon; label: string; active: boolean; badge?: { text: string; hint: string } | undefined };
+type ItemProps = { to: string; icon: LucideIcon; label: string; active: boolean; badge?: { text: string; hint: string; /** Something unread: red, as everywhere. */ unread?: boolean } | undefined };
 
 function Item({ to, icon: Icon, label, active, badge }: ItemProps) {
   const { setOpenMobile } = useSidebar();
@@ -95,11 +95,19 @@ function Item({ to, icon: Icon, label, active, badge }: ItemProps) {
         <span>{label}</span>
       </SidebarMenuButton>
       {badge && (
-        <SidebarMenuBadge className="right-2 peer-data-[size=nav]/menu-button:top-2" title={badge.hint}>
+        <SidebarMenuBadge
+          className={cn(
+            'right-2 peer-data-[size=nav]/menu-button:top-2',
+            badge.unread && 'rounded-full bg-unread px-1.5 text-white peer-hover/menu-button:text-white peer-data-active/menu-button:text-white',
+          )}
+          title={badge.hint}
+        >
           {badge.text}
           <span className="sr-only"> {badge.hint}</span>
         </SidebarMenuBadge>
       )}
+      {/* With only the icons left, the number has no room. */}
+      {badge?.unread && <span className="pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full bg-unread group-data-[collapsible=icon]:block" aria-hidden="true" />}
     </SidebarMenuItem>
   );
 }
@@ -107,7 +115,7 @@ function Item({ to, icon: Icon, label, active, badge }: ItemProps) {
 function MainNav({ page }: { page: Exclude<Place['page'], 'site'> }) {
   const { sites } = useSites();
   const active = sites?.filter((s) => !s.archivedAt) ?? [];
-  const news = active.filter(hasNews).length;
+  const news = active.filter((s) => s.unread).length;
   return (
     <SidebarGroup>
       <SidebarMenu className="gap-1">
@@ -116,7 +124,7 @@ function MainNav({ page }: { page: Exclude<Place['page'], 'site'> }) {
           icon={LayoutGridIcon}
           label="Sites"
           active={page === 'sites'}
-          badge={news > 0 ? { text: String(news), hint: 'with new comments' } : undefined}
+          badge={news > 0 ? { text: String(news), hint: 'with unread comments', unread: true } : undefined}
         />
         <Item to="/archive" icon={ArchiveIcon} label="Archive" active={page === 'archive'} />
         <Item to="/billing" icon={CreditCardIcon} label="Billing" active={page === 'billing'} />
@@ -156,9 +164,8 @@ function SiteNav({ id, tab }: { id: string; tab: SiteTab }) {
             icon={MessageSquareIcon}
             label="Comments"
             active={tab === 'comments'}
-            badge={site && site.openComments > 0 ? { text: String(site.openComments), hint: 'open' } : undefined}
+            badge={site?.unread ? { text: String(site.unread), hint: 'unread', unread: true } : undefined}
           />
-          <Item to={sitePath(id, 'team')} icon={UsersIcon} label="Team" active={tab === 'team'} />
         </SidebarMenu>
       </SidebarGroup>
       {/* Invited members work on comments; the setup stays with the owner. */}
@@ -185,7 +192,7 @@ function SiteNav({ id, tab }: { id: string; tab: SiteTab }) {
 function SiteBadge({ site }: { site: ProjectDTO }) {
   return (
     <>
-      <SitePreview site={site} className="h-9 w-12 flex-none rounded-md ring-1 ring-border" />
+      <SitePreview site={site} className="aspect-[1200/630] h-7 flex-none rounded-md ring-1 ring-border" />
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-sm font-medium text-foreground" title={site.name}>
           {site.name}

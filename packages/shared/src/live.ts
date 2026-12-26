@@ -7,13 +7,17 @@ const AWAY_MS = 3 * 60_000;
 const AWAY_EVERY_MS = 60_000;
 /** …and not at all until they are back. */
 const IDLE_MS = 10 * 60_000;
-/** Coming back to a tab fires both `visibilitychange` and `focus`. */
-const RETURN_GAP_MS = 1_000;
+/**
+ * Coming back to a tab brings it up to date, unless that was done this recently: people go back
+ * and forth between two tabs all the time. It also fires both `visibilitychange` and `focus`.
+ */
+export const RETURN_GAP_MS = 15_000;
 /** How often to look at the clock. No request by itself. */
 const TICK_MS = 5_000;
 
 /**
- * Keeps an open page up to date: calls `refresh` when the person comes back to the tab, and
+ * Keeps an open page up to date: calls `refresh` when the person comes back to a tab that is
+ * no longer fresh, and
  * every `every` ms while it is on screen and in use. The longer nobody touches the page, the
  * longer the pauses; the first touch after that catches up at once. One call at a time;
  * failures are silent, because the next call makes up for them. Returns the function that stops it.

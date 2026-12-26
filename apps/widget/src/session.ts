@@ -8,7 +8,10 @@ export type Session = {
   email?: string;
   /** A member's avatar path from the API, when they set one. */
   avatarUrl?: string;
-  /** The review token Share and "Copy link" put into links: asked for once, then kept. */
+  /**
+   * The review token Share and "Copy link" put into links. A member's is asked for on every
+   * page view: the owner may have replaced the link since.
+   */
   shareToken?: string;
 };
 
@@ -40,7 +43,7 @@ export function loadSession(projectKey: string): Session | null {
     if (typeof parsed.displayName === 'string') session.displayName = parsed.displayName;
     if (typeof parsed.email === 'string') session.email = parsed.email;
     if (typeof parsed.avatarUrl === 'string') session.avatarUrl = parsed.avatarUrl;
-    if (typeof parsed.shareToken === 'string') session.shareToken = parsed.shareToken;
+    if (kind === 'guest' && typeof parsed.shareToken === 'string') session.shareToken = parsed.shareToken;
     return session;
   } catch {
     return null;
@@ -60,6 +63,28 @@ export function clearSession(projectKey: string): void {
     window.localStorage.removeItem(storageKey(projectKey));
   } catch {
     // ignore
+  }
+}
+
+/** The API turned the widget away: the site is archived, or its address is not on the list. */
+const QUIET_MS = 60 * 60_000;
+const quietKey = (projectKey: string) => `${BRAND.slug}:quiet:${projectKey}`;
+
+/** Turned away a moment ago, so not worth asking on every page. */
+export function isQuiet(projectKey: string): boolean {
+  try {
+    return Number(window.localStorage.getItem(quietKey(projectKey))) > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+export function setQuiet(projectKey: string, quiet: boolean): void {
+  try {
+    if (quiet) window.localStorage.setItem(quietKey(projectKey), String(Date.now() + QUIET_MS));
+    else window.localStorage.removeItem(quietKey(projectKey));
+  } catch {
+    // Storage blocked: then there is no session to come back with either.
   }
 }
 

@@ -40,18 +40,18 @@ test('the switch shows the board, and the choice is kept', async () => {
 });
 
 test('a card dragged to another column takes its status', async () => {
-  await card().dragTo(column('In review'), AT_TOP);
-  await expect(card(column('In review'))).toContainText('In review by dev');
+  await card().dragTo(column('In work'), AT_TOP);
+  await expect(card(column('In work'))).toContainText('In work by dev');
   await card().dragTo(column('Resolved'), AT_TOP);
   await expect(card(column('Resolved'))).toContainText('Resolved by dev');
-  // Straight back to review, and by its picture.
-  await card().locator('img').first().dragTo(column('In review'), AT_TOP);
-  await expect(card(column('In review'))).toContainText('In review by dev');
+  // Straight back to work, and by its picture.
+  await card().locator('img').first().dragTo(column('In work'), AT_TOP);
+  await expect(card(column('In work'))).toContainText('In work by dev');
   await expect(card()).toHaveCount(1);
   await dash.reload();
-  await expect(card(column('In review'))).toContainText('In review by dev');
+  await expect(card(column('In work'))).toContainText('In work by dev');
   await card().dragTo(column('Open'), AT_TOP);
-  await expect(card(column('Open'))).not.toContainText('In review by');
+  await expect(card(column('Open'))).not.toContainText('In work by');
 });
 
 test('a move that cannot be saved puts the card back', async () => {

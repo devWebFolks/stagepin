@@ -1,18 +1,20 @@
-import { MAX_IMAGES } from '@stagepin/shared/attachments';
+import { MAX_ATTACHMENTS } from '@stagepin/shared/attachments';
 import { MAX_MENTIONS, mentionedNames } from '@stagepin/shared/mentions';
 import type { PersonDTO } from '@stagepin/shared/schemas';
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { line } from './icons';
+import { loadPageTools } from './auto-capture';
 import { Avatar } from './avatar';
+import type { PageTools } from './capture-page';
 import { loadDraft, saveDraft } from './draft';
-import { EMOJI } from './emoji';
 import { onEscapeFirst } from './escape';
-import { ACCEPTED_TYPES } from './image';
-import type { Images } from './images';
+import { FileLabel } from './file-list';
+import type { Files, Picked } from './files';
 import { errorMessage, SEND_SHORTCUT } from './util';
 
-/** What someone has written: the text, its images and the ids of people it mentions. */
-export type Written = { body: string; images: Blob[]; mentions: string[] };
+/** What someone has written: the text, its images and other files, and the ids of people it mentions. */
+export type Written = { body: string; files: Picked[]; mentions: string[] };
 export type LoadPeople = () => Promise<PersonDTO[]>;
 
 type Props = {
@@ -24,7 +26,7 @@ type Props = {
   /** What else the form needs, such as the name and email, is there. */
   ready: boolean;
   textRef: RefObject<HTMLTextAreaElement | null>;
-  images: Images;
+  files: Files;
   loadPeople: LoadPeople;
   /** Where unsent text is kept, see draft.ts. */
   draftFor: string;
@@ -45,13 +47,11 @@ function matching(people: PersonDTO[], query: string): PersonDTO[] {
   });
 }
 
-const icon = { viewBox: '0 0 16 16', width: 16, height: 16, 'aria-hidden': true, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } as const;
-
 /**
  * The field of a new comment and of a reply. One line at first; once there is something in
- * it, a row of tools appears under the text: emoji, @ and images, as in Figma.
+ * it, a row of tools appears under the text: files, emoji and @, as in Figma.
  */
-export function WriteField({ label, placeholder, sendLabel, enterSends, ready, textRef, images, loadPeople, draftFor, onSend, failed, tools }: Props) {
+export function WriteField({ label, placeholder, sendLabel, enterSends, ready, textRef, files, loadPeople, draftFor, onSend, failed, tools }: Props) {
   const [body, setBody] = useState(() => loadDraft(draftFor));
   const [caret, setCaret] = useState(0);
   const [emoji, setEmoji] = useState(false);
@@ -71,7 +71,6 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
   // Before anything else can close the form.
   useLayoutEffect(() => saveDraft(draftFor, body), [body]);
 
-  const open = body.length > 0 || images.list.length > 0 || images.adding;
   const typed = TYPING.exec(body.slice(0, caret));
   const at = typed ? caret - typed[1]!.length - 1 : -1;
   const asking = typed !== null && at !== dismissed;
@@ -97,7 +96,7 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
-  }, [body, open]);
+  }, [body]);
 
   /** Where the caret goes once the new text is in the field. */
   const moveTo = useRef<number | null>(null);
@@ -150,29 +149,32 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
     };
   }, [popup, at]);
 
-  const busy = sending || images.adding;
-  const canSend = ready && !busy && (body.trim().length > 0 || images.list.length > 0);
+  const busy = sending || files.adding;
+  const full = files.list.length >= MAX_ATTACHMENTS;
+  const pictures = files.list.filter((f) => f.url !== undefined);
+  const documents = files.list.filter((f) => f.name !== undefined);
+  const canSend = ready && !busy && (body.trim().length > 0 || files.list.length > 0);
   const send = async () => {
     if (!canSend) return;
     setSending(true);
     setError(null);
-    images.setError(null);
+    files.setError(null);
     try {
       // Text brought back from before may mention people the list was not loaded for yet.
       const others = withoutMe(people ?? (body.includes('@') ? await loadPeople().catch(() => []) : []));
       const names = mentionedNames(body, others.map((p) => p.name));
       const picked = new Set([...chosen.current.values()]);
       const mentions = others.filter((p) => names.has(p.name) && (!picked.has(p.name) || chosen.current.has(p.id))).map((p) => p.id);
-      // An image can go alone: this stands for it in lists, mails and Slack.
-      const text = body.trim() || (images.list.length > 1 ? 'See the images' : 'See the image');
-      await onSend({ body: text, images: images.list.map((i) => i.blob), mentions: mentions.slice(0, MAX_MENTIONS) });
+      // Files can go alone: this stands for them in lists, mails and Slack.
+      const text = body.trim() || `See the ${documents.length > 0 ? 'file' : 'image'}${files.list.length > 1 ? 's' : ''}`;
+      await onSend({ body: text, files: files.list, mentions: mentions.slice(0, MAX_MENTIONS) });
       saveDraft(draftFor, '');
       if (!alive.current) return;
       setBody('');
       setCaret(0);
       setEmoji(false);
       chosen.current.clear();
-      images.clear();
+      files.clear();
     } catch (err) {
       if (alive.current) setError(errorMessage(err, failed));
     } finally {
@@ -201,11 +203,28 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
     }
   };
 
+  const removeButton = (picked: Picked, what: string) => (
+    <button
+      type="button"
+      class="remove"
+      aria-label={`Remove ${what}`}
+      title="Remove"
+      disabled={busy}
+      onClick={() => {
+        files.remove(picked);
+        textRef.current?.focus({ preventScroll: true });
+      }}
+    >
+      <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M1.5 1.5l7 7M8.5 1.5l-7 7" />
+      </svg>
+    </button>
+  );
   const follow = (el: HTMLTextAreaElement) => setCaret(el.selectionStart);
-  const problem = error ?? images.error;
+  const problem = error ?? files.error;
   return (
     <div ref={rootRef} class="write-wrap">
-      <div class={`write${open ? ' open' : ''}`}>
+      <div class="write">
         <textarea
           ref={textRef}
           aria-label={label}
@@ -225,94 +244,87 @@ export function WriteField({ label, placeholder, sendLabel, enterSends, ready, t
           onClick={(e) => follow(e.currentTarget)}
           onKeyDown={onKeyDown}
         />
-        {images.list.length > 0 && (
+        {pictures.length > 0 && (
           <ul class="picked" aria-label="Images to attach">
-            {images.list.map((picked, i) => (
+            {pictures.map((picked, i) => (
               <li key={picked.url}>
                 <img src={picked.url} alt={`Image ${i + 1} to attach`} />
-                <button
-                  type="button"
-                  aria-label={`Remove image ${i + 1}`}
-                  title="Remove"
-                  disabled={busy}
-                  onClick={() => {
-                    images.remove(picked);
-                    textRef.current?.focus({ preventScroll: true });
-                  }}
-                >
-                  <svg viewBox="0 0 10 10" width="8" height="8" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                    <path d="M1.5 1.5l7 7M8.5 1.5l-7 7" />
-                  </svg>
-                </button>
+                {removeButton(picked, `image ${i + 1}`)}
               </li>
             ))}
           </ul>
         )}
+        {documents.length > 0 && (
+          <ul class="picked-files" aria-label="Files to attach">
+            {documents.map((picked, i) => (
+              <li key={i} class="file">
+                <FileLabel name={picked.name} size={picked.blob.size} />
+                {removeButton(picked, picked.name)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {/* No list of types: phones and unknown endings make a mess of it. What cannot be added is told after. */}
         <input
           ref={fileRef}
           type="file"
           multiple
-          accept={`${ACCEPTED_TYPES.join(',')},.heic,.heif,.avif`}
           class="visually-hidden"
           tabIndex={-1}
-          aria-label="Image files"
+          aria-label="Choose files"
           onChange={(e) => {
-            void images.attach(Array.from(e.currentTarget.files ?? []));
+            void files.attach(Array.from(e.currentTarget.files ?? []));
             e.currentTarget.value = '';
           }}
         />
-        {open && (
-          <div class="write-tools">
-            <button type="button" class={`tool${emoji ? ' on' : ''}`} aria-label="Emoji" title="Emoji" aria-haspopup="dialog" aria-expanded={emoji} onClick={() => setEmoji(!emoji)}>
-              <svg {...icon}>
-                <circle cx="8" cy="8" r="6.3" />
-                <path d="M5.3 9.6a3.2 3.2 0 0 0 5.4 0M6 6.2v.4M10 6.2v.4" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              class="tool"
-              aria-label="Mention someone"
-              title="Mention someone"
-              onClick={() => {
-                setEmoji(false);
-                setDismissed(-1);
-                const before = body.slice(0, textRef.current?.selectionStart ?? body.length);
-                insert(/[\p{L}\p{N}_.]$/u.test(before) ? ' @' : '@');
-              }}
-            >
-              <svg {...icon}>
-                <circle cx="8" cy="8" r="2.6" />
-                <path d="M10.6 5.4v3.4a1.7 1.7 0 0 0 3.4 0V8a6 6 0 1 0-2.4 4.8" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              class="tool"
-              aria-label="Add images"
-              title={images.list.length >= MAX_IMAGES ? `Up to ${MAX_IMAGES} images` : 'Add images'}
-              disabled={busy || images.list.length >= MAX_IMAGES}
-              onClick={() => fileRef.current?.click()}
-            >
-              <svg {...icon}>
-                <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                <circle cx="5.6" cy="6" r="1.1" />
-                <path d="M2.4 11.6l3.2-2.8 2.2 1.8 3-3 3 2.8" />
-              </svg>
-            </button>
-            {(images.list.length > 0 || images.adding) && (
-              <span class="count" role="status" aria-label={images.adding ? undefined : `${images.list.length} of ${MAX_IMAGES} images`}>
-                {images.adding ? 'Adding…' : `${images.list.length}/${MAX_IMAGES}`}
-              </span>
-            )}
-            {tools}
-          </div>
-        )}
+        <div class="write-tools">
+          <button
+            type="button"
+            class="tool"
+            aria-label="Attach files"
+            title={full ? `Up to ${MAX_ATTACHMENTS} files` : 'Attach files, up to 10 MB in total'}
+            disabled={busy || full}
+            onClick={() => fileRef.current?.click()}
+          >
+            <svg {...line}>
+              <path d="M13.6 7.4l-5.7 5.7a3.5 3.5 0 0 1-5-5l5.9-5.8a2.3 2.3 0 0 1 3.3 3.3l-5.8 5.8a1.15 1.15 0 0 1-1.7-1.6l5.3-5.3" />
+            </svg>
+          </button>
+          <button type="button" class={`tool${emoji ? ' on' : ''}`} aria-label="Emoji" title="Emoji" aria-haspopup="dialog" aria-expanded={emoji} onClick={() => setEmoji(!emoji)}>
+            <svg {...line}>
+              <circle cx="8" cy="8" r="6.3" />
+              <path d="M5.3 9.6a3.2 3.2 0 0 0 5.4 0M6 6.2v.4M10 6.2v.4" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="tool"
+            aria-label="Mention someone"
+            title="Mention someone"
+            onClick={() => {
+              setEmoji(false);
+              setDismissed(-1);
+              const before = body.slice(0, textRef.current?.selectionStart ?? body.length);
+              insert(/[\p{L}\p{N}_.]$/u.test(before) ? ' @' : '@');
+            }}
+          >
+            <svg {...line}>
+              <circle cx="8" cy="8" r="2.6" />
+              <path d="M10.6 5.4v3.4a1.7 1.7 0 0 0 3.4 0V8a6 6 0 1 0-2.4 4.8" />
+            </svg>
+          </button>
+          {(files.list.length > 0 || files.adding) && (
+            <span class="count" role="status" aria-label={files.adding ? undefined : `${files.list.length} of ${MAX_ATTACHMENTS} files`}>
+              {files.adding ? 'Adding…' : `${files.list.length}/${MAX_ATTACHMENTS}`}
+            </span>
+          )}
+          {tools}
+        </div>
         <button type="button" class="send" aria-label={sendLabel} title={`${sendLabel} (${enterSends ? 'Enter' : SEND_SHORTCUT})`} aria-keyshortcuts="Meta+Enter Control+Enter" aria-busy={sending} disabled={!canSend} onClick={() => void send()}>
           {sending ? (
             <span class="spinner" />
           ) : (
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <svg {...line} width={14} height={14} stroke-width={1.6}>
               <path d="M8 12.5v-9M4 7l4-4 4 4" />
             </svg>
           )}
@@ -390,7 +402,10 @@ function Popup({ class: name, children, ...rest }: { class: string; children: Co
 
 function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => ref.current?.querySelector('button')?.focus({ preventScroll: true }), []);
+  // Loaded with Comment mode, so it is there by now.
+  const [list, setList] = useState<PageTools['EMOJI']>([]);
+  useLayoutEffect(() => void loadPageTools().then((tools) => setList(tools.EMOJI), () => undefined), []);
+  useLayoutEffect(() => ref.current?.querySelector('button')?.focus({ preventScroll: true }), [list]);
   // Arrows walk the grid; its width in columns depends on the size of the buttons.
   const onKeyDown = (e: KeyboardEvent) => {
     const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 2, ArrowUp: -2 }[e.key];
@@ -409,12 +424,12 @@ function EmojiPicker({ onPick }: { onPick: (emoji: string) => void }) {
   return (
     <Popup class="emoji-pop" role="dialog" aria-label="Emoji">
       <div ref={ref} onKeyDown={onKeyDown}>
-        {EMOJI.map((group) => (
+        {list.map((group) => (
           <section key={group.title} aria-label={group.title}>
             <p class="muted">{group.title}</p>
             <div class="emoji-grid">
               {group.items.map(([emoji, name]) => (
-                <button key={emoji} type="button" tabIndex={emoji === EMOJI[0]!.items[0]![0] ? 0 : -1} aria-label={name} title={name} onClick={() => onPick(emoji)}>
+                <button key={emoji} type="button" tabIndex={emoji === list[0]!.items[0]![0] ? 0 : -1} aria-label={name} title={name} onClick={() => onPick(emoji)}>
                   {emoji}
                 </button>
               ))}

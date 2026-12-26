@@ -1,15 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArchiveIcon, ExternalLinkIcon, LayoutGridIcon, ListIcon, MoreHorizontalIcon, PencilIcon, SearchIcon, SearchXIcon, Share2Icon } from 'lucide-react';
+import { ArchiveIcon, ExternalLinkIcon, LayoutGridIcon, ListIcon, MoreHorizontalIcon, PencilIcon, SearchIcon, SearchXIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { BRAND } from '@stagepin/shared/brand';
-import type { ProjectDTO } from '@stagepin/shared/schemas';
+import { ARCHIVE_KEPT_DAYS, type ProjectDTO } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { navigate } from '../router';
 import { AddIcon } from '@/components/add-icon';
 import { NewSiteDialog } from '@/components/new-site-dialog';
 import { AppLink } from '@/components/app-link';
 import { CardsSkeleton, EmptyState, ErrorText, PageHeader } from '@/components/page';
-import { SITE_GRID, SiteCard, SiteMarks, SiteStatus } from '@/components/site-card';
+import { ROW_LINK, SITE_GRID, SiteCard, SiteHost, SiteMarks, SiteStatus } from '@/components/site-card';
 import { DrawnPage, SitePreview } from '@/components/site-preview';
 import {
   AlertDialog,
@@ -32,7 +31,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { errorText } from '@/lib/errors';
 import { formatDateTime, formatRelative } from '@/lib/format';
-import { siteUrl } from '@/lib/install';
+import { isInstalled, siteUrl } from '@/lib/install';
+import { cn } from '@/lib/utils';
 import { useSites } from '@/lib/sites';
 
 type View = 'grid' | 'list';
@@ -118,9 +118,14 @@ export function SitesPage() {
   };
 
   const active = sites?.filter((s) => !s.archivedAt) ?? [];
-  const words = search.query.trim().toLowerCase();
+  // Each control shows once it has something to do, and what is not on screen does not count.
+  const several = active.length > 1;
+  const mixed = active.some((s) => s.role === 'owner') && active.some((s) => s.role === 'member');
+  const show = mixed ? search.show : 'all';
+  const view = several ? prefs.view : 'grid';
+  const words = several ? search.query.trim().toLowerCase() : '';
   const visible = active
-    .filter((s) => FILTERS.find((f) => f.value === search.show)!.has(s))
+    .filter((s) => FILTERS.find((f) => f.value === show)!.has(s))
     .filter((s) => !words || [s.name, ...s.allowedHosts].some((text) => text.toLowerCase().includes(words)))
     .sort(COMPARE[prefs.sort]);
 
@@ -146,68 +151,66 @@ export function SitesPage() {
         <FirstSite onCreate={() => setCreating(true)} />
       ) : (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-64">
-              <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-              <Input
-                type="search"
-                aria-label="Search sites"
-                placeholder="Search sites"
-                className="pl-8"
-                value={search.query}
-                onChange={(e) => find({ query: e.target.value })}
-              />
-            </div>
-            <ToggleGroup aria-label="Show" spacing={1} value={[search.show]} onValueChange={([value]) => value && find({ show: value as Show })}>
-              {FILTERS.map((f) => (
-                <ToggleGroupItem key={f.value} value={f.value}>
-                  {f.label}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-            <div className="ml-auto flex items-center gap-2">
-              <Select items={SORTS} value={prefs.sort} onValueChange={(sort) => sort && savePrefs({ sort })}>
-                <SelectTrigger aria-label="Sort by">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SORTS.map((s) => (
-                    <SelectItem key={s.value} value={s.value}>
-                      {s.label}
-                    </SelectItem>
+          {several && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-64">
+                <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input
+                  type="search"
+                  aria-label="Search sites"
+                  placeholder="Search sites"
+                  className="pl-8"
+                  value={search.query}
+                  onChange={(e) => find({ query: e.target.value })}
+                />
+              </div>
+              {mixed && (
+                <ToggleGroup aria-label="Show" spacing={1} value={[show]} onValueChange={([value]) => value && find({ show: value as Show })}>
+                  {FILTERS.map((f) => (
+                    <ToggleGroupItem key={f.value} value={f.value}>
+                      {f.label}
+                    </ToggleGroupItem>
                   ))}
-                </SelectContent>
-              </Select>
-              <ToggleGroup aria-label="View" variant="outline" spacing={0} value={[prefs.view]} onValueChange={([value]) => value && savePrefs({ view: value as View })}>
-                <ToggleGroupItem value="grid" aria-label="Grid" title="Grid">
-                  <LayoutGridIcon />
-                </ToggleGroupItem>
-                <ToggleGroupItem value="list" aria-label="List" title="List">
-                  <ListIcon />
-                </ToggleGroupItem>
-              </ToggleGroup>
+                </ToggleGroup>
+              )}
+              <div className="ml-auto flex items-center gap-2">
+                <Select items={SORTS} value={prefs.sort} onValueChange={(sort) => sort && savePrefs({ sort })}>
+                  <SelectTrigger aria-label="Sort by">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {SORTS.map((s) => (
+                      <SelectItem key={s.value} value={s.value}>
+                        {s.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <ToggleGroup aria-label="View" variant="outline" spacing={0} value={[prefs.view]} onValueChange={([value]) => value && savePrefs({ view: value as View })}>
+                  <ToggleGroupItem value="grid" aria-label="Grid" title="Grid">
+                    <LayoutGridIcon />
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="list" aria-label="List" title="List">
+                    <ListIcon />
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
             </div>
-          </div>
+          )}
 
           {visible.length === 0 ? (
             <EmptyState
               icon={<SearchXIcon />}
-              title={
-                words ? `Nothing found for “${search.query.trim()}”` : search.show === 'mine' ? 'You have not added a site yet' : 'Nothing shared with you yet'
-              }
+              title={`Nothing found for “${search.query.trim()}”`}
               action={
                 <Button variant="outline" onClick={() => find({ query: '', show: 'all' })}>
                   Show all sites
                 </Button>
               }
             >
-              {words
-                ? 'Search looks at names and addresses.'
-                : search.show === 'mine'
-                  ? 'Sites you create with “New site” show up here.'
-                  : 'When someone invites you to their site, it shows up here.'}
+              Search looks at names and addresses.
             </EmptyState>
-          ) : prefs.view === 'grid' ? (
+          ) : view === 'grid' ? (
             <div className={SITE_GRID}>
               {visible.map((site) => (
                 <SiteCard key={site.id} site={site} menu={menu(site)} />
@@ -227,12 +230,12 @@ export function SitesPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Archive {toArchive?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              The widget turns off on the staging site, for everyone with the link too. Comments stay, and you can restore the site from Archive at any time.
+              The widget turns off on the staging site, for everyone with the link too. You can restore the site from Archive within {ARCHIVE_KEPT_DAYS} days. After that it is deleted with its comments and files.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => toArchive && archive(toArchive)}>
+            <AlertDialogAction onClick={() => toArchive && archive(toArchive)}>
               Archive site
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -245,22 +248,21 @@ export function SitesPage() {
 function SiteMenu({ site, onRename, onArchive }: { site: ProjectDTO; onRename: () => void; onArchive: () => void }) {
   const host = site.allowedHosts[0];
   const owner = site.role === 'owner';
+  // Until the widget runs there is nothing to open, and a teammate has no other actions.
+  const ready = isInstalled(site);
+  if (!ready && !owner) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${site.name}`} />}>
         <MoreHorizontalIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-40">
-        {host && (
+        {ready && host && (
           <DropdownMenuItem render={<a href={siteUrl(site)} target="_blank" rel="noopener" />}>
             <ExternalLinkIcon />
             Open site
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onClick={() => navigate(`/projects/${site.id}/links`)}>
-          <Share2Icon />
-          Share
-        </DropdownMenuItem>
         {owner && (
           <>
             <DropdownMenuItem onClick={onRename}>
@@ -268,7 +270,7 @@ function SiteMenu({ site, onRename, onArchive }: { site: ProjectDTO; onRename: (
               Rename
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={onArchive}>
+            <DropdownMenuItem onClick={onArchive}>
               <ArchiveIcon />
               Archive
             </DropdownMenuItem>
@@ -299,10 +301,10 @@ function SiteTable({ sites, menu }: { sites: ProjectDTO[]; menu: (site: ProjectD
             <TableRow key={site.id}>
               <TableCell className="pl-4">
                 <span className="flex items-center gap-3">
-                  <SitePreview site={site} className="h-9 w-14 flex-none rounded-md ring-1 ring-border" />
+                  <SitePreview site={site} className="aspect-[1200/630] h-8 flex-none rounded-md ring-1 ring-border" />
                   <AppLink
                     to={`/projects/${site.id}`}
-                    className="max-w-64 truncate rounded-sm font-medium underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className={cn('max-w-64 truncate font-medium', ROW_LINK)}
                   >
                     {site.name}
                   </AppLink>
@@ -310,11 +312,17 @@ function SiteTable({ sites, menu }: { sites: ProjectDTO[]; menu: (site: ProjectD
                 </span>
               </TableCell>
               <TableCell className="text-muted-foreground" title={site.allowedHosts.join(', ')}>
-                {site.allowedHosts[0] ?? 'None'}
-                {site.allowedHosts.length > 1 && ` +${site.allowedHosts.length - 1}`}
+                <SiteHost site={site} />
               </TableCell>
               <TableCell className="text-muted-foreground">
-                <SiteStatus site={site} />
+                {/* What there is to do is a link to it: the open comments, or the setup. */}
+                {site.openComments > 0 || (site.role === 'owner' && !isInstalled(site)) ? (
+                  <AppLink to={`/projects/${site.id}`} className={ROW_LINK}>
+                    <SiteStatus site={site} />
+                  </AppLink>
+                ) : (
+                  <SiteStatus site={site} />
+                )}
               </TableCell>
               <TableCell className="text-muted-foreground" title={site.lastCommentAt ? formatDateTime(site.lastCommentAt) : undefined}>
                 {site.lastCommentAt ? formatRelative(site.lastCommentAt) : 'None'}
@@ -393,7 +401,7 @@ function FirstSite({ onCreate }: { onCreate: () => void }) {
   return (
     <div className="flex flex-col items-center gap-10 py-2 md:flex-row md:gap-0">
       <div className="w-full max-w-xs shrink-0 overflow-hidden rounded-2xl border-2 border-dashed bg-muted/40 md:w-80 md:max-w-none" aria-hidden="true">
-        <div className="relative aspect-[16/10] overflow-hidden border-b bg-accent">
+        <div className="relative aspect-[1200/630] overflow-hidden border-b bg-accent">
           <DrawnPage />
           <span className="absolute bottom-3 left-3 flex h-7 min-w-7 items-center justify-center rounded-full rounded-bl-sm bg-primary/50 px-2 text-xs font-semibold text-primary-foreground tabular-nums ring-2 ring-background">
             3

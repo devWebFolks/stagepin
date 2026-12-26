@@ -115,6 +115,28 @@ test('the pill grows into a bar along the edge and back, also when hurried', asy
   await page.close();
 });
 
+test('a picture and a letter stand at one height among the people in the bar', async () => {
+  const page = await member.newPage();
+  const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="navy"/></svg>';
+  await page.route('**/v1/avatars/pictured*', (route) => route.fulfill({ contentType: 'image/svg+xml', body: picture }));
+  await page.route(/\/v1\/viewers/, async (route) => {
+    const res = await route.fetch();
+    const json = await res.json();
+    const extra = (id: string, avatarUrl: string | null) => ({ id, name: id, kind: 'member', isYou: false, online: true, seenAt: new Date().toISOString(), avatarUrl });
+    await route.fulfill({ response: res, json: { ...json, viewers: [...(json.viewers ?? []), extra('Pictured', '/v1/avatars/pictured?v=1'), extra('Lettered', null)] } });
+  });
+  await page.goto('/plain/');
+  await commentMode(page);
+  const faces = page.getByRole('button', { name: /^Viewed by .*Pictured/ }).locator('.avatar');
+  await expect(faces.and(page.locator('img'))).toHaveCount(1);
+  await shot(page, 'bar-people');
+  const tops = await faces.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().top));
+  expect(tops.length).toBeGreaterThan(1);
+  expect(new Set(tops).size).toBe(1);
+  await browseMode(page);
+  await page.close();
+});
+
 test('people on the site see each other in the bar; Share copies a link that works', async ({ browser }) => {
   await member.grantPermissions(['clipboard-read', 'clipboard-write']);
   const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -129,10 +151,10 @@ test('people on the site see each other in the bar; Share copies a link that wor
   const people = page.getByRole('button', { name: /^Viewed by .*Boss \(here now\)/ });
   await expect(people).toBeVisible();
   await people.click();
-  const share = page.getByRole('dialog', { name: 'Share' });
-  await expect(share.getByRole('list', { name: 'Viewed by' })).toContainText('Boss');
+  const share = page.getByRole('dialog', { name: 'Share this site' });
+  await expect(share.getByRole('list', { name: 'Guests' })).toContainText('Boss');
   await expect(share).not.toContainText('boss@client.example');
-  await expect(share.getByText('Anyone with the link can see the comments and add their own. No account needed.', { exact: true })).toBeVisible();
+  await expect(share.getByRole('list', { name: 'Who has access' })).toContainText('Anyone with the linkcan comment');
   await share.getByRole('button', { name: 'Copy link' }).click();
   await expect(share.getByRole('button', { name: 'Copied' })).toBeVisible();
   const link = await page.evaluate(() => navigator.clipboard.readText());
@@ -150,7 +172,8 @@ test('people on the site see each other in the bar; Share copies a link that wor
   await fresh.close();
 });
 
-test('Share opens ready from the bar: the link is asked for once, the team is already there', async () => {
+test('Share opens ready from the bar: the link is asked for once a page, the team is already there', async () => {
+  await member.grantPermissions(['clipboard-read', 'clipboard-write']);
   const page = await member.newPage();
   await page.goto('/plain/');
   // As for someone who has just signed in: no link known yet.
@@ -173,56 +196,78 @@ test('Share opens ready from the bar: the link is asked for once, the team is al
   await commentMode(page);
   await first;
   await page.route('**/v1/team?**', () => undefined); // no answer from here on
-  const share = page.getByRole('dialog', { name: 'Share' });
+  const share = page.getByRole('dialog', { name: 'Share this site' });
+  const copied = async () => {
+    await share.getByRole('button', { name: 'Copy link' }).click();
+    await expect(share.getByRole('button', { name: 'Copied' })).toBeVisible();
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
   let link = '';
   for (let i = 0; i < 2; i++) {
     await page.getByRole('button', { name: 'Share' }).click();
-    await expect(share.getByRole('textbox', { name: 'Review link' })).toHaveValue(/[?&]review=[A-Za-z0-9_-]{43}/);
-    await expect(share.getByRole('list', { name: 'Team' })).toContainText(DEV_EMAIL);
-    link = await share.getByRole('textbox', { name: 'Review link' }).inputValue();
+    await expect(share.getByRole('list', { name: 'Who has access' })).toContainText('owner');
+    link = await copied();
+    expect(link).toMatch(/[?&]review=[A-Za-z0-9_-]{43}/);
     await page.keyboard.press('Escape');
     await expect(share).toHaveCount(0);
   }
 
-  // Another page of the site: the same link, with no request for it.
+  expect(asked).toBe(1);
+
+  // Another page of the site asks again: the owner may have replaced the link since.
   await page.goto('/plain/pricing.html');
   await page.getByRole('button', { name: 'Share' }).click();
-  const here = new URL(await share.getByRole('textbox', { name: 'Review link' }).inputValue());
+  const here = new URL(await copied());
   expect(here.searchParams.get('review')).toBe(new URL(link).searchParams.get('review'));
-  expect(asked).toBe(1);
+  expect(asked).toBe(2);
   await page.close();
 });
 
-test('in Share a member invites by email and sees the team; a client gets only the link', async ({ browser }) => {
+test('in Share a member sees the team and invites after agreeing in a window of the dashboard; a client gets only the link', async ({ browser }) => {
   const page = await member.newPage();
   await page.goto('/plain/');
   await commentMode(page);
   await page.getByRole('button', { name: 'Share' }).click();
-  const share = page.getByRole('dialog', { name: 'Share' });
-  const team = share.getByRole('list', { name: 'Team' });
-  await expect(team.getByRole('listitem').filter({ hasText: DEV_EMAIL })).toContainText('YouOwner');
-  await share.getByLabel('Invite to the team').fill('colleague@stagepin.local');
-  await share.getByRole('button', { name: 'Invite', exact: true }).click();
-  await expect(share.getByText('Invite sent to colleague@stagepin.local')).toBeVisible();
-  await expect(team.getByRole('listitem').filter({ hasText: 'colleague@stagepin.local' })).toContainText('Invited');
+  const share = page.getByRole('dialog', { name: 'Share this site' });
+  const people = share.getByRole('list', { name: 'Who has access' });
+  await expect(people.getByRole('listitem').filter({ hasText: '(you)' })).toContainText('owner');
   await shot(page, 'widget-share-member');
 
-  await share.getByLabel('Invite to the team').fill(DEV_EMAIL);
+  const field = share.getByLabel('Emails to invite');
+  await field.fill('nonsense');
   await share.getByRole('button', { name: 'Invite', exact: true }).click();
-  await expect(share.getByRole('alert')).toHaveText('This person is already on the team');
+  await expect(share.getByText('“nonsense” is not a valid email')).toBeVisible();
+  // The widget's own token cannot invite: a small window of the dashboard asks first.
+  await field.fill('anna@stagepin.local, Oleh@stagepin.local');
+  const [popup] = await Promise.all([page.waitForEvent('popup'), field.press('Enter')]);
+  await expect(popup.getByRole('heading', { name: 'Invite to Plain fixture?' })).toBeVisible();
+  await expect(popup.getByRole('list', { name: 'People to invite' }).getByRole('listitem')).toHaveText(['anna@stagepin.local', 'oleh@stagepin.local']);
+  await expect(people).not.toContainText('anna@stagepin.local');
+  await popup.setViewportSize({ width: 480, height: 560 });
+  await shot(popup, 'confirm-invite');
+  const confirmUrl = popup.url();
+  await Promise.all([popup.waitForEvent('close'), popup.getByRole('button', { name: 'Send 2 invites' }).click()]);
+  await expect(people.getByRole('listitem').filter({ hasText: 'anna@stagepin.local' })).toContainText('invited');
+  await expect(people).toContainText('oleh@stagepin.local');
+  await expect(field).toHaveValue('');
+  await shot(page, 'widget-share-invited');
 
-  // No mail went out: the link is there to send by hand.
-  await page.route('**/v1/team/invites**', async (route) => {
-    if (route.request().method() !== 'POST') return route.continue();
-    const res = await route.fetch();
-    const body = await res.json();
-    await route.fulfill({ response: res, json: { ...body, emailed: false, invite: { ...body.invite, url: 'https://example.com/invite/abc' } } });
-  });
-  await share.getByLabel('Invite to the team').fill('nomail@stagepin.local');
-  await share.getByRole('button', { name: 'Invite', exact: true }).click();
-  await expect(share.getByRole('textbox', { name: 'Invite link' })).toHaveValue('https://example.com/invite/abc');
+  // The window itself lets nobody else invite: it asks to sign in, then checks the team.
+  const outsider = await browser.newContext({ viewport: { width: 480, height: 560 } });
+  const direct = await outsider.newPage();
+  await direct.goto(confirmUrl);
+  await expect(direct.getByLabel('Email')).toBeVisible();
+  await expect(direct.locator('body')).not.toContainText('anna@stagepin.local');
+  await shot(direct, 'confirm-invite-signed-out');
+  await signInDashboard(outsider, 'outsider@stagepin.local', '203.0.113.77');
+  await direct.goto(confirmUrl);
+  await expect(direct.getByRole('heading', { name: 'No access to this site' })).toBeVisible();
+  await expect(direct.getByRole('button', { name: /^Send/ })).toHaveCount(0);
+  await shot(direct, 'confirm-invite-no-access');
+  await outsider.close();
+
   await page.setViewportSize({ width: 320, height: 640 });
-  await shot(page, 'widget-share-unsent-320');
+  await shot(page, 'widget-share-member-320');
   const box = (await share.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(320);
@@ -234,12 +279,19 @@ test('in Share a member invites by email and sees the team; a client gets only t
   await theirs.goto(reviewUrl);
   await joinAsGuest(theirs, 'Client', 'client@client.example');
   await theirs.getByRole('button', { name: 'Share' }).click();
-  const simple = theirs.getByRole('dialog', { name: 'Share' });
-  await expect(simple.getByText('Anyone with the link can see the comments and add their own. No account needed.', { exact: true })).toBeVisible();
+  const simple = theirs.getByRole('dialog', { name: 'Share this site' });
+  await expect(simple.getByText('Anyone with the link', { exact: true })).toBeVisible();
+  await expect(simple.getByRole('list', { name: 'Viewed by' })).toContainText('(you)');
   await expect(simple.getByRole('button', { name: 'Copy link' })).toBeEnabled();
-  await expect(simple.getByLabel('Invite to the team')).toHaveCount(0);
+  await expect(simple.getByLabel('Emails to invite')).toHaveCount(0);
   await expect(simple).not.toContainText('@');
   await shot(theirs, 'widget-share-client');
+  // No clipboard here: the link appears to be copied by hand.
+  await theirs.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
+  });
+  await simple.getByRole('button', { name: 'Copy link' }).click();
+  await expect(simple.getByLabel('Copy this link by hand')).toHaveValue(/[?&]review=/);
   await guest.close();
 });
 

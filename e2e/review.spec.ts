@@ -17,7 +17,7 @@ let reviewUrl = '';
 let danaPin = 0;
 
 test.beforeAll(async ({ browser }) => {
-  member = await browser.newContext();
+  member = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
 });
 
 test.afterAll(async () => {
@@ -42,24 +42,41 @@ test('member signs in, sees the setup and creates a review link', async () => {
   await page.route('**/install-check', (route) => route.continue({ postData: JSON.stringify({ url: `${STAGING}/plain/` }) }));
   await page.getByRole('button', { name: /^Check (installation|again)$/ }).click();
   await expect(page.getByText(/^The code is on /)).toBeVisible();
-  await expect(page.getByText(/^Installed/)).toBeVisible();
+  await expect(page.getByText('Not installed yet')).toHaveCount(0);
   await page.unroute('**/install-check');
 
-  // Open site is the same link as in Share, with the address picked in the menu.
-  await page.getByRole('button', { name: 'Open site' }).click();
-  await expect(page.getByRole('menuitem', { name: 'localhost' })).toHaveAttribute('href', /^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}&to=https:\/\/localhost\/$/);
-  await page.keyboard.press('Escape');
-
-  await page.getByRole('button', { name: 'Share' }).click();
-  await expect(page.getByTestId('main-link')).toHaveValue(/^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}$/);
+  // The name opens the site, with the same link as Copy link here and in Share.
+  const name = page.getByRole('main').getByRole('link', { name: 'Plain fixture' });
+  await expect(name).toHaveAttribute('href', /^http:\/\/localhost:5173\/\?review=[A-Za-z0-9_-]{43}$/);
+  await expect(name).toHaveAttribute('target', '_blank');
   // The link opens the first staging host's home page; the fixture is served on a port and path.
-  const token = new URL(await page.getByTestId('main-link').inputValue()).searchParams.get('review');
+  const opens = await name.getAttribute('href');
+  const token = new URL(opens!).searchParams.get('review');
+  const copy = page.getByRole('main').getByRole('button', { name: 'Copy link' });
+  const width = (await copy.boundingBox())!.width;
+  await copy.click();
+  const copied = page.getByRole('main').getByRole('button', { name: 'Copied' });
+  expect((await copied.boundingBox())!.width).toBe(width);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/site-header.png` });
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(opens);
+
+  // On a phone the people are still there: they are the only way into Share.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 375, height: 740 });
+  await expect(page.getByRole('button', { name: 'Share this site' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/site-header-phone.png` });
+  await page.setViewportSize(size);
+  await page.getByRole('button', { name: 'Share this site' }).click();
+  await page.getByRole('dialog', { name: /^Share/ }).getByRole('button', { name: 'Copy link' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${DASHBOARD}/?review=${token}`);
   reviewUrl = `${STAGING}/plain/?review=${token}`;
   expect(new URL(reviewUrl).searchParams.get('review')).toMatch(/^[A-Za-z0-9_-]{43}$/);
   await page.close();
 });
 
 test('a new project shows the steps until the widget starts on its staging host', async () => {
+  test.setTimeout(60_000);
   const page = await member.newPage();
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('button', { name: 'New site' }).click();
@@ -71,21 +88,29 @@ test('a new project shows the steps until the widget starts on its staging host'
   await expect(page.getByRole('heading', { name: '3 steps to the first comment' })).toBeVisible();
   await expect(page.getByText('Not installed yet')).toBeVisible();
   await expect(page.getByTestId('hosts')).toContainText('localhost');
-  await expect(page.getByText(/Waiting for the widget/)).toBeVisible();
-  // The only address cannot be removed, only joined by another.
+  // Nothing to open or share before the widget works.
+  const actions = page.getByRole('main').getByRole('button', { name: /^(Copy link|Share this site)$/ });
+  await expect(actions).toHaveCount(0);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-steps.png`, fullPage: true });
+  // The step only shows the address: no way to remove it here.
   await expect(page.getByRole('button', { name: 'Remove localhost' })).toHaveCount(0);
 
   // The widget's own start is enough; nobody presses Check.
   const key = /data-project="([^"]+)"/.exec(await page.getByTestId('snippet').innerText())?.[1];
   const boot = await page.request.post(`${API}/v1/widget/boot`, { headers: { Origin: STAGING }, data: { projectKey: key } });
   expect(boot.status()).toBe(200);
-  await expect(page.getByText(/^Installed, last seen/)).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText('No comments yet')).toBeVisible();
+  // The page asks every 30 seconds.
+  await expect(page.getByText('No comments yet')).toBeVisible({ timeout: 35_000 });
+  await expect(page.getByText('Not installed yet')).toHaveCount(0);
   await expect(page.getByTestId('snippet')).toHaveCount(0);
+  await expect(actions).toHaveCount(2);
 
-  // The old address of the Sharing tab opens the same thing.
-  await page.goto(`${page.url()}/links`);
-  await expect(page.getByTestId('main-link')).toHaveValue(/[?&]review=/);
+  // The old addresses of the Sharing and Team tabs open the same thing.
+  const site = page.url();
+  for (const old of ['team', 'links']) {
+    await page.goto(`${site}/${old}`);
+    await expect(page.getByRole('dialog', { name: /^Share/ }).getByRole('button', { name: 'Copy link' })).toBeVisible();
+  }
 
   // Archive and restore from Settings.
   await page.keyboard.press('Escape');
@@ -94,7 +119,7 @@ test('a new project shows the steps until the widget starts on its staging host'
   await page.getByRole('alertdialog').getByRole('button', { name: 'Archive site' }).click();
   await expect(page.getByText('Archived, the widget is off')).toBeVisible();
   await page.getByRole('button', { name: 'Restore site' }).click();
-  await expect(page.getByText(/^Installed, last seen/)).toBeVisible();
+  await expect(page.getByText('Archived, the widget is off')).toHaveCount(0);
   await page.close();
 });
 
@@ -190,7 +215,7 @@ test('a guest gives a name and an email, then comments; the pin survives reload 
   await expect(page.getByRole('complementary', { name: 'Comments' })).toContainText('Dana');
 });
 
-test('without a session the widget renders nothing', async ({ browser }) => {
+test('without a session the widget renders nothing and calls nobody, and can still be asked to sign in', async ({ browser }) => {
   const context = await browser.newContext();
   const page = await context.newPage();
   const apiCalls: string[] = [];
@@ -200,8 +225,11 @@ test('without a session the widget renders nothing', async ({ browser }) => {
   await page.goto('/plain/');
   await page.waitForLoadState('networkidle');
   await expect(widgetRoot(page)).toHaveCount(0);
+  expect(apiCalls).toEqual([]);
+  const popup = page.waitForEvent('popup');
+  await page.evaluate(() => window.__stagepin!.signIn());
+  expect((await popup).url()).toContain(`${DASHBOARD}/widget-auth`);
   expect(apiCalls).toEqual(['/v1/widget/boot']);
-  expect(await page.evaluate(() => typeof window.__stagepin?.signIn)).toBe('function');
   await context.close();
 });
 
@@ -263,7 +291,7 @@ test('a member sets a profile; the site greets them by name and shows their avat
   await site.close();
 });
 
-test('Share opens ready: one link, there with the site, with nothing to reset', async () => {
+test('Share opens ready: one link, there with the site, its people loaded with the page', async () => {
   const page = await member.newPage();
   const asked: string[] = [];
   page.on('request', (r) => {
@@ -273,16 +301,17 @@ test('Share opens ready: one link, there with the site, with nothing to reset', 
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('link', { name: 'Plain fixture' }).click();
   await loaded;
-  // From here on the API does not answer: the dialog shows what came with the page.
+  await expect(page.getByRole('button', { name: 'Share this site' })).toBeVisible();
+  // From here on the API does not answer: the dialog shows what is there already.
   await page.route(/\/v1\/projects\/[^/]+\/(team|review-links)$/, () => undefined);
   const token = new URL(reviewUrl).searchParams.get('review')!;
   for (let i = 0; i < 2; i++) {
-    await page.getByRole('button', { name: 'Share' }).click();
+    await page.getByRole('button', { name: 'Share this site' }).click();
     const share = page.getByRole('dialog', { name: /^Share/ });
-    await expect(share.getByTestId('main-link')).toHaveValue(new RegExp(`review=${token}`));
-    await expect(share.getByRole('list', { name: 'Team' })).toContainText('Owner');
+    await share.getByRole('button', { name: 'Copy link' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${DASHBOARD}/?review=${token}`);
+    await expect(share.getByRole('list', { name: 'Who has access' })).toContainText('owner');
     await expect(share).not.toContainText('Dana');
-    await expect(share.getByRole('button', { name: 'Reset link' })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(share).toHaveCount(0);
   }

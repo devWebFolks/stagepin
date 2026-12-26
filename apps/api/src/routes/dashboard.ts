@@ -6,9 +6,11 @@ import {
   CreateProjectSchema,
   CreateReviewLinkSchema,
   DeleteProjectCommentsSchema,
+  ImageLinksRequestSchema,
   InstallCheckRequestSchema,
   UpdateProjectCommentsSchema,
   MemberTokenRequestSchema,
+  MarkReadSchema,
   UpdateProjectCommentSchema,
   UpdateProjectSchema,
   UpdateReviewLinkSchema,
@@ -29,17 +31,18 @@ import {
 } from '@stagepin/shared/schemas';
 import { memberSession, requireSession, requireSiteSession } from '../auth';
 import { listProjectCommentRows, loadThread, updateRootComments } from '../comments';
+import { markRead } from '../reads';
 import { deleteComments } from '../deletion';
 import { sendSlackTest } from '../slack';
 import { exchangeSlackCode, slackAppEnabled, slackAuthorizeUrl, slackStateMatches } from '../slack-oauth';
-import { imagePosition, sendImage } from '../uploads';
+import { imageLinks, imagePart, imagePosition, sendImage, type ImageRef } from '../uploads';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env, SessionUser } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, type Ctx } from '../http';
 import { withLinks } from '../links';
 import { loadNotifications, removeNotification, saveSlackWebhook, slackWebhookFor } from '../notifications';
-import { canUseProject, findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireOwnerProject, requireProjectAccess } from '../projects';
+import { ACCESS, canUseProject, findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireOwnerProject, requireProjectAccess } from '../projects';
 
 export const dashboardRoutes = new Hono<AppEnv>();
 
@@ -87,8 +90,14 @@ dashboardRoutes.patch('/projects/:id', async (c) => {
   const hosts = input.allowedHosts ? [...new Set(input.allowedHosts)] : project.allowedHosts;
   const origins = input.allowedHosts ? siteOrigins(typedHosts(body), project.origins) : project.origins;
   const archivedAt = input.archived === undefined ? project.archivedAt : input.archived ? (project.archivedAt ?? nowIso()) : null;
-  await c.env.DB.prepare('UPDATE projects SET name = ?, allowed_hosts = ?, site_origins = ?, archived_at = ?, auto_screenshot = ? WHERE id = ?')
-    .bind(name, JSON.stringify(hosts), JSON.stringify(origins ?? {}), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, project.id)
+  // Back from the archive, a site has the whole time without use ahead of it again.
+  const restoredAt = project.archivedAt && !archivedAt ? nowIso() : null;
+  await c.env.DB.prepare(
+    `UPDATE projects SET name = ?, allowed_hosts = ?, site_origins = ?, archived_at = ?, auto_screenshot = ?,
+        auto_archived = ?, restored_at = COALESCE(?, restored_at)
+      WHERE id = ?`,
+  )
+    .bind(name, JSON.stringify(hosts), JSON.stringify(origins ?? {}), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, archivedAt !== null && project.autoArchived === true, restoredAt, project.id)
     .run();
   return c.json<ProjectResponse>({ project: await projectFor(c, user, project.id) });
 });
@@ -192,6 +201,18 @@ dashboardRoutes.patch('/projects/:id/review-links/:linkId', async (c) => {
   return c.json<ReviewLinksResponse>({ links: await listLinks(c.env, projectId) });
 });
 
+// A new link in place of the old one, which stops working for every guest who has it. The team
+// is let in by who they are, so an old link still brings them to the site.
+dashboardRoutes.post('/projects/:id/link/replace', async (c) => {
+  const user = await session(c);
+  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  await c.env.DB.prepare('UPDATE review_links SET revoked_at = ? WHERE project_id = ? AND revoked_at IS NULL')
+    .bind(nowIso(), project.id)
+    .run();
+  // Showing the project makes its new link.
+  return c.json<ProjectResponse>({ project: await projectFor(c, user, project.id) });
+});
+
 // Called by the dashboard's widget sign-in popup.
 dashboardRoutes.post('/widget/member-token', async (c) => {
   const user = await session(c);
@@ -202,13 +223,13 @@ dashboardRoutes.post('/widget/member-token', async (c) => {
   if (!sitesIncludeHost(project.allowedHosts, new URL(input.origin).hostname)) {
     throw new ApiFailure('host_not_allowed', 'That site is not a staging host of the project');
   }
-  return c.json<MemberTokenResponse>(await memberSession(c.env, user.userId, project.id));
+  return c.json<MemberTokenResponse>(await memberSession(c.env, user.userId, project.id, user.sessionId));
 });
 
 dashboardRoutes.get('/projects/:id/comments', async (c) => {
-  await siteSession(c);
+  const user = await siteSession(c);
   const projectId = param(c, 'id');
-  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId) });
+  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId, user.userId) });
 });
 
 // The same change on several comments at once, for "Resolve 5" in the inbox.
@@ -218,12 +239,12 @@ dashboardRoutes.patch('/projects/:id/comments', async (c) => {
   const { ids, ...input } = parse(UpdateProjectCommentsSchema, await readJson(c));
   // A comment deleted in the widget meanwhile is skipped; the list in the reply shows it gone.
   await updateRootComments(c.env, projectId, ids, user.userId, input);
-  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId) });
+  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId, user.userId) });
 });
 
 // Deletes root comments of this project for good, with their replies. Ids already gone are skipped.
 dashboardRoutes.post('/projects/:id/comments/delete', async (c) => {
-  await siteSession(c);
+  const user = await siteSession(c);
   const projectId = param(c, 'id');
   const { ids } = parse(DeleteProjectCommentsSchema, await readJson(c));
   const { results } = await c.env.DB.prepare(
@@ -232,7 +253,14 @@ dashboardRoutes.post('/projects/:id/comments/delete', async (c) => {
     .bind(projectId, ...ids)
     .all<{ id: string }>();
   await deleteComments(c.env, results.map((r) => r.id));
-  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId) });
+  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId, user.userId) });
+});
+
+// The caller has opened a thread, or marks everything on the site as read.
+dashboardRoutes.post('/projects/:id/comments/read', async (c) => {
+  const user = await siteSession(c);
+  await markRead(c.env, param(c, 'id'), { userId: user.userId }, parse(MarkReadSchema, await readJson(c)));
+  return c.json({ ok: true });
 });
 
 dashboardRoutes.patch('/projects/:id/comments/:commentId', async (c) => {
@@ -241,7 +269,7 @@ dashboardRoutes.patch('/projects/:id/comments/:commentId', async (c) => {
   const input = parse(UpdateProjectCommentSchema, await readJson(c));
   const id = param(c, 'commentId');
   await updateRootComments(c.env, projectId, [id], user.userId, input);
-  const comments = await listProjectCommentRows(c.env, projectId);
+  const comments = await listProjectCommentRows(c.env, projectId, user.userId);
   if (!comments.some((row) => row.id === id)) throw new ApiFailure('validation', 'Comment not found');
   return c.json<ProjectCommentsResponse>({ comments });
 });
@@ -255,8 +283,27 @@ dashboardRoutes.get('/projects/:id/comments/:commentId', async (c) => {
   return c.json<ProjectThreadResponse>({ comment });
 });
 
-// The screenshot the widget took for the site card.
-dashboardRoutes.get('/projects/:id/preview', async (c) => {
+/** `/projects/<id>/preview`, or `/projects/<id>/comments/<id>/` and the picture's own part. */
+function imageRef(path: string): ImageRef | null {
+  const [, project, comment, part] = /^\/projects\/([\w-]+)\/(?:preview(?:\/[\w-]+)?|comments\/([\w-]+)\/(.+))$/.exec(path) ?? [];
+  if (!project) return null;
+  if (!comment) return { path, project, comment: null, position: null };
+  const position = imagePart(part ?? '');
+  return position === undefined ? null : { path, project, comment, position };
+}
+
+// Links for the pictures on screen, from any of the caller's sites. The paths are those of the
+// routes below, which stay for when a link does not work.
+dashboardRoutes.post('/projects/image-links', async (c) => {
+  const user = await session(c);
+  const { paths } = parse(ImageLinksRequestSchema, await readJson(c));
+  const refs = paths.flatMap((path) => imageRef(path) ?? []);
+  return c.json(await imageLinks(c.env, refs, ACCESS, [user.workspaceId, user.userId]));
+});
+
+// The screenshot the widget took for the site card. The name at the end only keeps a browser from
+// showing the one it kept from before.
+dashboardRoutes.get('/projects/:id/preview/:shot?', async (c) => {
   await siteSession(c);
   const projectId = param(c, 'id');
   const row = await c.env.DB.prepare('SELECT preview_shot_path FROM projects WHERE id = ?')
@@ -276,7 +323,7 @@ dashboardRoutes.get('/projects/:id/comments/:commentId/screenshot', async (c) =>
   return sendImage(c, row?.screenshot_path);
 });
 
-dashboardRoutes.get('/projects/:id/comments/:commentId/images/:position', async (c) => {
+dashboardRoutes.get('/projects/:id/comments/:commentId/:kind{images|files}/:position', async (c) => {
   await siteSession(c);
   const projectId = param(c, 'id');
   const row = await c.env.DB.prepare(

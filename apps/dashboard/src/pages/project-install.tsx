@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { CheckIcon, CircleCheckIcon, GlobeIcon, Loader2Icon, PlusIcon, Share2Icon, XIcon } from 'lucide-react';
+import { CheckIcon, GlobeIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { watchLive } from '@stagepin/shared/live';
+import { RETURN_GAP_MS, watchLive } from '@stagepin/shared/live';
 import {
   HostnameSchema,
   siteAddress,
@@ -17,19 +17,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { errorText } from '@/lib/errors';
-import { formatDateTime, formatRelative } from '@/lib/format';
 import { isInstalled } from '@/lib/install';
 import { cn } from '@/lib/utils';
 
 /** How often an open project page asks whether the widget has shown up on staging. */
-const POLL_MS = 10_000;
+const POLL_MS = 30_000;
 
 type ProjectProps = { project: ProjectDTO; onChange: (p: ProjectDTO) => void };
 
 /**
  * Watches for the widget until it is installed: looks for the snippet on the first staging
  * host now and when the person comes back to this tab, and polls for the widget's first
- * start, which also covers sites our server cannot open (a password, for example).
+ * start, which also covers sites our server cannot open (a password, for example). It starts
+ * for people who come by the site's link, not for every visitor.
  */
 export function useInstallWatch(project: ProjectDTO | null, onChange: (p: ProjectDTO) => void) {
   const id = project?.id;
@@ -46,7 +46,10 @@ export function useInstallWatch(project: ProjectDTO | null, onChange: (p: Projec
       const { project: next } = await api<ProjectResponse>('GET', `/projects/${id}`);
       if (alive && isInstalled(next)) latest.current(next);
     };
+    let lookedAt = 0;
     const look = async () => {
+      if (Date.now() - lookedAt < RETURN_GAP_MS) return;
+      lookedAt = Date.now();
       const { installed } = await api<InstallCheckResponse>('POST', `/projects/${id}/install-check`, { url });
       if (alive && installed) await refresh();
     };
@@ -63,57 +66,61 @@ export function useInstallWatch(project: ProjectDTO | null, onChange: (p: Projec
   }, [waiting, id, url]);
 }
 
-/** One line for the project header: whether the widget runs, and when it last did. */
+/** One line for the project header, only when the widget does not run: that it works needs no words. */
 export function InstallStatus({ project }: { project: ProjectDTO }) {
-  if (project.archivedAt) return <>Archived, the widget is off</>;
-  if (!isInstalled(project)) return <>Not installed yet</>;
-  return (
-    <span className="inline-flex items-center gap-1.5" title={project.widgetSeenAt ? formatDateTime(project.widgetSeenAt) : undefined}>
-      <CircleCheckIcon className="size-4" aria-hidden="true" />
-      {project.widgetSeenAt ? `Installed, last seen ${formatRelative(project.widgetSeenAt)}` : 'Installed'}
-    </span>
-  );
+  if (project.archivedAt) return <span>Archived, the widget is off</span>;
+  return isInstalled(project) ? null : <span>Not installed yet</span>;
 }
 
-/** Where the widget works: the list, and a field for one more. The last address cannot go, only be replaced. */
+/** What the list of addresses means, for one or several. */
+export const hostsText = (project: ProjectDTO) =>
+  project.allowedHosts.length > 1 ? 'The widget works only on these addresses.' : 'The widget works only on this address.';
+
+/** Where the widget works. An address changes in its own row; the field for a new one is there only while the site has none. */
 export function HostsField({ project, onChange }: ProjectProps) {
-  const [newHost, setNewHost] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const hosts = project.allowedHosts;
 
-  const save = async (next: string[]): Promise<boolean> => {
+  const save = async (next: string[]): Promise<void> => {
     setError(null);
     setSaving(true);
     try {
       onChange((await api<ProjectResponse>('PATCH', `/projects/${project.id}`, { allowedHosts: next })).project);
-      toast.success('Addresses saved');
-      return true;
+      toast.success('Address saved');
+      setEditing(null);
     } catch (err) {
-      setError(errorText(err, 'Could not save the addresses'));
-      return false;
+      setError(errorText(err, 'Could not save the address'));
     } finally {
       setSaving(false);
     }
   };
+  const edit = (host: string | null) => (setError(null), setEditing(host));
 
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    if (saving) return;
-    const host = HostnameSchema.safeParse(newHost);
-    if (!host.success) return setError(host.error.issues[0]?.message ?? 'That is not a site address');
-    // Sent as typed: the API also keeps http:// and the port, which the list does not show.
-    if (hosts.includes(host.data) || (await save([...hosts, newHost.trim()]))) setNewHost('');
-  };
-
+  if (hosts.length === 0) return <HostForm saving={saving} onSave={(typed) => void save([typed])} error={error} />;
   return (
-    <div className="flex flex-col gap-4">
-      {hosts.length > 0 && (
-        <ul data-testid="hosts" className="divide-y rounded-lg border">
-          {hosts.map((h) => (
-            <li key={h} className="flex min-h-11 items-center gap-3 py-1.5 pr-1.5 pl-3.5">
-              <GlobeIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    <div className="flex flex-col gap-2">
+      <ul data-testid="hosts" className="divide-y rounded-lg border">
+        {hosts.map((h) =>
+          h === editing ? (
+            <li key={h} className="p-3.5">
+              <HostForm
+                host={h}
+                saving={saving}
+                error={error}
+                onCancel={() => edit(null)}
+                // Sent as typed: the API also keeps http:// and the port, which the list does not show.
+                onSave={(typed) => (typed === h ? edit(null) : void save(hosts.map((x) => (x === h ? typed : x))))}
+              />
+            </li>
+          ) : (
+            <li key={h} className="flex min-h-11 items-center gap-1 py-1.5 pr-1.5 pl-3.5">
+              <GlobeIcon className="mr-2 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="min-w-0 flex-1 font-medium break-all">{h}</span>
+              <Button type="button" variant="ghost" size="sm" aria-label={`Change ${h}`} disabled={saving} onClick={() => edit(h)}>
+                Change
+              </Button>
               {hosts.length > 1 && (
                 <Button
                   type="button"
@@ -128,34 +135,59 @@ export function HostsField({ project, onChange }: ProjectProps) {
                 </Button>
               )}
             </li>
-          ))}
-        </ul>
-      )}
-      <form onSubmit={add} className="flex flex-col gap-2">
-        <Label htmlFor="new-host">{hosts.length > 0 ? 'Add another address' : 'URL address'}</Label>
-        <div className="flex gap-2">
-          <Input
-            id="new-host"
-            className="h-9"
-            value={newHost}
-            placeholder="acme.webflow.io"
-            autoCapitalize="none"
-            spellCheck={false}
-            aria-describedby="new-host-hint"
-            aria-invalid={error !== null}
-            onChange={(e) => (setNewHost(e.target.value), setError(null))}
-          />
-          <Button type="submit" variant="outline" size="lg" className="h-9" disabled={saving || !newHost.trim()}>
-            <PlusIcon data-icon="inline-start" />
-            Add
-          </Button>
-        </div>
-        {error && <ErrorText>{error}</ErrorText>}
-        <p id="new-host-hint" className="text-sm text-muted-foreground">
-          For one part of a site, add its path: user.github.io/site
-        </p>
-      </form>
+          ),
+        )}
+      </ul>
+      {error && !editing && <ErrorText>{error}</ErrorText>}
     </div>
+  );
+}
+
+type HostFormProps = { host?: string; saving: boolean; error: string | null; onSave: (typed: string) => void; onCancel?: () => void };
+
+function HostForm({ host = '', saving, error, onSave, onCancel }: HostFormProps) {
+  const [value, setValue] = useState(host);
+  const [wrong, setWrong] = useState<string | null>(null);
+  const problem = wrong ?? error;
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+    const parsed = HostnameSchema.safeParse(value);
+    if (!parsed.success) return setWrong(parsed.error.issues[0]?.message ?? 'That is not a site address');
+    onSave(value.trim());
+  };
+
+  return (
+    <form onSubmit={submit} className="flex flex-col gap-2" onKeyDown={(e) => e.key === 'Escape' && onCancel?.()}>
+      <Label htmlFor="host">URL address</Label>
+      <div className="flex flex-wrap gap-2">
+        <Input
+          id="host"
+          className="h-9 min-w-48 flex-1"
+          value={value}
+          placeholder="acme.webflow.io"
+          autoFocus={onCancel !== undefined}
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-describedby="host-hint"
+          aria-invalid={problem !== null}
+          onChange={(e) => (setValue(e.target.value), setWrong(null))}
+        />
+        <Button type="submit" className="h-9" disabled={saving || !value.trim()}>
+          Save
+        </Button>
+        {onCancel && (
+          <Button type="button" variant="ghost" className="h-9" disabled={saving} onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+      </div>
+      {problem && <ErrorText>{problem}</ErrorText>}
+      <p id="host-hint" className="text-sm text-muted-foreground">
+        For one part of a site, add its path: user.github.io/site
+      </p>
+    </form>
   );
 }
 
@@ -187,20 +219,25 @@ export function InstallCode({ project, onChange }: ProjectProps) {
   );
 }
 
-function Step({ n, title, description, done, children }: { n: number; title: string; description: string; done: boolean; children: ReactNode }) {
+type StepProps = { n: number; title: string; description: string; state: 'done' | 'current' | 'next'; children?: ReactNode };
+
+/** The accent is on the step to do now; a done one steps back. */
+function Step({ n, title, description, state, children }: StepProps) {
   return (
-    <li className="flex gap-3 border-t pt-4 first:border-t-0 first:pt-0">
+    <li aria-current={state === 'current' ? 'step' : undefined} className="flex gap-3 border-t pt-4 first:border-t-0 first:pt-0">
       <span
         className={cn(
           'flex size-6 flex-none items-center justify-center rounded-full text-xs font-medium tabular-nums',
-          done ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground',
+          state === 'done' && 'bg-success/10 text-success',
+          state === 'current' && 'bg-primary text-primary-foreground',
+          state === 'next' && 'bg-muted text-muted-foreground',
         )}
       >
-        {done ? <CheckIcon className="size-3.5" aria-label="Done" /> : n}
+        {state === 'done' ? <CheckIcon className="size-3.5" aria-label="Done" /> : n}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div>
-          <h3 className="font-medium">{title}</h3>
+          <h3 className={cn('font-medium', state === 'next' && 'text-muted-foreground')}>{title}</h3>
           <p className="text-muted-foreground">{description}</p>
         </div>
         {children}
@@ -210,8 +247,8 @@ function Step({ n, title, description, done, children }: { n: number; title: str
 }
 
 /** What a new project shows in place of its comments until the widget runs on staging. */
-export function FirstSteps({ project, onChange, onShare }: ProjectProps & { onShare: () => void }) {
-  const hasHost = project.allowedHosts.length > 0;
+export function FirstSteps({ project, onChange }: ProjectProps) {
+  const hasAddress = project.allowedHosts.length > 0;
   return (
     <Card className="max-w-3xl">
       <CardHeader>
@@ -222,26 +259,18 @@ export function FirstSteps({ project, onChange, onShare }: ProjectProps & { onSh
       </CardHeader>
       <CardContent>
         <ol className="flex flex-col gap-4">
-          <Step n={1} done={hasHost} title="Add the URL address" description="The widget works only on the addresses listed here.">
+          <Step n={1} state={hasAddress ? 'done' : 'current'} title="Add the URL address" description={hostsText(project)}>
             <HostsField project={project} onChange={onChange} />
           </Step>
-          <Step n={2} done={false} title="Paste the code" description={INSTALL_TEXT}>
+          <Step n={2} state={hasAddress ? 'current' : 'next'} title="Paste the code" description={INSTALL_TEXT}>
             <InstallCode project={project} onChange={onChange} />
-            {hasHost && (
-              <p className="flex items-center gap-2 text-muted-foreground" role="status">
-                <Loader2Icon className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                Waiting for the widget. Open the published site and this page updates by itself.
-              </p>
-            )}
           </Step>
-          <Step n={3} done={false} title="Share the link" description="Reviewers need no account, only a name and an email.">
-            <div>
-              <Button type="button" variant="outline" disabled={!hasHost} onClick={onShare}>
-                <Share2Icon data-icon="inline-start" />
-                Get the link
-              </Button>
-            </div>
-          </Step>
+          <Step
+            n={3}
+            state="next"
+            title="Share the link"
+            description="The Share button appears here once the widget is installed. Reviewers need no account, only a name and an email."
+          />
         </ol>
       </CardContent>
     </Card>

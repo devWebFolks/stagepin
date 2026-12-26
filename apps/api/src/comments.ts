@@ -1,3 +1,4 @@
+import type { FileDTO } from '@stagepin/shared/attachments';
 import {
   AnchorSchema,
   ContextSchema,
@@ -10,10 +11,11 @@ import {
   type ProjectCommentRow,
   type ResolvedByDTO,
 } from '@stagepin/shared/schemas';
-import { browserLabel, deviceLabel, osLabel } from '@stagepin/shared/context';
+import { browserLabel, deviceLabel, osLabel, screenKind } from '@stagepin/shared/context';
 import type { Env, WidgetPrincipal } from './env';
 import type { Person } from './people';
 import { avatarPath } from './profile';
+import { readUntil, readerIds } from './reads';
 
 export type CommentRow = {
   id: string;
@@ -32,6 +34,8 @@ export type CommentRow = {
   context: string | null;
   screenshot_path: string | null;
   image_count: number;
+  /** JSON list of FileDTO, or null. */
+  files: string | null;
   /** JSON list of { id, name }, or null. */
   mentions: string | null;
   created_at: string;
@@ -39,9 +43,11 @@ export type CommentRow = {
   author_avatar_v: string | null;
   /** The client profile of a guest author; null for members and for guests without an email. */
   author_client_id: string | null;
+  /** What the viewer has read up to, only in lists made for a viewer. */
+  read_until?: string;
 } & ResolverColumns;
 
-/** Who resolved a thread (a member, looked up from users, or a client) and who put it in review. */
+/** Who resolved a thread (a member, looked up from users, or a client) and who has it in work. */
 type ResolverColumns = {
   resolved_by: string | null;
   resolver_member: string | null;
@@ -78,7 +84,10 @@ const RESOLVER = `(SELECT COALESCE(ru.display_name, split_part(ru.email, '@', 1)
 
 const COLUMNS = `id, project_id, parent_id, number, page_url, page_path, author_user_id, author_guest_id,
   author_name, body, status, resolved_at, anchor, context, screenshot_path, created_at,
-  (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = comments.id) AS image_count,
+  (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = comments.id AND ci.file_name IS NULL) AS image_count,
+  (SELECT json_agg(json_build_object('path', 'files/' || ci.position, 'name', ci.file_name, 'size', up.size) ORDER BY ci.position)::text
+     FROM comment_images ci JOIN uploads up ON up.object_key = ci.object_key
+    WHERE ci.comment_id = comments.id AND ci.file_name IS NOT NULL) AS files,
   (SELECT json_agg(json_build_object('id', cm.person_id, 'name', cm.name))::text FROM comment_mentions cm WHERE cm.comment_id = comments.id) AS mentions,
   (SELECT u.avatar_updated_at FROM users u WHERE u.id = comments.author_user_id) AS author_avatar_v,
   (SELECT ag.client_id FROM guests ag WHERE ag.id = comments.author_guest_id) AS author_client_id,
@@ -117,10 +126,21 @@ function toReply(row: CommentRow, viewer: Author): CommentReplyDTO {
     authorAvatar: avatarPath(row.author_user_id, row.author_avatar_v),
     body: row.body,
     imageCount: row.image_count,
+    files: JSON.parse(row.files ?? '[]') as FileDTO[],
     mentions: mentionsOf(row, viewer),
     createdAt: row.created_at,
     mine: isMine(row, viewer),
   };
+}
+
+/** What others wrote since the viewer last read the thread. Without `read_until` the viewer has just written it. */
+function unreadIn(row: CommentRow, replies: CommentReplyDTO[], viewer: Author) {
+  const until = row.read_until;
+  if (until === undefined) return { unread: false, newReplies: 0 };
+  const isNew = (m: { createdAt: string; mine: boolean }) => !m.mine && m.createdAt > until;
+  const news = replies.filter(isNew).length;
+  const root = isNew({ createdAt: row.created_at, mine: isMine(row, viewer) });
+  return { unread: root || news > 0, newReplies: root ? 0 : news };
 }
 
 function toRoot(row: CommentRow, replies: CommentReplyDTO[], viewer: Author): CommentDTO {
@@ -141,9 +161,11 @@ function toRoot(row: CommentRow, replies: CommentReplyDTO[], viewer: Author): Co
     context: parseContext(row.context),
     hasScreenshot: row.screenshot_path !== null,
     imageCount: row.image_count,
+    files: JSON.parse(row.files ?? '[]') as FileDTO[],
     mentions: mentionsOf(row, viewer),
     createdAt: row.created_at,
     mine: isMine(row, viewer),
+    ...unreadIn(row, replies, viewer),
     replies,
   };
 }
@@ -170,18 +192,43 @@ export async function listPageComments(
   viewer: Author,
 ): Promise<CommentDTO[]> {
   const { results } = await env.DB.prepare(
-    `SELECT ${COLUMNS} FROM comments
-      WHERE project_id = ? AND page_path = ?
+    `SELECT ${COLUMNS}, ${readUntil('?1', '?2')} FROM comments
+      WHERE project_id = ?3 AND page_path = ?4
       ORDER BY created_at ASC`,
   )
-    .bind(projectId, pagePath)
+    .bind(...readerIds(viewer), projectId, pagePath)
     .all<CommentRow>();
   return groupThreads(results, viewer);
 }
 
 export async function listAllComments(env: Env, projectId: string, viewer: Author): Promise<CommentDTO[]> {
   const { results } = await env.DB.prepare(
-    `SELECT ${COLUMNS} FROM comments WHERE project_id = ? ORDER BY created_at ASC`,
+    `SELECT ${COLUMNS}, ${readUntil('?1', '?2')} FROM comments WHERE project_id = ?3 ORDER BY created_at ASC`,
+  )
+    .bind(...readerIds(viewer), projectId)
+    .all<CommentRow>();
+  return groupThreads(results, viewer);
+}
+
+/** These root comments with their replies, in any status. Ids the project does not have are skipped. */
+export async function listThreads(env: Env, projectId: string, ids: string[], viewer: Author): Promise<CommentDTO[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT ${COLUMNS} FROM comments
+      WHERE project_id = ? AND COALESCE(parent_id, id) IN (SELECT jsonb_array_elements_text(?::text::jsonb))
+      ORDER BY created_at ASC`,
+  )
+    .bind(projectId, JSON.stringify(ids))
+    .all<CommentRow>();
+  return groupThreads(results, viewer);
+}
+
+/** Threads that wait for work: open and not in work yet. */
+export async function listOpenThreads(env: Env, projectId: string, viewer: Author): Promise<CommentDTO[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT ${COLUMNS} FROM comments
+      WHERE project_id = ?1 AND COALESCE(parent_id, id) IN (
+            SELECT id FROM comments WHERE project_id = ?1 AND parent_id IS NULL AND status = 'open' AND review_at IS NULL)
+      ORDER BY created_at ASC`,
   )
     .bind(projectId)
     .all<CommentRow>();
@@ -211,11 +258,11 @@ export async function findComment(env: Env, projectId: string, id: string): Prom
 /** The root comment with replies, as seen by `viewer`. */
 export async function loadThread(env: Env, projectId: string, rootId: string, viewer: Author): Promise<CommentDTO | null> {
   const { results } = await env.DB.prepare(
-    `SELECT ${COLUMNS} FROM comments
-      WHERE project_id = ?1 AND (id = ?2 OR parent_id = ?2)
+    `SELECT ${COLUMNS}, ${readUntil('?1', '?2')} FROM comments
+      WHERE project_id = ?3 AND (id = ?4 OR parent_id = ?4)
       ORDER BY created_at ASC`,
   )
-    .bind(projectId, rootId)
+    .bind(...readerIds(viewer), projectId, rootId)
     .all<CommentRow>();
   return groupThreads(results, viewer)[0] ?? null;
 }
@@ -225,31 +272,38 @@ export function replyDto(row: CommentRow, viewer: Author): CommentReplyDTO {
 }
 
 /**
- * The images and mentions of the comment in `saved`, inserted in the same statement, so it never loses them halfway,
+ * The images, files and mentions of the comment in `saved`, inserted in the same statement, so it never loses them halfway,
  * and its line in the log that the rate limits count.
  * The parameters are ready JSON, hence `::text` first: postgres.js would encode a jsonb one again.
  */
-const EXTRAS = `images AS (INSERT INTO comment_images (comment_id, position, object_key)
-     SELECT saved.id, i.n - 1, i.object_key
-       FROM saved, jsonb_array_elements_text(?::text::jsonb) WITH ORDINALITY AS i(object_key, n)),
+const EXTRAS = `images AS (INSERT INTO comment_images (comment_id, position, object_key, file_name)
+     SELECT saved.id, i.position, i.object_key, i.file_name
+       FROM saved, jsonb_to_recordset(?::text::jsonb) AS i(position INTEGER, object_key TEXT, file_name TEXT)),
      pings AS (INSERT INTO comment_mentions (comment_id, person_id, user_id, client_id, name)
      SELECT saved.id, m.id, CASE WHEN m.member THEN m.id END, CASE WHEN NOT m.member THEN m.id END, m.name
        FROM saved, jsonb_to_recordset(?::text::jsonb) AS m(id TEXT, member BOOLEAN, name TEXT)),
      logged AS (INSERT INTO comment_log (author_id, pings)
      SELECT COALESCE(saved.author_user_id, saved.author_guest_id), ?::int FROM saved)`;
 
-type Extras = { imagePaths: string[]; mentions: Person[] };
+/** A file its author uploaded, by its key in the storage. */
+export type NewFile = { key: string; name: string; size: number };
 
-const extraValues = ({ imagePaths, mentions }: Extras) => [
-  JSON.stringify(imagePaths),
+/** The files' positions follow the images'. */
+type Extras = { imagePaths: string[]; files: NewFile[]; mentions: Person[] };
+
+const extraValues = ({ imagePaths, files, mentions }: Extras) => [
+  JSON.stringify(
+    [...imagePaths.map((key) => ({ key, name: null })), ...files].map(({ key, name }, position) => ({ position, object_key: key, file_name: name })),
+  ),
   JSON.stringify(mentions.map((m) => ({ id: m.id, member: m.isMember, name: m.name }))),
   mentions.length,
 ];
 
 /** The statement cannot see the rows it has just inserted next to the comment. */
-const withExtras = (row: CommentRow, { imagePaths, mentions }: Extras): CommentRow => ({
+const withExtras = (row: CommentRow, { imagePaths, files, mentions }: Extras): CommentRow => ({
   ...row,
   image_count: imagePaths.length,
+  files: JSON.stringify(files.map(({ name, size }, i): FileDTO => ({ path: `files/${imagePaths.length + i}`, name, size }))),
   mentions: JSON.stringify(mentions.map(({ id, name }) => ({ id, name }))),
 });
 
@@ -355,23 +409,29 @@ export async function recentGuestWrites(env: Env, projectId: string): Promise<nu
   return row?.n ?? 0;
 }
 
-/** Root comments across pages for the dashboard table. */
-export async function listProjectCommentRows(env: Env, projectId: string): Promise<ProjectCommentRow[]> {
+/** Root comments across pages for the dashboard table, with what `userId` has not read. */
+export async function listProjectCommentRows(env: Env, projectId: string, userId: string): Promise<ProjectCommentRow[]> {
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.number, c.page_url, c.page_path, c.author_name, c.body, c.status, c.context, c.created_at,
             c.resolved_at, c.resolved_by, c.resolved_by_guest, c.review_by, c.review_at, ${RESOLVER.replaceAll('comments.', 'c.')},
             c.screenshot_path IS NOT NULL AS has_screenshot,
-            (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = c.id) AS image_count, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
+            (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = c.id AND ci.file_name IS NULL) AS image_count,
+            (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = c.id AND ci.file_name IS NOT NULL) AS file_count, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
             cl.email AS author_email,
-            (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id) AS replies
+            (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id) AS replies,
+            c.author_user_id IS DISTINCT FROM ?2 AND c.created_at > GREATEST(p.reads_since, cr.read_at) AS is_new,
+            (SELECT COUNT(*) FROM comments r
+              WHERE r.parent_id = c.id AND r.author_user_id IS DISTINCT FROM ?2 AND r.created_at > GREATEST(p.reads_since, cr.read_at)) AS new_replies
        FROM comments c
+       JOIN projects p ON p.id = c.project_id
+       LEFT JOIN comment_reads cr ON cr.comment_id = c.id AND cr.reader_id = ?2
        LEFT JOIN users u ON u.id = c.author_user_id
        LEFT JOIN guests g ON g.id = c.author_guest_id
        LEFT JOIN clients cl ON cl.id = g.client_id
-      WHERE c.project_id = ? AND c.parent_id IS NULL
+      WHERE c.project_id = ?1 AND c.parent_id IS NULL
       ORDER BY c.number DESC`,
   )
-    .bind(projectId)
+    .bind(projectId, userId)
     .all<{
       id: string;
       number: number;
@@ -384,10 +444,13 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       created_at: string;
       has_screenshot: boolean;
       image_count: number;
+      file_count: number;
       author_user_id: string | null;
       author_avatar_v: string | null;
       author_email: string | null;
       replies: number;
+      is_new: boolean;
+      new_replies: number;
       resolved_at: string | null;
     } & ResolverColumns>();
   return results.map((r) => {
@@ -409,10 +472,14 @@ export async function listProjectCommentRows(env: Env, projectId: string): Promi
       browser: context?.browser ? browserLabel(context) : null,
       os: context?.os ? osLabel(context) : null,
       device: context ? deviceLabel(context) : null,
+      screen: context ? screenKind(context.deviceType, context.viewport.w) : null,
       replies: r.replies,
       hasScreenshot: r.has_screenshot,
       imageCount: r.image_count,
+      fileCount: r.file_count,
       createdAt: r.created_at,
+      unread: r.is_new || r.new_replies > 0,
+      newReplies: r.is_new ? 0 : r.new_replies,
     };
   });
 }
@@ -428,7 +495,7 @@ export function reopenStatement(env: Env, id: string, keepReview: boolean) {
 const reopenSet = (keepReview: boolean) =>
   `status = 'open', resolved_by = NULL, resolved_by_guest = NULL, resolved_at = NULL${keepReview ? '' : ', review_by = NULL, review_at = NULL'}`;
 
-/** Puts an open thread in review or takes it out. Who did it first stays on record. */
+/** Marks an open thread as in work or takes that back. Who did it first stays on record. */
 export function reviewStatement(env: Env, id: string, userId: string, on: boolean) {
   return on
     ? env.DB.prepare(
@@ -438,7 +505,7 @@ export function reviewStatement(env: Env, id: string, userId: string, on: boolea
 }
 
 /**
- * Dashboard actions on root comments: resolve or reopen, put in review (same effect as in the
+ * Dashboard actions on root comments: resolve or reopen, mark as in work (same effect as in the
  * widget). A fixed number of statements however many comments there are; ids the project does
  * not have are skipped.
  */

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { DEFAULT_FILTERS, isFiltered, listComments, type CommentFilters } from '../src/comment-list';
+import { DEFAULT_FILTERS, isFiltered, listComments, statusOf, type CommentFilters } from '../src/comment-list';
 import type { CommentDTO } from '../src/schemas';
 
 const comment = (number: number, more: Record<string, unknown> = {}) =>
@@ -24,16 +24,24 @@ const all = [
 ];
 const list = (filters: Partial<CommentFilters> = {}, query = '') => listComments(all, { ...DEFAULT_FILTERS, ...filters }, query).map((c) => c.number);
 
-it('lists open comments, the newest first', () => {
-  expect(list()).toEqual([4, 3, 1]);
-  expect(list({ sort: 'oldest' })).toEqual([1, 3, 4]);
+it('lists all comments, the newest first', () => {
+  expect(list()).toEqual([4, 3, 2, 1]);
+  expect(list({ sort: 'oldest' })).toEqual([1, 2, 3, 4]);
   expect(all.map((c) => c.number)).toEqual([1, 2, 3, 4]); // the given list keeps its order
 });
 
-it('adds resolved comments and keeps only threads this person is in', () => {
-  expect(list({ resolved: true })).toEqual([4, 3, 2, 1]);
-  expect(list({ mine: true })).toEqual([4, 3]);
-  expect(list({ mine: true, resolved: true })).toEqual([4, 3, 2]);
+it('keeps to one status, and to threads this person is in', () => {
+  expect(list({ status: 'open' })).toEqual([4, 3, 1]);
+  expect(list({ status: 'resolved' })).toEqual([2]);
+  expect(list({ mine: true })).toEqual([4, 3, 2]);
+  expect(list({ mine: true, status: 'open' })).toEqual([4, 3]);
+});
+
+it('counts a comment in work as neither open nor resolved', () => {
+  const working = comment(5, { inReview: { name: 'Dana', avatar: null, at: '2026-12-05T10:00:00.000Z' } });
+  expect(statusOf(working)).toBe('work');
+  const under = (status: CommentFilters['status']) => listComments([working], { ...DEFAULT_FILTERS, status }, '').length;
+  expect([under('all'), under('open'), under('resolved')]).toEqual([1, 0, 0]);
 });
 
 it('finds every word in the text, replies, people, number and page', () => {
@@ -41,11 +49,13 @@ it('finds every word in the text, replies, people, number and page', () => {
   expect(list({}, ' alex  wrong ')).toEqual([1]);
   expect(list({}, 'dana')).toEqual([3]);
   expect(list({}, '#4')).toEqual([4]);
-  expect(list({}, 'home')).toEqual([3, 1]);
+  expect(list({}, 'home')).toEqual([3, 2, 1]);
   expect(list({}, 'nothing like it')).toEqual([]);
 });
 
 it('tells whether anything differs from the default list', () => {
   expect(isFiltered(DEFAULT_FILTERS)).toBe(false);
   expect(isFiltered({ ...DEFAULT_FILTERS, page: false })).toBe(true);
+  // The tabs say themselves which one is on.
+  expect(isFiltered({ ...DEFAULT_FILTERS, status: 'open' })).toBe(false);
 });

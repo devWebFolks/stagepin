@@ -1,28 +1,31 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { extensionOf } from '@stagepin/shared/attachments';
 import { BRAND } from '@stagepin/shared/brand';
 import { captureAnchor, isRenderedElement, showsSameContent, type Anchor } from '@stagepin/shared/anchor';
 import { DEFAULT_FILTERS, listComments, type CommentFilters } from '@stagepin/shared/comment-list';
+import { breakpointFor } from '@stagepin/shared/context';
 import { watchLive } from '@stagepin/shared/live';
 import { isWebUrl, siteLink } from '@stagepin/shared/links';
 import { pagePathOf, pageQueryOf } from '@stagepin/shared/page';
-import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
+import type { CommentDTO, CommentReplyDTO, ListCommentsResponse, MarkReadInput } from '@stagepin/shared/schemas';
 import { WidgetApiError, type WidgetApi } from './api';
-import { captureViewport } from './auto-capture';
+import { captureContext, captureViewport, loadPageTools, prepareScreenshot } from './auto-capture';
 import { Avatar } from './avatar';
+import type { PageTools } from './capture-page';
 import { Composer } from './composer';
-import { captureContext } from './context';
 import { useDock } from './dock';
 import { saveDraft } from './draft';
 import { closeOnEscape } from './escape';
+import type { Picked } from './files';
 import { inFrame, saveResponsive, takeResponsive, tell, useMessages, type FramedPage, type FrameMessage, type Responsive } from './frame';
-import { useFrameTick, useResolvedAnchors } from './hooks';
-import { prepareScreenshot } from './image';
+import { useFrameTick, useMovingSpots, useResolvedAnchors } from './hooks';
 import { Panel, type CardActions, type PlacementStatus } from './panel';
 import { useLinger } from './motion';
 import { finishHint, hintDone } from './onboarding';
 import { Pin } from './pin';
 import { loadGuestProfile, loadSession, saveGuestProfile, type GuestProfile, type KnownMember, type Session } from './session';
 import { Stage } from './stage';
+import { readStored, writeStored } from './storage';
 import { Thread } from './thread';
 import { DeleteDialog, ProfileDialog, ShareDialog, showShare } from './dialogs';
 import type { ShareProps } from './share-page';
@@ -37,33 +40,15 @@ const MODE_KEY = `${BRAND.slug}:comment-mode`;
 /** Below this width the sidebar is a sheet over the page, so a page change closes it. */
 const SHEET_BREAKPOINT = 480;
 
-function storedMode(): Mode {
-  try {
-    return window.sessionStorage.getItem(MODE_KEY) === '1' ? 'comment' : 'browse';
-  } catch {
-    return 'browse';
-  }
-}
+const storedMode = (): Mode => (readStored('sessionStorage', MODE_KEY) ? 'comment' : 'browse');
 
-export function storeMode(mode: Mode) {
-  try {
-    if (mode === 'comment') window.sessionStorage.setItem(MODE_KEY, '1');
-    else window.sessionStorage.removeItem(MODE_KEY);
-  } catch {
-    // Storage can be blocked; the mode then lasts until the page changes.
-  }
-}
+export const storeMode = (mode: Mode) => writeStored('sessionStorage', MODE_KEY, mode === 'comment' ? '1' : null);
 
 /** An opened sidebar stays open across page changes within the tab, until it is closed. */
 const PANEL_KEY = `${BRAND.slug}:panel`;
 
-function storedPanel(): boolean {
-  try {
-    return window.sessionStorage.getItem(PANEL_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
+/** Hiding the pins of resolved comments is a habit of the person: kept in this browser. */
+const HIDE_RESOLVED_KEY = `${BRAND.slug}:hide-resolved-pins`;
 
 const wideEnoughForSidebar = () => window.innerWidth >= SHEET_BREAKPOINT;
 /** Keep in step with `.panel { width }` in styles.ts. */
@@ -72,7 +57,7 @@ const PANEL_WIDTH = 240;
 const DOCK_BREAKPOINT = 1024;
 const PIN_SIZE = 30;
 /** `x` and `y` are where the click was on the page, so they hold while it scrolls. */
-type Draft = { anchor: Anchor; element: Element; x: number; y: number; key: number };
+type Draft = { anchor: Anchor; element: Element; x: number; y: number; scroll: { x: number; y: number }; key: number };
 type Placement = { status: 'visible'; x: number; y: number } | { status: 'hidden' | 'detached' | 'elsewhere' };
 
 type Props = {
@@ -80,6 +65,8 @@ type Props = {
   host: HTMLElement;
   session: Session;
   initialComments: CommentDTO[];
+  /** Unread threads on the site's other pages. */
+  initialElsewhere: number;
   onSessionChange: (session: Session) => void;
   onSignOut: () => void;
   /** Opens the sign-in window for someone here as a guest who is on the team. */
@@ -103,6 +90,12 @@ function pickElement(host: HTMLElement, x: number, y: number): Element | null {
   return null;
 }
 
+/** The spot that was clicked, in the viewport. */
+function spotOf(anchor: Anchor, element: Element) {
+  const r = element.getBoundingClientRect();
+  return { x: r.left + anchor.offset.x * r.width, y: r.top + anchor.offset.y * r.height };
+}
+
 /**
  * Where a comment's pin tip goes in the viewport: the spot that was clicked, kept as a
  * share of the element's box so it follows the element when the layout changes.
@@ -110,15 +103,15 @@ function pickElement(host: HTMLElement, x: number, y: number): Element | null {
 function place(anchor: Anchor, element: Element | undefined): Placement {
   if (!element) return { status: 'detached' };
   if (!isRenderedElement(element)) return { status: 'hidden' };
-  const r = element.getBoundingClientRect();
-  const x = r.left + anchor.offset.x * r.width;
-  const y = r.top + anchor.offset.y * r.height;
+  const { x, y } = spotOf(anchor, element);
   // The bubble grows up and right from its tip: by the top and right edges of the document
   // it moves just enough to stay whole, as no scrolling would bring the rest into view.
+  // A spot past those edges, as in a slider or a page scrolled by a script, takes its pin along.
+  const width = document.documentElement.clientWidth;
   return {
     status: 'visible',
-    x: Math.min(x, document.documentElement.clientWidth - PIN_SIZE - 4),
-    y: Math.max(y, PIN_SIZE + 2 - window.scrollY),
+    x: x > width ? x : Math.min(x, width - PIN_SIZE - 4),
+    y: y < 0 ? y : Math.max(y, PIN_SIZE + 2 - window.scrollY),
   };
 }
 
@@ -130,6 +123,11 @@ function isAnotherPage(c: CommentDTO, element: Element | undefined): boolean {
   // Missing here: on the plain page too, as far as anyone knows, unless its own page had a query.
   return element ? !showsSameContent(element, c.anchor) : query !== '';
 }
+
+/** When the last message of the thread was written. */
+const newestIn = (c: CommentDTO): string => [c, ...c.replies].reduce((last, m) => (m.createdAt > last ? m.createdAt : last), c.createdAt);
+
+const asRead = (c: CommentDTO): CommentDTO => (c.unread ? { ...c, unread: false, newReplies: 0 } : c);
 
 // ---- list updates shared by "this page" and "all pages" ----
 
@@ -154,10 +152,11 @@ function removeAny(list: CommentDTO[], id: string): CommentDTO[] {
   return list.filter((c) => c.id !== id).map((c) => (c.replies.some((r) => r.id === id) ? { ...c, replies: c.replies.filter((r) => r.id !== id) } : c));
 }
 
-export function App({ api, host, session: initialSession, initialComments, onSessionChange, onSignOut, onSignIn, autoScreenshot }: Props) {
+export function App({ api, host, session: initialSession, initialComments, initialElsewhere, onSessionChange, onSignOut, onSignIn, autoScreenshot }: Props) {
   const [session, setSession] = useState(initialSession);
   const [comments, setComments] = useState(initialComments);
   const [all, setAll] = useState<CommentDTO[] | null>(null);
+  const [elsewhere, setElsewhere] = useState(initialElsewhere);
   const [mode, setMode] = useState<Mode>(storedMode);
   const [hint, setHint] = useState(() => initialSession.kind === 'guest' && !hintDone());
   const hintRef = useRef<HTMLDivElement>(null);
@@ -166,15 +165,10 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [flash, setFlash] = useState<{ el: Element; key: number } | null>(null);
   // Comment mode starts with the bar alone; the sidebar opens from its Comments button.
-  const [panelOpen, setPanelState] = useState(() => !inFrame && storedMode() === 'comment' && wideEnoughForSidebar() && storedPanel());
+  const [panelOpen, setPanelState] = useState(() => !inFrame && storedMode() === 'comment' && wideEnoughForSidebar() && readStored('sessionStorage', PANEL_KEY) !== null);
   const setPanelOpen = (open: boolean) => {
     setPanelState(open);
-    try {
-      if (open) window.sessionStorage.setItem(PANEL_KEY, '1');
-      else window.sessionStorage.removeItem(PANEL_KEY);
-    } catch {
-      // Storage can be blocked; the sidebar then closes with the page.
-    }
+    writeStored('sessionStorage', PANEL_KEY, open ? '1' : null);
   };
   const [dialog, setDialog] = useState<DialogName | null>(null);
   /** A guest gave this email and it is on the team: the dialog asks them to sign in. */
@@ -184,7 +178,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const [removing, setRemoving] = useState<CommentDTO | CommentReplyDTO | null>(null);
   const viewers = useViewers(api, !inFrame);
   const [query, setQuery] = useState('');
-  const [filters, setFilters] = useState<CommentFilters>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<CommentFilters>(() => ({ ...DEFAULT_FILTERS, resolvedPins: !readStored('localStorage', HIDE_RESOLVED_KEY) }));
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Responsive view, see frame.ts. Outside: the open view and what the widget in it reports.
@@ -194,8 +188,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const lastWidth = useRef(responsive?.width ?? 375);
   const frame = useRef<HTMLIFrameElement>(null);
   const other = () => (inFrame ? window.parent : frame.current?.contentWindow);
-  // Inside: the sidebar is outside, and says whether it lists resolved comments.
-  const [resolvedPins, setResolvedPins] = useState(false);
+  // Inside: the sidebar is outside, and says whether resolved comments keep their pins.
+  const [resolvedPins, setResolvedPins] = useState(filters.resolvedPins);
   /** The page being commented on: the one in the frame when there is one. */
   const path = framed?.path ?? pagePathOf(location.pathname);
   const pathRef = useRef(path);
@@ -204,6 +198,12 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   // Asking for the review token that goes into links, see prepareLink.
   const asking = useRef(false);
   const [noLink, setNoLink] = useState(false);
+
+  // Without them (blocked, offline) the pins still stand on their spots, but are never covered.
+  const [tools, setTools] = useState<PageTools | null>(null);
+  useEffect(() => {
+    if (mode === 'comment') loadPageTools().then(setTools, () => undefined);
+  }, [mode]);
 
   useFrameTick();
   const resolved = useResolvedAnchors(comments);
@@ -225,15 +225,30 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           email: session.email ?? remembered?.email ?? '',
         };
 
-  const showResolvedPins = inFrame ? resolvedPins : panelOpen && filters.resolved;
+  const showResolvedPins = inFrame ? resolvedPins : filters.resolvedPins;
   // Outside Comment mode the page is shown clean: no pins, no sidebar, only the switch.
   const commenting = mode === 'comment';
   // With the view open, the comments are in the frame.
   const onPage = commenting && !responsive;
-  const pinned = onPage ? comments.filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId) : [];
+  // Resolved ones first, so that they lie under what is still open.
+  const pinned = onPage
+    ? comments
+        .filter((c) => c.status === 'open' || showResolvedPins || c.id === selectedId)
+        .sort((a, b) => Number(b.status === 'resolved') - Number(a.status === 'resolved'))
+    : [];
   const placements = new Map<string, Placement>(comments.map((c) => [c.id, others.has(c.id) ? { status: 'elsewhere' } : place(c.anchor, resolved.get(c.id)?.element)]));
   // The spot being commented, marked from the click until the comment has its own pin there.
   const draftPin = draft ? place(draft.anchor, draft.element) : null;
+  /** The page has slid over the spot, as over a sticky hero: its pin goes with it. */
+  const covered = (anchor: Anchor, element?: Element) => !!element && !!tools?.isCovered(host, element, spotOf(anchor, element));
+  useMovingSpots(onPage && (pinned.length > 0 || draft !== null), (cover) =>
+    [...pinned.map((c) => ({ anchor: c.anchor, element: resolved.get(c.id)?.element })), ...(draft ? [draft] : [])]
+      .map(({ anchor, element }) => {
+        const p = place(anchor, element);
+        return p.status === 'visible' ? `${p.x.toFixed(1)} ${p.y.toFixed(1)} ${cover && covered(anchor, element)}` : p.status;
+      })
+      .join(),
+  );
   // The thread popover belongs to a comment of this page; the composer takes its place.
   const openComment = draft || responsive ? undefined : comments.find((c) => c.id === selectedId);
   const openPlacement = openComment ? placements.get(openComment.id) : undefined;
@@ -257,10 +272,14 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   const dock = inFrame || responsive ? { left: 0, bottom: 0 } : { left: window.innerWidth >= DOCK_BREAKPOINT ? panelWidth : 0, bottom: commenting ? BAR_HEIGHT : 0 };
   useDock(host, dock.left, dock.bottom);
 
-  const listed = listComments(filters.page ? comments : (all ?? []), filters, query);
+  const listable = filters.page ? comments : (all ?? []);
+  const listed = listComments(listable, filters, query);
+  const countOf = (status: CommentFilters['status']) => listComments(listable, { ...filters, status }, query).length;
+  const hasUnread = elsewhere > 0 || comments.some((c) => c.unread);
   // Only for a card that is still in the list: it may have been resolved away under the pointer.
   const pointedAt = inFrame || (panelOpen && listed.some((c) => c.id === highlighted)) ? highlighted : null;
-  const highlightedEl = pointedAt && !responsive ? resolved.get(pointedAt)?.element : undefined;
+  const pointedEl = pointedAt && !responsive ? resolved.get(pointedAt)?.element : undefined;
+  const highlightedEl = pointedEl && !covered(comments.find((c) => c.id === pointedAt)!.anchor, pointedEl) ? pointedEl : undefined;
 
   const update = (fn: (list: CommentDTO[]) => CommentDTO[]) => {
     setComments(fn);
@@ -268,14 +287,44 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     tell(other(), { type: 'changed' });
   };
 
+  /** Shown as read at once; the other window hears of it when the API has it, or it would ask too early. */
+  const markRead = (input: MarkReadInput) => {
+    const mark = (list: CommentDTO[]) => list.map((c) => ('all' in input || c.id === input.id ? asRead(c) : c));
+    setComments(mark);
+    setAll((prev) => (prev ? mark(prev) : prev));
+    if ('all' in input) setElsewhere(0);
+    // After a failure the next refresh brings the marks back.
+    api.markRead(input).then(() => tell(other(), { type: 'changed' }), () => undefined);
+  };
+  // An open thread is read, and so is what arrives while it is open. An API that knows nothing of it says nothing of it.
+  const reading = openComment?.unread ? openComment : null;
+  useEffect(() => {
+    if (reading) markRead({ id: reading.id, until: newestIn(reading) });
+  }, [reading && reading.id + newestIn(reading)]);
+
   const focusElement = (c: CommentDTO) => {
     // An element that is not rendered right now (an inactive slide or tab, hidden at
     // this breakpoint) still has a place on the page: go to its nearest visible ancestor.
     let el: Element | null = resolved.get(c.id)?.element ?? null;
     while (el && !isRenderedElement(el)) el = el.parentElement;
     if (!el || el === document.body || el === document.documentElement) return;
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    setFlash({ el, key: Date.now() });
+    const at = el;
+    const flashIt = () => setFlash({ el: at, key: Date.now() });
+    const spot = () => spotOf(c.anchor, at);
+    const breakpoint = breakpointFor(window.innerWidth - dock.left);
+    loadPageTools()
+      .then(async (page) => {
+        const seen = () => !page.isCovered(host, at, spot());
+        // Under another section now: marked once the page has got there.
+        const now = seen();
+        if (now) flashIt();
+        await page.reveal(at, spot, seen, c.context?.breakpoint === breakpoint ? c.context.scroll.y : undefined);
+        if (!now) flashIt();
+      })
+      .catch(() => {
+        at.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        flashIt();
+      });
   };
 
   const openThread = (c: CommentDTO) => {
@@ -319,8 +368,9 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     requestAnimationFrame(() => focusElement(target));
   }, []);
 
-  // Esc leaves the composer first, then Comment mode. The listener only exists in Comment mode.
-  useEffect(() => {
+  // Esc leaves the composer first, then Comment mode. The listener only exists in Comment mode,
+  // and is in place before the next key press, or an Esc right after the composer opens is lost.
+  useLayoutEffect(() => {
     if (mode !== 'comment') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -339,11 +389,13 @@ export function App({ api, host, session: initialSession, initialComments, onSes
       // The sidebar, a thread and the lightbox close themselves on Esc.
       if (e.composedPath().includes(host)) return;
       e.preventDefault();
+      // A thread that has lost the focus, as after a press on one of its buttons, still goes first.
+      if (openComment) return setSelectedId(null);
       switchMode('browse');
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [mode, draft, hint, dialog, removing]);
+  }, [mode, draft, hint, dialog, removing, openComment?.id]);
 
   // C turns Comment mode on and off, as in Figma, unless someone is typing. Read through
   // a ref, so quick presses always act on the mode that is on screen.
@@ -472,11 +524,13 @@ export function App({ api, host, session: initialSession, initialComments, onSes
   refresh.current = async () => {
     const path = pathRef.current;
     const before = api.writes;
-    const { comments: fresh } = await (listsAll ? api.listAll() : api.listComments(path));
+    const answer: ListCommentsResponse = await (listsAll ? api.listAll() : api.listComments(path));
+    const fresh = answer.comments;
     // A change made here meanwhile may be newer than this answer; the page may be another one.
     if (api.writes !== before || pathRef.current !== path) return;
     setComments((prev) => keepIfSame(prev, listsAll ? fresh.filter((c) => c.pagePath === path) : fresh));
     if (listsAll) setAll((prev) => keepIfSame(prev, fresh));
+    setElsewhere(listsAll ? fresh.filter((c) => c.unread && c.pagePath !== path).length : (answer.unreadElsewhere ?? 0));
   };
   const justLoaded = useRef(true);
   useEffect(() => {
@@ -599,20 +653,22 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     }
   };
 
-  // Posting again after an error does not send the images twice.
+  // Posting again after an error does not send the files twice.
   const uploaded = useRef(new WeakMap<Blob, string>());
-  const uploadOnce = async (image: Blob): Promise<string> => {
-    const known = uploaded.current.get(image);
+  const uploadOnce = async ({ blob, name }: Picked): Promise<string> => {
+    const known = uploaded.current.get(blob);
     if (known) return known;
-    const { screenshotPath } = await api.upload(await prepareScreenshot(image));
-    uploaded.current.set(image, screenshotPath);
+    const { screenshotPath } = await api.upload(blob, name && extensionOf(name));
+    uploaded.current.set(blob, screenshotPath);
     return screenshotPath;
   };
 
-  /** What was written, as the API takes it: the images uploaded, nothing empty sent along. */
-  const ready = async ({ body, images, mentions }: Written) => {
-    const imagePaths = await Promise.all(images.map(uploadOnce));
-    return { body, ...(imagePaths.length > 0 ? { imagePaths } : {}), ...(mentions.length > 0 ? { mentions } : {}) };
+  /** What was written, as the API takes it: the images and files uploaded, nothing empty sent along. */
+  const ready = async ({ body, files: picked, mentions }: Written) => {
+    const sent = await Promise.all(picked.map(async (file) => ({ path: await uploadOnce(file), name: file.name })));
+    const imagePaths = sent.flatMap(({ path, name }) => (name === undefined ? [path] : []));
+    const files = sent.flatMap(({ path, name }) => (name === undefined ? [] : [{ path, name }]));
+    return { body, ...(imagePaths.length > 0 ? { imagePaths } : {}), ...(files.length > 0 ? { files } : {}), ...(mentions.length > 0 ? { mentions } : {}) };
   };
 
   const loadPeople = async () => (await api.people()).people;
@@ -633,7 +689,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     setStatus: async (c, status) => {
       const res = await api.updateComment(c.id, { status });
       if ('comment' in res) update((list) => replaceRoot(list, res.comment));
-      // Like Figma: a resolved comment leaves the canvas, so its popover closes.
+      // Like Figma: nothing is left to do in the thread, so it closes.
       if (status !== 'resolved' || c.id !== selectedId) return;
       setSelectedId(null);
       if (responsive) tell(other(), { type: 'select', id: null });
@@ -650,10 +706,14 @@ export function App({ api, host, session: initialSession, initialComments, onSes
     remove: setRemoving,
     reply: async (c, written, profile) => {
       await ensureProfile(profile);
-      const { reply } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, context: captureContext(dock.left), ...(await ready(written)) });
-      update((list) => upsertReply(list, reply));
+      const { reply, reopened } = await api.reply({ parentId: c.id, pageUrl: c.pageUrl, context: await captureContext(dock.left), ...(await ready(written)) });
+      update((list) => {
+        const next = upsertReply(list, reply);
+        return reopened ? next.map((x) => (x.id === c.id ? { ...x, status: 'open', resolvedAt: null, resolvedBy: null } : x)) : next;
+      });
     },
     loadImage,
+    loadFile: (id, path) => api.image(id, path),
     prepareLink,
     linkTo: (c) => {
       const url = c.pageUrl + pinHash(c.number);
@@ -705,6 +765,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
               element: el,
               x: e.clientX + window.scrollX,
               y: e.clientY + window.scrollY,
+              scroll: { x: Math.round(window.scrollX), y: Math.round(window.scrollY) },
               key: Date.now(),
             });
           }}
@@ -725,13 +786,14 @@ export function App({ api, host, session: initialSession, initialComments, onSes
               comment={c}
               x={p.x}
               y={p.y}
+              covered={covered(c.anchor, resolved.get(c.id)?.element)}
               selected={c.id === selectedId}
               onToggle={() => setSelectedId(c.id === selectedId ? null : c.id)}
             />
           );
         })}
         {draft && draftPin?.status === 'visible' && (
-          <span key={draft.key} class="pin draft" aria-hidden="true" style={{ translate: `${draftPin.x}px ${draftPin.y}px` }} />
+          <span key={draft.key} class={`pin draft${covered(draft.anchor, draft.element) ? ' covered' : ''}`} aria-hidden="true" style={{ translate: `${draftPin.x}px ${draftPin.y}px` }} />
         )}
       </div>
 
@@ -743,7 +805,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
 
       {draft && (
         <Composer
-          draft={{ key: draft.key, x: draft.x - window.scrollX, y: draft.y - window.scrollY }}
+          // Beside the element where it is now; where the click was, if the page has removed it.
+          draft={{
+            key: draft.key,
+            ...(draftPin?.status === 'visible' ? spotOf(draft.anchor, draft.element) : { x: draft.x - window.scrollX, y: draft.y - window.scrollY }),
+          }}
           host={host}
           leftEdge={panelWidth}
           needsProfile={needsProfile}
@@ -760,10 +826,12 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           onSubmit={async ({ profile, ...written }) => {
             await ensureProfile(profile);
             const shot = autoScreenshot ? takeShot(draft) : null;
+            const context = await captureContext(dock.left);
             const { comment } = await api.createComment({
               pageUrl: currentPageUrl(),
               anchor: draft.anchor,
-              context: captureContext(dock.left),
+              // The page may have been scrolled while the comment was being written.
+              context: context && { ...context, scroll: draft.scroll },
               ...(await ready(written)),
             });
             if (shot) void attachShot(comment.id, shot);
@@ -779,7 +847,8 @@ export function App({ api, host, session: initialSession, initialComments, onSes
         <Panel
           leaving={!panelOpen}
           comments={listed}
-          total={(filters.page ? comments : (all ?? [])).length}
+          counts={{ all: countOf('all'), open: countOf('open'), resolved: countOf('resolved') }}
+          unreadElsewhere={elsewhere}
           query={query}
           filters={filters}
           selectedId={selectedId}
@@ -787,7 +856,11 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           actions={actions}
           loading={!filters.page && all === null}
           onQuery={setQuery}
-          onFilters={setFilters}
+          onFilters={(next) => {
+            setFilters(next);
+            writeStored('localStorage', HIDE_RESOLVED_KEY, next.resolvedPins ? null : '1');
+          }}
+          onReadAll={hasUnread ? () => markRead({ all: true }) : null}
           onClose={() => setPanelOpen(false)}
         />
       )}
@@ -816,6 +889,7 @@ export function App({ api, host, session: initialSession, initialComments, onSes
           commentsRef={commentsButton}
           commenting={commenting}
           panelOpen={panelOpen}
+          unread={hasUnread}
           responsive={responsive !== null}
           viewers={viewers}
           account={account}

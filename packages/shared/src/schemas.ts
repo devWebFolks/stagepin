@@ -1,6 +1,7 @@
 import { z } from 'zod';
 // By package name: the test server runs this file as it is, and Node needs a full path otherwise.
-import { MAX_IMAGES } from '@stagepin/shared/attachments';
+import { extensionOf, isFileType, MAX_ATTACHMENTS, type FileDTO } from '@stagepin/shared/attachments';
+import { MAX_IMAGE_LINKS } from '@stagepin/shared/image-links';
 import { MAX_MENTIONS } from '@stagepin/shared/mentions';
 import { normalizeHost, splitSite, type SiteOrigins } from '@stagepin/shared/site';
 import type { Anchor } from './anchor/types';
@@ -119,14 +120,18 @@ export const ListCommentsQuerySchema = z.object({
 /** R2 object key returned by POST /uploads: `<projectId>/<uuid>.<ext>`. */
 export const SCREENSHOT_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(png|jpg|webp)$/;
 export const SCREENSHOT_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' } as const;
-export const SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;
+/** The same for a file: its ending is one of those `isFileType` knows. */
+const FILE_PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.[a-z0-9]+$/;
 export type UploadResponse = { screenshotPath: string };
+
+/** The pictures to give links for, by the paths of their own routes. */
+export const ImageLinksRequestSchema = z.object({ paths: z.array(z.string().max(200)).min(1).max(MAX_IMAGE_LINKS) });
 
 export const UpdateCommentSchema = z
   .object({
     body: z.string().trim().min(1).max(5000).optional(),
     status: z.enum(['open', 'resolved']).optional(),
-    /** Members only: marks an open thread as done and waiting for the client's check. */
+    /** Members only: marks an open thread as in work. */
     inReview: z.boolean().optional(),
     // Attaches a screenshot after creation (the automatic screenshot shows the comment's
     // own numbered pin, and the number only exists once the comment does).
@@ -134,6 +139,18 @@ export const UpdateCommentSchema = z
   })
   .refine((v) => v.body !== undefined || v.status !== undefined || v.inReview !== undefined || v.screenshotPath !== undefined, {
     message: 'Nothing to update',
+  });
+
+/** An uploaded file and the name to save it under. */
+const NewFileSchema = z
+  .object({
+    path: z.string().regex(FILE_PATH),
+    // Nothing that acts on a disk or turns the name around on screen.
+    name: z.string().max(255).transform((name) => name.replace(/[\p{Cc}\p{Cf}\\/:*?"<>|]/gu, '_').trim()),
+  })
+  .refine(({ path, name }) => isFileType(extensionOf(path)) && extensionOf(name) === extensionOf(path), {
+    message: 'The name does not fit the file',
+    path: ['name'],
   });
 
 export const CreateCommentSchema = z
@@ -146,14 +163,20 @@ export const CreateCommentSchema = z
     context: ContextSchema.optional(),
     screenshotPath: z.string().regex(SCREENSHOT_PATH).optional(),
     /** Images the author added. */
-    imagePaths: z.array(z.string().regex(SCREENSHOT_PATH)).max(MAX_IMAGES, `A comment can have up to ${MAX_IMAGES} images`).optional(),
+    imagePaths: z.array(z.string().regex(SCREENSHOT_PATH)).max(MAX_ATTACHMENTS, `A comment can have up to ${MAX_ATTACHMENTS} files`).optional(),
+    /** Files the author added, shown by their names. They count with the images. */
+    files: z.array(NewFileSchema).max(MAX_ATTACHMENTS, `A comment can have up to ${MAX_ATTACHMENTS} files`).optional(),
     /** Ids from GET /people of those pinged with "@Name" in the body. */
     mentions: z.array(z.uuid()).max(MAX_MENTIONS, `A comment can mention up to ${MAX_MENTIONS} people`).optional(),
   })
   .refine((v) => {
-    const paths = [...(v.imagePaths ?? []), ...(v.screenshotPath ? [v.screenshotPath] : [])];
+    const paths = [...(v.imagePaths ?? []), ...(v.files ?? []).map((f) => f.path), ...(v.screenshotPath ? [v.screenshotPath] : [])];
     return new Set(paths).size === paths.length;
-  }, { message: 'Each image can be attached once', path: ['imagePaths'] })
+  }, { message: 'Each file can be attached once', path: ['imagePaths'] })
+  .refine((v) => (v.imagePaths?.length ?? 0) + (v.files?.length ?? 0) <= MAX_ATTACHMENTS, {
+    message: `A comment can have up to ${MAX_ATTACHMENTS} files`,
+    path: ['files'],
+  })
   .refine((v) => (v.parentId ? v.anchor === undefined : v.anchor !== undefined), {
     message: 'Root comments need an anchor; replies must not have one',
     path: ['anchor'],
@@ -179,6 +202,7 @@ export type CommentReplyDTO = {
   body: string;
   /** Images the author added and people they mentioned. Absent from an older API. */
   imageCount?: number;
+  files?: FileDTO[];
   mentions?: MentionDTO[];
   createdAt: string;
   /** True when the caller wrote it. */
@@ -191,7 +215,7 @@ export type ResolvedByDTO = {
   avatar: string | null;
 };
 
-/** The member who marked an open thread as in review, and when. */
+/** The member who marked an open thread as in work, and when. People see "In work"; the API's name for it is older. */
 export type InReviewDTO = ResolvedByDTO & { at: string };
 
 export type CommentDTO = {
@@ -208,25 +232,35 @@ export type CommentDTO = {
   resolvedAt: string | null;
   /** Who resolved it; null while open, or for threads resolved before this was recorded. */
   resolvedBy: ResolvedByDTO | null;
-  /** Set while an open thread waits for the client's check; absent from an older API. */
+  /** Set while the team works on an open thread; absent from an older API. */
   inReview?: InReviewDTO | null;
   anchor: Anchor;
   context: Context | null;
   hasScreenshot: boolean;
   /** Images the reviewer added, without the automatic screenshot. Absent from an older API. */
   imageCount?: number;
+  files?: FileDTO[];
   mentions?: MentionDTO[];
   createdAt: string;
   mine: boolean;
+  /** Someone else wrote in the thread since the caller last opened it. Absent from an older API. */
+  unread?: boolean;
+  /** How many replies that is, once the comment itself has been read. */
+  newReplies?: number;
   replies: CommentReplyDTO[];
 };
 
-export type ListCommentsResponse = { comments: CommentDTO[] };
+/** `unreadElsewhere`: unread threads on the site's other pages. Absent from an older API. */
+export type ListCommentsResponse = { comments: CommentDTO[]; unreadElsewhere?: number };
+/** Marks one thread as read up to its message from `until`, or every thread of the site as it is now. */
+export const MarkReadSchema = z.union([z.object({ id: z.uuid(), until: z.iso.datetime() }), z.object({ all: z.literal(true) })]);
+export type MarkReadInput = z.infer<typeof MarkReadSchema>;
 export type PageCount = { pagePath: string; pageUrl: string; open: number; total: number };
 /** `path` omitted: counts per page plus every root comment across pages. */
 export type ListPagesResponse = { pages: PageCount[]; comments: CommentDTO[] };
 export type CreateCommentResponse = { comment: CommentDTO };
-export type CreateReplyResponse = { reply: CommentReplyDTO };
+/** `reopened`: a guest's reply has opened the resolved thread again. Absent from an older API. */
+export type CreateReplyResponse = { reply: CommentReplyDTO; reopened?: boolean };
 export type UpdateCommentResponse = { comment: CommentDTO } | { reply: CommentReplyDTO };
 
 // ---- Sessions (M1) ----
@@ -382,6 +416,11 @@ export const UpdateProjectSchema = z
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'Nothing to update' });
 
+/** A site nobody has used for this long goes to the archive by itself. */
+export const AUTO_ARCHIVE_DAYS = 30;
+/** An archived site is deleted after this long, with its comments and files. */
+export const ARCHIVE_KEPT_DAYS = 90;
+
 export type ProjectDTO = {
   id: string;
   name: string;
@@ -390,23 +429,22 @@ export type ProjectDTO = {
   /** Where a host opens when that is not https on the usual port, for siteAddress(). Absent from an older API. */
   origins?: SiteOrigins;
   archivedAt: string | null;
+  /** Archived by the daily job, not by the owner. Absent from an older API. */
+  autoArchived?: boolean;
   /** Comments get a screenshot of the reviewer's screen. Absent from an older API, where it is on. */
   autoScreenshot?: boolean;
   openComments: number;
+  /** Threads with something the caller has not read. Absent from an older API. */
+  unread?: number;
   /** When the widget last started on a staging host; null until it is installed. */
   widgetSeenAt: string | null;
   /** Newest comment or reply by anyone, and by a guest. */
   lastCommentAt: string | null;
   lastGuestCommentAt: string | null;
-  /**
-   * The comment whose screenshot stands for the site: the newest, one from a wide screen
-   * first. Null when no comment has one, absent from an older API.
-   */
-  previewCommentId?: string | null;
-  /** The site's own sharing picture (og:image), read when the install is checked. */
+  /** The site's own sharing picture (og:image), read when the install is checked or the widget first runs. */
   previewImageUrl?: string | null;
-  /** A screenshot the widget took when it first started on the site; load it from /projects/:id/preview. */
-  hasPreviewShot?: boolean;
+  /** Names the one screenshot the widget took of the top of the home page; load it from /projects/:id/preview/:shot. */
+  previewShot?: string | null;
   /** The review token of the site's one link, for siteLink(). Null while archived or without an address. */
   linkToken?: string | null;
   createdAt: string;
@@ -502,15 +540,22 @@ export type ProjectCommentRow = {
   browser: string | null;
   os: string | null;
   device: string | null;
+  /** The kind of screen the comment is about, for the icon. Absent from an older API. */
+  screen?: 'desktop' | 'tablet' | 'mobile' | null;
   replies: number;
   hasScreenshot: boolean;
   /** Images the reviewer added, without the automatic screenshot. Absent from an older API. */
   imageCount?: number;
+  /** Other files the reviewer added. Absent from an older API. */
+  fileCount?: number;
   createdAt: string;
+  /** As in CommentDTO. Absent from an older API. */
+  unread?: boolean;
+  newReplies?: number;
 };
 /** Dashboard: one thread with its replies, for the comment sheet. */
 export type ProjectThreadResponse = { comment: CommentDTO };
-/** Dashboard: resolve or reopen a root comment, or mark it as in review. */
+/** Dashboard: resolve or reopen a root comment, or mark it as in work. */
 export const UpdateProjectCommentSchema = z
   .object({ status: z.enum(['open', 'resolved']).optional(), inReview: z.boolean().optional() })
   .refine((v) => v.status !== undefined || v.inReview !== undefined, { message: 'Nothing to update' });
@@ -526,6 +571,12 @@ export const UpdateProjectCommentsSchema = z
 /** Dashboard: root comments to delete for good, with their replies. */
 export const DeleteProjectCommentsSchema = z.object({ ids: CommentIdsSchema });
 export type UpdateProjectCommentInput = z.infer<typeof UpdateProjectCommentSchema>;
+
+/** Dashboard: root comments to hand to an AI agent as one text. */
+export const ExportCommentsSchema = z.object({ ids: z.array(z.uuid()).min(1).max(500, 'Up to 500 comments fit in one text. Pick a page first.') });
+export type ExportCommentsResponse = { markdown: string; count: number };
+/** The caller's key that connects an AI agent to the site. */
+export type AgentKeyResponse = { key: string; lastUsedAt: string | null };
 
 export type ProjectCommentsResponse = { comments: ProjectCommentRow[] };
 
@@ -571,15 +622,15 @@ export type ProjectMemberDTO = {
   me: boolean;
 };
 
-/** With an email the invite is sent there; without one it is a link to pass on by hand. */
+/** An invite is sent to one address, and only the account with that address can accept it. */
 export const CreateInviteSchema = z.object({
-  email: z.string().trim().toLowerCase().max(320).pipe(z.email('Enter a valid email')).optional(),
+  email: z.string().trim().toLowerCase().max(320).pipe(z.email('Enter a valid email')),
 });
 
 export type ProjectInviteDTO = {
   id: string;
-  /** Who it was sent to; null for a link made by hand. Absent from an older API. */
-  email?: string | null;
+  /** Who it was sent to, the only one who can use it. */
+  email: string;
   /** The link to send; it works once. Null in the widget's lists, where the staging site could read it. */
   url: string | null;
   createdAt: string;
@@ -587,13 +638,22 @@ export type ProjectInviteDTO = {
 };
 
 /** Invites not used yet: all of them for the owner, the ones they sent for a member. */
-export type ProjectTeamResponse = { members: ProjectMemberDTO[]; invites: ProjectInviteDTO[] };
+export type ProjectTeamResponse = {
+  members: ProjectMemberDTO[];
+  invites: ProjectInviteDTO[];
+  /** People from the caller's own other sites who are not on this one. Absent in the widget. */
+  suggestions?: { name: string; email: string }[];
+};
 /** `emailed` is false when the mail could not be sent, so the link has to be passed on by hand. */
 export type CreateInviteResponse = { invite: ProjectInviteDTO; team: ProjectTeamResponse; emailed: boolean };
 
 /** What the invite page shows before joining. */
 export type InvitePreviewResponse = {
   projectName: string;
+  /** Whose invite it is, partly hidden: whoever reads it may be a stranger. */
+  email: string;
+  /** Whether the signed-in account is the invited one; null when signed out. */
+  forMe: boolean | null;
   inviterName: string;
   inviterAvatar: string | null;
   status: 'valid' | 'expired' | 'used' | 'revoked';

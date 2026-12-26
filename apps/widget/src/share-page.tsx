@@ -2,7 +2,9 @@
 // Loaded when the bar with its Share button appears, so the main bundle does not carry it.
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { CreateInviteResponse, ProjectTeamResponse, ViewerDTO } from '@stagepin/shared/schemas';
+import { BRAND } from '@stagepin/shared/brand';
+import { looksLikeEmail, splitEmails } from '@stagepin/shared/emails';
+import type { ProjectTeamResponse, ViewerDTO } from '@stagepin/shared/schemas';
 import { Avatar, ViewerAvatar, viewerName } from './avatar';
 import { errorMessage, exactTime, relativeTime } from './util';
 
@@ -22,54 +24,76 @@ export type ShareProps = {
 export type RenderShare = (box: HTMLElement | null, props: ShareProps) => void;
 
 const CSS = `
-.copy-row { display: flex; gap: 8px; margin-top: 4px; }
-.copy-row input { flex: 1; min-width: 0; margin-top: 0 !important; text-overflow: ellipsis; }
-.people { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.people li { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.person { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
-.person .author { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.person .time { font-size: 12px; }
-.modal p.access { margin: 0 0 8px; }
-.team-list { display: flex; flex-direction: column; gap: 12px; max-height: 208px; overflow-y: auto; margin: 16px 0 0; padding: 0; list-style: none; }
-.team-list li { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.team-list .avatar { flex: none; }
-.team-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.team-list .person { flex: 1; }
-.team-list .time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tag { flex: none; padding: 1px 8px; border-radius: 999px; background: #f3f4f6; color: #374151; font-size: 12px; line-height: 18px; }
-.tag.owner { background: var(--accent-soft); color: var(--accent); }
-.modal p.sent { margin: 0 0 8px; font-size: 13px; }
+/* In the dialog's header, left of its close button. */
+.modal { position: relative; }
+.copy-link { position: absolute; top: 4px; right: 48px; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--accent); font: inherit; font-size: 14px; font-weight: 500; }
+.copy-link:hover:not(:disabled) { background: var(--accent-soft); }
+.copy-link:disabled { opacity: 0.5; cursor: default; }
+.modal .by-hand { margin: 0 0 16px; }
+.by-hand input { text-overflow: ellipsis; }
+.invite { display: flex; gap: 8px; }
+.modal .invite .field { flex: 1; min-width: 0; margin: 0; }
+.modal .invite input { margin-top: 0; }
+.modal .access-title { margin: 16px 0 4px; }
+.access { max-height: 220px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.access li { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.access .avatar, .access .globe { flex: none; width: 28px; height: 28px; }
+.access .globe { padding: 4px; box-sizing: border-box; }
+.access .pending { opacity: 0.5; }
+.access .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.access .role { flex: none; }
+.modal .guests { margin: 12px 0 4px; }
 `;
 
-type CopyRowProps = { label: string; value: string | null; action: string; primary?: boolean; placeholder?: string };
-
-/** A link to take along: the field selects itself, the button copies. */
-function CopyRow({ label, value, action, primary = false, placeholder = '' }: CopyRowProps) {
-  const input = useRef<HTMLInputElement>(null);
+/** Takes the link along. Without access to the clipboard the link appears, selected, to copy by hand. */
+function CopyLink({ link }: { link: string | null }) {
   const [copied, setCopied] = useState<string | null>(null);
-  const done = value !== null && copied === value;
+  const [byHand, setByHand] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const done = link !== null && copied === link;
+  useEffect(() => {
+    if (byHand) input.current?.focus();
+  }, [byHand]);
   const copy = async () => {
-    if (!value) return;
+    if (!link) return;
     try {
-      await navigator.clipboard.writeText(value);
-      setCopied(value);
+      await navigator.clipboard.writeText(link);
+      setCopied(link);
+      setByHand(false);
     } catch {
-      // No clipboard access on this site: leave the link selected for Ctrl/Cmd+C.
+      setByHand(true);
       input.current?.select();
     }
   };
   return (
-    <div class="field copy-row">
-      <input ref={input} type="text" readOnly aria-label={label} value={value ?? ''} placeholder={placeholder} onFocus={(e) => e.currentTarget.select()} />
-      <button type="button" class={primary ? 'btn primary' : 'btn'} disabled={!value} onClick={copy}>
-        {done ? 'Copied' : action}
+    <>
+      <button type="button" class="copy-link" disabled={!link} onClick={copy}>
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          {done ? (
+            <path d="M20 6 9 17l-5-5" />
+          ) : (
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          )}
+        </svg>
+        {done ? 'Copied' : 'Copy link'}
       </button>
       <span class="visually-hidden" role="status">
         {done ? 'Link copied' : ''}
       </span>
-    </div>
+      {byHand && (
+        <label class="field by-hand">
+          Copy this link by hand
+          <input ref={input} type="text" readOnly value={link ?? ''} onFocus={(e) => e.currentTarget.select()} />
+        </label>
+      )}
+    </>
   );
 }
+
+/** The most that the window to confirm takes at once. */
+const MAX_EMAILS = 10;
+
+const seen = (v: ViewerDTO) => (v.online ? 'here now' : relativeTime(v.seenAt));
 
 /** The team as last seen, so that the dialog opens with it. */
 let known: { who: string; team: ProjectTeamResponse } | null = null;
@@ -77,13 +101,10 @@ let loading: { who: string; team: Promise<ProjectTeamResponse> } | null = null;
 
 function loadTeam(ask: Ask, who: string): Promise<ProjectTeamResponse> {
   if (loading?.who === who) return loading.team;
-  const before = known;
   const request = {
     who,
     team: ask<ProjectTeamResponse>('GET', '/team')
       .then((team) => {
-        // An invite sent meanwhile brought a newer list.
-        if (known !== before && known?.who === who) return known.team;
         known = { who, team };
         return team;
       })
@@ -95,151 +116,175 @@ function loadTeam(ask: Ask, who: string): Promise<ProjectTeamResponse> {
   return request.team;
 }
 
-/** Invites by email, and the people on the project. */
-function Team({ ask, who }: { ask: Ask; who: string }) {
-  const [team, setTeam] = useState(known?.who === who ? known.team : null);
-  const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
+/**
+ * Opens the small dashboard window that sends the invites once the person agrees there. The
+ * widget cannot send them itself: this site's scripts can read its token.
+ */
+function openConfirm(token: string, emails: string[]): Window | null {
+  const { pid } = JSON.parse(atob((token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/'))) as { pid: string };
+  const query = new URLSearchParams({ project: pid, emails: emails.join(',') });
+  return window.open(`${__DASHBOARD_URL__.replace(/\/$/, '')}/confirm-invite?${query}`, `${BRAND.slug}-invite`, 'popup,width=480,height=560');
+}
+
+/** Emails of people to add to the team, as in the dashboard. `onInvited` follows once some were sent. */
+function Invite({ who, onInvited }: { who: string; onInvited: () => void }) {
+  const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
-  /** The last invite; with a link when the mail did not go out. */
-  const [sent, setSent] = useState<{ email: string; url: string | null } | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const popup = useRef<Window | null>(null);
+  const emails = splitEmails(text);
 
   useEffect(() => {
-    // Someone may have joined since: checked behind the list that is already there.
-    loadTeam(ask, who)
-      .then(setTeam)
-      .catch((err) => team || setError(errorMessage(err, 'Could not load the team')));
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== new URL(__DASHBOARD_URL__).origin || event.source !== popup.current) return;
+      const data = event.data as { type?: unknown; left?: unknown } | null;
+      if (data?.type !== `${BRAND.slug}:invited`) return;
+      // What did not go through stays in the field.
+      setText(Array.isArray(data.left) ? data.left.join(', ') : '');
+      onInvited();
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
   }, []);
 
-  const invite = async (e: Event) => {
+  const submit = (e: Event) => {
     e.preventDefault();
-    const to = email.trim();
-    if (busy || !to) return;
-    setBusy(true);
-    setError(null);
-    setSent(null);
-    try {
-      const res = await ask<CreateInviteResponse>('POST', '/team/invites', { email: to });
-      known = { who, team: res.team };
-      setTeam(res.team);
-      setSent({ email: to, url: res.emailed ? null : res.invite.url });
-      setEmail('');
-    } catch (err) {
-      setError(errorMessage(err, 'Could not send the invite. Try again.'));
-      input.current?.focus();
-    } finally {
-      setBusy(false);
-    }
+    if (emails.length === 0) return;
+    const wrong = emails.find((email) => !looksLikeEmail(email));
+    if (wrong) return setError(`“${wrong}” is not a valid email`);
+    if (emails.length > MAX_EMAILS) return setError(`Invite up to ${MAX_EMAILS} people at once`);
+    popup.current = openConfirm(who, emails);
+    setError(popup.current ? null : 'Allow pop-ups for this site to invite people.');
   };
 
   return (
-    <>
-      <form onSubmit={invite}>
-        <label class="field">
-          Invite to the team
-          <span class="copy-row">
-            <input
-              ref={input}
-              type="email"
-              required
-              autocomplete="off"
-              maxLength={320}
-              placeholder="name@company.com"
-              value={email}
-              onInput={(e) => setEmail(e.currentTarget.value)}
-            />
-            <button type="submit" class="btn primary" disabled={busy || !email.trim()}>
-              {busy ? 'Inviting…' : 'Invite'}
-            </button>
-          </span>
-        </label>
-      </form>
+    <form onSubmit={submit} noValidate>
+      <div class="invite">
+        <div class="field">
+          <input
+            type="text"
+            inputMode="email"
+            autoComplete="off"
+            aria-label="Emails to invite"
+            placeholder="Add emails to invite"
+            value={text}
+            onInput={(e) => setText(e.currentTarget.value)}
+          />
+        </div>
+        <button type="submit" class="btn primary" disabled={emails.length === 0}>
+          Invite
+        </button>
+      </div>
       {error && (
         <p class="error" role="alert">
           {error}
         </p>
       )}
-      <div role="status">
-        {sent && (
-          <p class="sent">
-            {sent.url ? `The email to ${sent.email} did not go out. Send them this link yourself. It works once, for 7 days.` : `Invite sent to ${sent.email}`}
-          </p>
-        )}
-      </div>
-      {sent?.url && <CopyRow label="Invite link" value={sent.url} action="Copy invite" />}
-      {team && (
-        <ul class="team-list" aria-label="Team" tabIndex={0}>
-          {team.members.map((m) => (
-            <li key={m.userId}>
-              <Avatar name={m.name} src={m.avatarUrl} />
-              <span class="person">
-                <span class="team-name">
-                  <span class="author">{m.name}</span>
-                  {m.me && <span class="tag">You</span>}
-                  {m.role === 'owner' && <span class="tag owner">Owner</span>}
-                </span>
-                <span class="time">{m.email}</span>
+    </form>
+  );
+}
+
+const AnyoneRow = () => (
+  <li>
+    <svg class="globe" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20" />
+    </svg>
+    <span class="name">Anyone with the link</span>
+    <span class="role muted">can comment</span>
+  </li>
+);
+
+/** Who can open the site's comments, as in the dashboard's Share, and the way to invite more. */
+function Access({ ask, who, viewers }: { ask: Ask; who: string; viewers: ViewerDTO[] }) {
+  const [team, setTeam] = useState(known?.who === who ? known.team : null);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = () =>
+    loadTeam(ask, who)
+      .then(setTeam)
+      .catch((err) => team || setError(errorMessage(err, 'Could not load the team')));
+  useEffect(() => {
+    // Someone may have joined since: checked behind the list that is already there.
+    void refresh();
+  }, []);
+
+  return (
+    <>
+      <Invite who={who} onInvited={refresh} />
+      <h3 class="access-title">Who has access</h3>
+      <ul class="access" aria-label="Who has access" tabIndex={0}>
+        <AnyoneRow />
+        {team?.members.map((m) => {
+          const viewer = viewers.find((v) => v.id === m.userId);
+          return (
+            <li key={m.userId} title={viewer ? `${m.email}, ${seen(viewer)}` : m.email}>
+              {viewer ? <ViewerAvatar viewer={viewer} /> : <Avatar name={m.name} src={m.avatarUrl} />}
+              <span class="name">
+                {m.name}
+                {m.me && <span class="muted"> (you)</span>}
               </span>
+              <span class="role muted">{m.role}</span>
             </li>
-          ))}
-          {team.invites.map((i) => (
-            <li key={i.id}>
-              <Avatar name={i.email ?? ''} />
-              <span class="person">
-                <span class="team-name">
-                  <span class="author">{i.email}</span>
-                  <span class="tag">Invited</span>
-                </span>
-                <span class="time">Has not joined yet</span>
-              </span>
-            </li>
-          ))}
-        </ul>
+          );
+        })}
+        {team?.invites.map((i) => (
+          <li key={i.id}>
+            <span class="pending">
+              <Avatar name={i.email} />
+            </span>
+            <span class="name" title={i.email}>
+              {i.email}
+            </span>
+            <span class="role muted">invited</span>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p class="error" role="alert">
+          {error}
+        </p>
       )}
     </>
   );
 }
 
-/** The link that lets a client comment, and who has opened the site so far. */
+/** The link that lets a guest comment, who has access, and who has opened the site so far. */
 function Share({ ask, who, link, failed, viewers }: ShareProps) {
+  // The team is in the list of access already; a client sees everyone in one list.
+  const visitors = ask ? viewers.filter((v) => !v.isMember) : viewers;
   return (
     <>
-      {ask && (
-        <>
-          <Team ask={ask} who={who} />
-          <h3>Link to the site</h3>
-        </>
-      )}
       {__EXTENSION__ ? (
         // Without the head script the link opens a site with no widget on it.
-        <p class="access">This site has no script, so only your team sees comments here, each with the extension. Add the script to share a link with anyone.</p>
+        <p>Comments here show only to your team, each with the extension. To share a link with anyone, add the code to the site.</p>
       ) : (
-        <>
-          <p class="access">Anyone with the link can see the comments and add their own. No account needed.</p>
-          <CopyRow label="Review link" value={link} action="Copy link" primary={!ask} placeholder={failed ? '' : 'Loading…'} />
-        </>
+        <CopyLink link={link} />
       )}
       {failed && !__EXTENSION__ && (
         <p class="error" role="alert">
           Could not get the link. Close this and try again.
         </p>
       )}
-      {viewers.length > 0 && (
+      {ask ? (
+        <Access ask={ask} who={who} viewers={viewers} />
+      ) : (
+        <ul class="access">
+          <AnyoneRow />
+        </ul>
+      )}
+      {visitors.length > 0 && (
         <>
-          <h3>Viewed by</h3>
-          <ul class="people" aria-label="Viewed by">
-            {viewers.map((v) => (
+          <h3 class="guests">{ask ? 'Guests' : 'Viewed by'}</h3>
+          <ul class="access" aria-label={ask ? 'Guests' : 'Viewed by'} tabIndex={0}>
+            {visitors.map((v) => (
               <li key={v.id}>
                 <ViewerAvatar viewer={v} />
-                <span class="person">
-                  <span class="author">
-                    {viewerName(v)}
-                    {v.isYou && ' (you)'}
-                  </span>
-                  <span class="time" title={exactTime(v.seenAt)}>
-                    {v.online ? 'Here now' : relativeTime(v.seenAt)}
-                  </span>
+                <span class="name">
+                  {viewerName(v)}
+                  {v.isYou && <span class="muted"> (you)</span>}
+                </span>
+                <span class="role muted" title={exactTime(v.seenAt)}>
+                  {seen(v)}
                 </span>
               </li>
             ))}

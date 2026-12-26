@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CircleCheckIcon, InfoIcon, Loader2Icon } from 'lucide-react';
+import { RETURN_GAP_MS } from '@stagepin/shared/live';
 import { siteAddress, type InstallCheckResponse, type ProjectDTO } from '@stagepin/shared/schemas';
 import { api, WIDGET_URL } from '../api';
 import { CopyButton } from '@/components/copy-button';
 import { errorText } from '@/lib/errors';
-import { formatRelative } from '@/lib/format';
-import { isInstalled } from '@/lib/install';
+import { isInstalled, siteUrl } from '@/lib/install';
 import { cn } from '@/lib/utils';
 
 // The code and the check that it is there, the same in the "Add a site" popup, in
@@ -63,8 +63,13 @@ export function useInstallCheck(site: ProjectDTO, { watch = false, onFound }: { 
     latest.current++;
     setCheck({ state: 'idle' });
     if (!watch) return;
+    let lookedAt = Date.now();
     void run(true);
-    const onFocus = () => void run(true);
+    const onFocus = () => {
+      if (Date.now() - lookedAt < RETURN_GAP_MS) return;
+      lookedAt = Date.now();
+      void run(true);
+    };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -77,8 +82,7 @@ export function useInstallCheck(site: ProjectDTO, { watch = false, onFound }: { 
 export function InstallCheckStatus({ site, check, action }: { site: ProjectDTO; check: InstallCheck; action?: ReactNode }) {
   const hosts = site.allowedHosts;
   const where = hosts.length === 1 ? hosts[0] : `all ${hosts.length} addresses`;
-  const installed = check.state === 'idle' && isInstalled(site);
-  const good = check.state === 'found' || installed;
+  const good = check.state === 'found';
   const bad = check.state === 'missing';
 
   return (
@@ -106,21 +110,21 @@ export function InstallCheckStatus({ site, check, action }: { site: ProjectDTO; 
           <>
             <InfoIcon className="text-destructive" aria-hidden="true" />
             <span className="min-w-0 break-words">
-              <span className="font-medium">{hosts.length === 1 ? 'Not found yet.' : `Not found on ${check.host} yet.`}</span> {check.reason}
-            </span>
-          </>
-        ) : installed ? (
-          <>
-            <CircleCheckIcon className="text-success" aria-hidden="true" />
-            <span>
-              <span className="font-medium">The widget is installed.</span>
-              {site.widgetSeenAt && ` Last seen ${formatRelative(site.widgetSeenAt)}.`}
+              <span className="font-medium">{hosts.length === 1 ? 'Not found yet.' : `Not found on ${check.host} yet.`}</span> {check.reason}{' '}
+              {/* A page our server cannot read, behind a password for example: the widget reports when it starts there. */}
+              Already added it?{' '}
+              <a className="text-foreground underline underline-offset-4" href={siteUrl(site, check.host)} target="_blank" rel="noreferrer">
+                Open the site
+              </a>{' '}
+              and the widget will report in.
             </span>
           </>
         ) : (
           <>
             <InfoIcon className="text-muted-foreground" aria-hidden="true" />
-            <span className="text-muted-foreground">Once the site is published, check that the code is there.</span>
+            <span className="text-muted-foreground">
+              {isInstalled(site) ? 'Changed something on the site? Check that the code is still there.' : 'Once the site is published, check that the code is there.'}
+            </span>
           </>
         )}
       </div>

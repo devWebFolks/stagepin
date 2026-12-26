@@ -68,7 +68,7 @@ it('changes many comments at once and touches only this site and only what diffe
   expect(all.body.comments.map((r: { status: string }) => r.status)).toEqual(['resolved', 'resolved', 'resolved']);
   expect(await at()).toBe(before);
 
-  // Reopened and put in review in one go.
+  // Reopened and put in work in one go.
   const review = await patch(ids, { status: 'open', inReview: true });
   expect(review.body.comments.every((r: { status: string; inReview: unknown }) => r.status === 'open' && r.inReview)).toBe(true);
   const out = await patch(ids, { inReview: false });

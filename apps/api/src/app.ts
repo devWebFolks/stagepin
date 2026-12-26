@@ -4,10 +4,12 @@ import type { AppEnv } from './env';
 import { sha256Hex } from './crypto';
 import { runDigest } from './digest';
 import { decodeDataUrl } from './profile';
+import { archiveUnused, deleteArchived } from './auto-archive';
 import { runRetention } from './retention';
 import { ApiFailure, errorBody } from './errors';
 import { dashboardOrigin, setCors } from './http';
 import { isHostKnown, originHost } from './projects';
+import { agentRoutes } from './routes/agent';
 import { authRoutes } from './routes/auth';
 import { googleRoutes } from './routes/google';
 import { dashboardRoutes } from './routes/dashboard';
@@ -80,11 +82,13 @@ const cronOnly: MiddlewareHandler<AppEnv> = async (c, next) => {
 };
 app.use('/internal/*', cronOnly);
 
-// Daily retention job (spec section 8).
+// Daily job: retention (spec section 8), the sites nobody uses any more and the ones long in the archive.
 app.post('/internal/retention', async (c) => {
   const result = await runRetention(c.env);
-  console.log(`[retention] threads=${result.threads} orphans=${result.orphans}`);
-  return c.json(result);
+  const archived = await archiveUnused(c.env);
+  const deleted = await deleteArchived(c.env);
+  console.log(`[retention] threads=${result.threads} orphans=${result.orphans} archived=${archived} deleted=${deleted}`);
+  return c.json({ ...result, archived, deleted });
 });
 
 // Emails the team what guests wrote since the last run.
@@ -115,6 +119,7 @@ app.route('/', dashboardRoutes);
 app.route('/', linkRoutes);
 app.route('/', teamRoutes);
 app.route('/', widgetRoutes);
+app.route('/', agentRoutes);
 
 app.notFound((c) => c.json(errorBody('validation', 'Unknown route'), 404));
 

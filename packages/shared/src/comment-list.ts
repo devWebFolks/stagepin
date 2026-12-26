@@ -5,18 +5,24 @@ import type { CommentDTO } from './schemas';
 
 export type CommentFilters = {
   sort: 'newest' | 'oldest';
-  /** Resolved comments are listed together with the open ones. */
-  resolved: boolean;
+  /** The tab above the list. A comment in work is neither open nor resolved: it is under All. */
+  status: 'all' | 'open' | 'resolved';
+  /** Resolved comments keep their pins on the page. */
+  resolvedPins: boolean;
   /** Only threads this person wrote in or is mentioned in. */
   mine: boolean;
   /** Only comments of the page on screen; otherwise the whole site. */
   page: boolean;
 };
 
-export const DEFAULT_FILTERS: CommentFilters = { sort: 'newest', resolved: false, mine: false, page: true };
+export const DEFAULT_FILTERS: CommentFilters = { sort: 'newest', status: 'all', resolvedPins: true, mine: false, page: true };
 
+/** Whether the menu differs from how it starts. The tabs show by themselves which one is on. */
 export const isFiltered = (f: CommentFilters): boolean =>
-  (Object.keys(DEFAULT_FILTERS) as (keyof CommentFilters)[]).some((key) => f[key] !== DEFAULT_FILTERS[key]);
+  (['sort', 'resolvedPins', 'mine', 'page'] as const).some((key) => f[key] !== DEFAULT_FILTERS[key]);
+
+/** What a comment is, in the words people see. */
+export const statusOf = (c: Pick<CommentDTO, 'status' | 'inReview'>): 'open' | 'work' | 'resolved' => (c.inReview ? 'work' : c.status);
 
 const isMine = (c: CommentDTO): boolean => [c, ...c.replies].some((m) => m.mine || m.mentions?.some((p) => p.isYou));
 
@@ -31,6 +37,6 @@ export function listComments(comments: CommentDTO[], filters: CommentFilters, qu
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const direction = filters.sort === 'newest' ? -1 : 1;
   return comments
-    .filter((c) => (filters.resolved || c.status === 'open') && (!filters.mine || isMine(c)) && matches(c, words))
+    .filter((c) => (filters.status === 'all' || statusOf(c) === filters.status) && (!filters.mine || isMine(c)) && matches(c, words))
     .sort((a, b) => direction * (Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.number - b.number));
 }

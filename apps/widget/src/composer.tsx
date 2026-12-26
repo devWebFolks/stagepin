@@ -1,8 +1,9 @@
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { CloseIcon } from './icons';
 import { canCaptureTab, captureTab } from './capture-tab';
 import { useFocusTrap } from './focus';
-import { useImages } from './images';
+import { useFiles } from './files';
 import { BAR_HEIGHT, sendOnShortcut } from './util';
 import { looksLikeEmail, type GuestProfile } from './session';
 import { WriteField, type LoadPeople, type Written } from './write-field';
@@ -75,7 +76,7 @@ export function Composer({ draft, host, leftEdge, needsProfile, profile, loadPeo
   const [editing, setEditing] = useState(needsProfile);
   const [name, setName] = useState(profile?.name ?? '');
   const [email, setEmail] = useState(profile?.email ?? '');
-  const images = useImages();
+  const files = useFiles();
   const textRef = useRef<HTMLTextAreaElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -90,19 +91,19 @@ export function Composer({ draft, host, leftEdge, needsProfile, profile, loadPeo
 
   useEffect(onOpen, [draft.key]);
 
-  const height = useHeight(formRef, 100);
+  const height = useHeight(formRef, 130);
   const { left, top } = besidePin(draft, height, leftEdge);
 
   return (
     <div
       ref={formRef}
-      class={`composer${images.dragging ? ' dragging' : ''}`}
+      class={`composer${files.dragging ? ' dragging' : ''}`}
       role="form"
       style={{ left: `${left}px`, top: `${top}px` }}
       aria-label="New comment"
-      onPaste={images.onPaste}
+      onPaste={files.onPaste}
       onKeyDown={sendOnShortcut}
-      {...images.drop}
+      {...files.drop}
     >
       <div class="as-line">
         {!editing && profile ? (
@@ -118,9 +119,7 @@ export function Composer({ draft, host, leftEdge, needsProfile, profile, loadPeo
           <span class="as">New comment</span>
         )}
         <button type="button" class="tool" aria-label="Cancel" title="Cancel" onClick={onCancel}>
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
-            <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
-          </svg>
+          <CloseIcon />
         </button>
       </div>
       {editing && (
@@ -151,7 +150,7 @@ export function Composer({ draft, host, leftEdge, needsProfile, profile, loadPeo
         enterSends={false}
         ready={!editing || (name.trim().length > 0 && looksLikeEmail(email))}
         textRef={textRef}
-        images={images}
+        files={files}
         loadPeople={loadPeople}
         draftFor={draftFor}
         failed="Could not post. Try again."
@@ -164,8 +163,8 @@ export function Composer({ draft, host, leftEdge, needsProfile, profile, loadPeo
               class="btn small"
               onClick={() => {
                 captureTab(host)
-                  .then(images.pick)
-                  .catch(() => images.setError('Tab capture was cancelled'));
+                  .then((shot) => files.attach([new File([shot], 'tab.png', { type: shot.type })]))
+                  .catch(() => files.setError('Tab capture was cancelled'));
               }}
             >
               Capture tab

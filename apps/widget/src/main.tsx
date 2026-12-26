@@ -1,13 +1,12 @@
 import { render } from 'preact';
 import { BRAND } from '@stagepin/shared/brand';
+import { SITE_PICTURE_MIN_WIDTH } from '@stagepin/shared/context';
 import { pagePathOf } from '@stagepin/shared/page';
-import type { CommentDTO } from '@stagepin/shared/schemas';
+import type { ListCommentsResponse } from '@stagepin/shared/schemas';
 import { WidgetApi, WidgetApiError } from './api';
-import { captureViewport } from './auto-capture';
-import { prepareScreenshot } from './image';
+import { captureContext, captureViewport, prepareScreenshot } from './auto-capture';
 import { App, SignInPrompt, storeMode, type Mode } from './app';
-import { warmUpContext } from './context';
-import { clearSession, loadKnownMember, loadSession, saveKnownMember, saveSession, tokenKind, type KnownMember, type Session } from './session';
+import { clearSession, isQuiet, loadKnownMember, loadSession, saveKnownMember, saveSession, setQuiet, tokenKind, type KnownMember, type Session } from './session';
 import { openMemberSignIn, type MemberSignIn } from './signin';
 import { STYLES } from './styles';
 import { forgetViewers } from './viewers';
@@ -87,10 +86,10 @@ class Widget {
   }
 
   /** Loads comments for the session; returns null when the session is no longer valid. */
-  async loadComments(session: Session): Promise<CommentDTO[] | null> {
+  async loadComments(session: Session): Promise<ListCommentsResponse | null> {
     this.api.setToken(session.token);
     try {
-      return (await this.api.listComments(pagePathOf(location.pathname))).comments;
+      return await this.api.listComments(pagePathOf(location.pathname));
     } catch (err) {
       if (err instanceof WidgetApiError && SESSION_ENDED.has(err.code)) {
         clearSession(this.api.projectKey);
@@ -110,7 +109,7 @@ class Widget {
     this.showSignIn();
   }
 
-  showApp(session: Session, comments: CommentDTO[]) {
+  showApp(session: Session, { comments, unreadElsewhere = 0 }: ListCommentsResponse) {
     if (session.token !== this.session?.token) forgetViewers();
     this.session = session;
     const { host, mount } = this.ensureMount();
@@ -124,6 +123,7 @@ class Widget {
         onSignOut={() => this.signOut()}
         onSignIn={() => this.signIn('comment')}
         initialComments={comments}
+        initialElsewhere={unreadElsewhere}
         autoScreenshot={this.autoScreenshot}
         onSessionChange={(next) => {
           this.session = next;
@@ -146,15 +146,21 @@ class Widget {
     await new Promise((r) => setTimeout(r, 1500));
     // A page opened to one comment is scrolled somewhere in the middle; the top shows the site.
     if (scrollY > 0 || document.visibilityState !== 'visible') return;
+    // The card shows the site as on a computer, not from a phone, the responsive view or a narrow window.
+    const width = window.innerWidth;
+    if (width < SITE_PICTURE_MIN_WIDTH || (await captureContext(0))?.deviceType !== 'desktop') return;
+    // An open sidebar pushes the page aside and would leave an empty strip.
+    if (parseFloat(getComputedStyle(document.documentElement).marginLeft) > 0) return;
     const shot = await prepareScreenshot(await captureViewport(host, null, { left: 0, bottom: 0 }));
     const { screenshotPath } = await this.api.upload(shot);
-    await this.api.sitePreview(screenshotPath);
+    await this.api.sitePreview(screenshotPath, width);
   }
 
   /** Single-page navigation: fetch the new path's comments. A later navigation wins. */
   async onNavigate(): Promise<void> {
     const session = this.session;
     if (!session) return;
+    this.needsPreview = false; // it was asked for on the home page
     const ticket = ++this.navigation;
     const comments = await this.loadComments(session);
     if (ticket !== this.navigation) return;
@@ -190,16 +196,43 @@ class Widget {
   }
 }
 
-async function boot(projectKey: string | undefined): Promise<void> {
-  if (!projectKey) return;
+/**
+ * They came by a link of ours, or have been let in here before and were not turned away just
+ * now. Anyone else is just visiting the site.
+ */
+function isInvited(projectKey: string): boolean {
+  const params = new URLSearchParams(location.search);
+  return params.has('review') || params.has(BRAND.slug) || (loadSession(projectKey) !== null && !isQuiet(projectKey));
+}
+
+/**
+ * Starts the widget, unless nobody invited is looking: the code may stay on a public site, and
+ * its visitors must not cost an API call each. For them it only leaves the way to sign in.
+ * The extension runs only where a team member has turned it on, so there everyone is invited.
+ */
+async function boot(projectKey: string | undefined, invited: boolean = __EXTENSION__): Promise<Widget | null> {
+  if (!projectKey) return null;
+  if (!invited && !isInvited(projectKey)) {
+    const signIn = () => {
+      boot(projectKey, true)
+        .then((widget) => widget?.signIn())
+        .catch(() => {});
+    };
+    window.__stagepin = { version: VERSION, signIn };
+    return null;
+  }
 
   const api = new WidgetApi(__API_URL__, projectKey);
   // A host outside allowed_hosts gets no CORS headers, so this throws and we exit silently.
   // A page outside a site's path prefix (user.github.io/other-site) comes back disabled.
-  const status = await api.boot();
-  if (!status.enabled) return;
+  const status = await api.boot().catch((err: unknown) => {
+    // Without a session only a link of ours gets here, and nothing is left behind on the page.
+    if (loadSession(projectKey)) setQuiet(projectKey, true);
+    throw err;
+  });
+  setQuiet(projectKey, false);
+  if (!status.enabled) return null;
 
-  warmUpContext();
   const widget = new Widget(api);
   widget.autoScreenshot = status.autoScreenshot !== false;
   widget.needsPreview = status.needsPreview === true;
@@ -249,6 +282,7 @@ async function boot(projectKey: string | undefined): Promise<void> {
     widget.showSignIn();
   }
   // Otherwise: no session, render nothing.
+  return widget;
 }
 
 function start() {

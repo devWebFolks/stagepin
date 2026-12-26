@@ -1,11 +1,11 @@
 import type { HeicToJpeg } from './heic-page';
 import { loadSibling } from './lazy';
-import { SCREENSHOT_MAX_BYTES } from './limits';
+import { ATTACHMENTS_MAX_BYTES } from '@stagepin/shared/attachments';
 
 // Long-edge cap. 2000 px keeps text sharp on a retina capture of a laptop viewport.
 export const MAX_EDGE = 2000;
-/** What the file picker offers. Everything is re-encoded to WebP (or JPEG) before upload. */
-export const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/heic', 'image/heif'];
+/** What counts as an image. Everything is re-encoded to WebP (or JPEG) before upload. */
+const ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/heic', 'image/heif'];
 const ACCEPTED_EXTENSIONS = /\.(png|jpe?g|webp|avif|heic|heif)$/i;
 /** Formats the API stores as they are; anything else must be re-encoded first. */
 const STORABLE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -21,7 +21,7 @@ export function isAcceptedImage(file: Blob): boolean {
   return ACCEPTED_TYPES.includes(file.type) || (file.type === '' && ACCEPTED_EXTENSIONS.test(nameOf(file)));
 }
 
-export function isStorableImage(file: Blob): boolean {
+function isStorableImage(file: Blob): boolean {
   return STORABLE_TYPES.includes(file.type);
 }
 
@@ -53,7 +53,7 @@ async function decode(file: Blob): Promise<ImageBitmap> {
  */
 export async function prepareScreenshot(file: Blob): Promise<Blob> {
   if (!isAcceptedImage(file)) throw new Error('Use a PNG, JPEG, WebP, AVIF or HEIC image');
-  if (file.size > SCREENSHOT_MAX_BYTES) throw new Error('The image is larger than 5 MB');
+  if (file.size > ATTACHMENTS_MAX_BYTES) throw new Error('The image is larger than 10 MB');
   const bitmap = await decode(file);
   const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
@@ -79,6 +79,6 @@ export async function prepareScreenshot(file: Blob): Promise<Blob> {
   }
   bitmap.close();
   if (!out) throw new Error('Could not convert the image');
-  if (out.size > SCREENSHOT_MAX_BYTES) throw new Error('The image is larger than 5 MB');
+  if (out.size > ATTACHMENTS_MAX_BYTES) throw new Error('The image is larger than 10 MB');
   return out;
 }

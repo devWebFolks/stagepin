@@ -2,11 +2,13 @@ import type { Env } from './env';
 
 export type StoredObject = { body: ReadableStream | ArrayBuffer; contentType: string };
 
-/** Private screenshot storage. Images are only ever served through the API. */
+/** Private screenshot storage. Images leave it through the API, or by links the API gives out after its access check. */
 export interface ScreenshotStore {
   put(key: string, body: ArrayBuffer, contentType: string): Promise<void>;
   get(key: string): Promise<StoredObject | null>;
   delete(keys: string[]): Promise<void>;
+  /** Links that open the images without any other key, for `seconds`. A missing image has none. */
+  links(keys: string[], seconds: number): Promise<Map<string, string>>;
 }
 
 /**
@@ -48,11 +50,22 @@ export function supabaseStore(url: string, key: string, bucket: string, fetcher:
       });
       if (!res.ok) throw new Error(`Storage delete failed: ${res.status}`);
     },
+    async links(keys, seconds) {
+      if (keys.length === 0) return new Map();
+      const res = await fetcher(`${base}/sign/${encodeURIComponent(bucket)}`, {
+        method: 'POST',
+        headers: headers({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ expiresIn: seconds, paths: keys }),
+      });
+      if (!res.ok) throw new Error(`Storage signing failed: ${res.status}`);
+      const signed = (await res.json()) as { path: string | null; signedURL: string | null }[];
+      return new Map(signed.flatMap((s) => (s.path && s.signedURL ? [[s.path, `${base.slice(0, -'/object'.length)}${s.signedURL}`]] : [])));
+    },
   };
 }
 
-/** In-memory store for local development and tests. */
-export function memoryStore(): ScreenshotStore {
+/** In-memory store for local development and tests. `origin` is where its links lead, see runtime/node.ts. */
+export function memoryStore(origin = ''): ScreenshotStore {
   const objects = new Map<string, { body: ArrayBuffer; contentType: string }>();
   return {
     async put(key, body, contentType) {
@@ -64,6 +77,9 @@ export function memoryStore(): ScreenshotStore {
     },
     async delete(keys) {
       for (const k of keys) objects.delete(k);
+    },
+    async links(keys) {
+      return new Map(keys.filter((k) => objects.has(k)).map((k) => [k, `${origin}/storage/${k}`]));
     },
   };
 }

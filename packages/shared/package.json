@@ -9,9 +9,13 @@
     "./schemas": "./src/schemas.ts",
     "./site": "./src/site.ts",
     "./context": "./src/context.ts",
+    "./emails": "./src/emails.ts",
+    "./file-check": "./src/file-check.ts",
+    "./image-links": "./src/image-links.ts",
     "./links": "./src/links.ts",
     "./live": "./src/live.ts",
     "./region": "./src/region.ts",
+    "./open-file": "./src/open-file.ts",
     "./page": "./src/page.ts",
     "./comment-list": "./src/comment-list.ts",
     "./mentions": "./src/mentions.ts"

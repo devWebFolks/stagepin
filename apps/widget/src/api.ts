@@ -1,3 +1,4 @@
+import { imageLoader, type ImageLinksResponse } from '@stagepin/shared/image-links';
 import { inRegion } from '@stagepin/shared/region';
 import type {
   ApiError,
@@ -13,6 +14,7 @@ import type {
   GuestSessionResponse,
   MemberTokenResponse,
   ListCommentsResponse,
+  MarkReadInput,
   PeopleResponse,
   ViewersResponse,
 } from '@stagepin/shared/schemas';
@@ -149,23 +151,32 @@ export class WidgetApi {
     return this.change('PATCH', this.withKey(`/comments/${encodeURIComponent(id)}`), patch);
   }
 
+  /** One thread up to its message from `until`, or everything on the site. */
+  markRead(input: MarkReadInput): Promise<{ ok: true }> {
+    return this.change('POST', this.withKey('/comments/read'), input);
+  }
+
   deleteComment(id: string): Promise<{ ok: true }> {
     return this.change('DELETE', this.withKey(`/comments/${encodeURIComponent(id)}`));
   }
 
   /** Hands the uploaded screenshot to the site card. */
-  sitePreview(screenshotPath: string): Promise<{ ok: true }> {
-    return this.request('POST', this.withKey('/site-preview'), { screenshotPath });
+  sitePreview(screenshotPath: string, width: number): Promise<{ ok: true }> {
+    return this.request('POST', this.withKey('/site-preview'), { screenshotPath, width });
   }
 
-  async upload(image: Blob): Promise<UploadResponse> {
-    const res = await this.send('POST', this.withKey('/uploads'), image, image.type);
+  /** A picture, or with its `extension` any other file. */
+  async upload(file: Blob, extension?: string): Promise<UploadResponse> {
+    const path = this.withKey('/uploads') + (extension ? `&ext=${encodeURIComponent(extension)}` : '');
+    const res = await this.send('POST', path, file, file.type || 'application/octet-stream');
     return (await res.json()) as UploadResponse;
   }
 
-  /** Loads one of a comment's attachments with the bearer token; the caller makes an object URL from it. */
+  private picture = imageLoader((paths) => this.request<ImageLinksResponse>('POST', this.withKey('/image-links'), { paths }));
+
+  /** Loads one of a comment's attachments; the caller makes an object URL from it. */
   async image(commentId: string, path: string): Promise<Blob> {
-    const res = await this.send('GET', this.withKey(`/comments/${encodeURIComponent(commentId)}/${path}`), null);
-    return res.blob();
+    const route = `/comments/${encodeURIComponent(commentId)}/${path}`;
+    return (await this.picture(route)) ?? (await this.send('GET', this.withKey(route), null)).blob();
   }
 }

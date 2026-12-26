@@ -13,34 +13,32 @@ export function forgetPreviews(): void {
 }
 
 /**
- * How the site looks: the newest screenshot that came with a comment, loaded when the card
- * scrolls into view. Without one, the site's sharing picture (og:image); without that, the
- * screenshot the widget took when it first started there; and without that a drawn page
- * with a pin on it.
+ * How the site looks, the same picture for good: its sharing picture (og:image); without one,
+ * or when it does not load, the screenshot the widget once took of the top of the home page;
+ * and without that a drawn page with a pin on it. Comments never change it.
  */
 export function SitePreview({ site, className }: { site: ProjectDTO; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  // The newest comment screenshot first; else, when the site has no og:image, the widget's own shot.
-  const useShot = !site.previewCommentId && !site.previewImageUrl && site.hasPreviewShot;
-  const id = site.previewCommentId ?? (useShot ? `site:${site.id}` : null);
-  const [loaded, setLoaded] = useState<{ id: string; url: string } | null>(null);
-  const [broken, setBroken] = useState(false);
-  const url = id ? (pictures.get(id) ?? (loaded?.id === id ? loaded.url : null)) : null;
+  const [loaded, setLoaded] = useState<{ path: string; url: string } | null>(null);
+  const [broken, setBroken] = useState<string | null>(null);
+  const shared = site.previewImageUrl && site.previewImageUrl !== broken ? site.previewImageUrl : null;
+  const path = !shared && site.previewShot ? `/projects/${site.id}/preview/${site.previewShot}` : null;
+  const url = path ? (pictures.get(path) ?? (loaded?.path === path ? loaded.url : null)) : null;
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || !id || pictures.has(id)) return;
+    if (!el || !path || pictures.has(path)) return;
     let alive = true;
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((e) => e.isIntersecting)) return;
         observer.disconnect();
-        apiBlob(useShot ? `/projects/${site.id}/preview` : `/projects/${site.id}/comments/${id}/screenshot`)
+        apiBlob(path)
           .then((blob) => {
             if (!alive) return;
             const next = URL.createObjectURL(blob);
-            pictures.set(id, next);
-            setLoaded({ id, url: next });
+            pictures.set(path, next);
+            setLoaded({ path, url: next });
           })
           .catch(() => undefined); // the drawn page stays
       },
@@ -51,21 +49,20 @@ export function SitePreview({ site, className }: { site: ProjectDTO; className?:
       alive = false;
       observer.disconnect();
     };
-  }, [site.id, id, useShot]);
+  }, [path]);
 
   return (
     <div ref={ref} className={cn('overflow-hidden bg-accent', className)} aria-hidden="true">
       {url ? (
         <img src={url} alt="" draggable={false} className="size-full object-cover object-left-top" />
-      ) : site.previewImageUrl && !broken ? (
-        // The site's own sharing picture, until a comment brings a screenshot.
+      ) : shared ? (
         <img
-          src={site.previewImageUrl}
+          src={shared}
           alt=""
           draggable={false}
           referrerPolicy="no-referrer"
           loading="lazy"
-          onError={() => setBroken(true)}
+          onError={() => setBroken(shared)}
           className="size-full object-cover"
         />
       ) : (
@@ -75,7 +72,7 @@ export function SitePreview({ site, className }: { site: ProjectDTO; className?:
   );
 }
 
-/** A page in outline with the pin of the logo, for a site nobody has commented on yet. */
+/** A page in outline with the pin of the logo, for a site without a picture yet. */
 export function DrawnPage() {
   return (
     <svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMin slice" className="size-full">

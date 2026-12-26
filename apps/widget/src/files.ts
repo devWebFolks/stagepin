@@ -1,20 +1,20 @@
-import { MAX_IMAGES } from '@stagepin/shared/attachments';
+import { ATTACHMENTS_MAX_BYTES, MAX_ATTACHMENTS } from '@stagepin/shared/attachments';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { isAcceptedImage, isStorableImage, prepareScreenshot } from './image';
-import { SCREENSHOT_MAX_BYTES } from './limits';
+import { loadPageTools } from './auto-capture';
 import { errorMessage } from './util';
 
-export type Picked = { blob: Blob; url: string };
+/** An image has a preview, any other file its name. */
+export type Picked = { blob: Blob; url: string; name?: undefined } | { blob: Blob; url?: undefined; name: string };
 
-/** The image files of a paste; text and anything else in it is left to the browser. */
-function pastedImages(items: DataTransferItemList | undefined): File[] {
+/** The files of a paste; text and anything else in it is left to the browser. */
+function pastedFiles(items: DataTransferItemList | undefined): File[] {
   return Array.from(items ?? [])
     .map((item) => (item.kind === 'file' ? item.getAsFile() : null))
-    .filter((file): file is File => file !== null && isAcceptedImage(file));
+    .filter((file): file is File => file !== null);
 }
 
-/** Images waiting to go with a comment or a reply: picked, pasted or dropped. */
-export function useImages() {
+/** Images and files waiting to go with a comment or a reply: picked, pasted or dropped. */
+export function useFiles() {
   const [list, setList] = useState<Picked[]>([]);
   const [adding, setAdding] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -31,33 +31,34 @@ export function useImages() {
     [],
   );
 
-  const pick = (blob: Blob) => {
-    const url = URL.createObjectURL(blob);
+  const pick = (file: Blob, name: string | null) => {
+    if (name !== null) return setList((all) => [...all, { blob: file, name }]);
+    const url = URL.createObjectURL(file);
     urls.current.add(url);
-    setList((all) => [...all, { blob, url }]);
+    setList((all) => [...all, { blob: file, url }]);
   };
 
   const attach = async (files: File[]) => {
     if (files.length === 0 || adding) return;
     const problems = new Set<string>();
-    const good = files.filter((file) => {
-      if (!isAcceptedImage(file)) problems.add('Use PNG, JPEG, WebP, AVIF or HEIC images');
-      else if (file.size > SCREENSHOT_MAX_BYTES) problems.add('An image is larger than 5 MB');
-      else return true;
-      return false;
-    });
-    const room = MAX_IMAGES - list.length;
-    if (good.length > room) problems.add(`You can add up to ${MAX_IMAGES} images`);
+    let room = MAX_ATTACHMENTS - list.length;
+    let left = ATTACHMENTS_MAX_BYTES - list.reduce((sum, { blob }) => sum + blob.size, 0);
     setError(null);
     setAdding(true);
-    for (const file of good.slice(0, room)) {
+    for (const file of files) {
+      if (room === 0) {
+        problems.add(`You can add up to ${MAX_ATTACHMENTS} files`);
+        break;
+      }
       try {
-        // AVIF and HEIC are converted right away so that the preview works in every browser.
-        const blob = isStorableImage(file) ? file : await prepareScreenshot(file);
+        const { blob, name } = await (await loadPageTools()).prepareFile(file);
         if (!alive.current) return;
-        pick(blob);
+        if (blob.size > left) throw new Error('Files can take up to 10 MB in total');
+        pick(blob, name);
+        room--;
+        left -= blob.size;
       } catch (err) {
-        problems.add(errorMessage(err, 'Could not read the image'));
+        problems.add(errorMessage(err, 'Could not read the file'));
       }
     }
     if (!alive.current) return;
@@ -68,6 +69,7 @@ export function useImages() {
   const remove = (picked: Picked) => {
     setList((all) => all.filter((i) => i !== picked));
     setError(null);
+    if (picked.url === undefined) return;
     URL.revokeObjectURL(picked.url);
     urls.current.delete(picked.url);
   };
@@ -78,12 +80,11 @@ export function useImages() {
     dragging,
     error,
     setError,
-    pick,
     attach,
     remove,
     clear: () => list.forEach(remove),
     onPaste: (e: ClipboardEvent) => {
-      const files = pastedImages(e.clipboardData?.items);
+      const files = pastedFiles(e.clipboardData?.items);
       if (files.length === 0) return;
       e.preventDefault();
       void attach(files);
@@ -104,4 +105,4 @@ export function useImages() {
   };
 }
 
-export type Images = ReturnType<typeof useImages>;
+export type Files = ReturnType<typeof useFiles>;

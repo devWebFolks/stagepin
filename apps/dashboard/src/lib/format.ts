@@ -1,3 +1,5 @@
+import { ARCHIVE_KEPT_DAYS } from '@stagepin/shared/schemas';
+
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const TIME = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 const RELATIVE = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
@@ -15,6 +17,11 @@ export function formatTime(iso: string): string {
 /** "11 Dec 2026, 15:36", for tooltips. */
 export function formatDateTime(iso: string): string {
   return `${formatDay(iso)}, ${formatTime(iso)}`;
+}
+
+/** The day an archived site is deleted: "21 Mar 2027". */
+export function formatDeletionDay(archivedAt: string): string {
+  return DAY.format(new Date(archivedAt).getTime() + ARCHIVE_KEPT_DAYS * 86_400_000);
 }
 
 /** "5 minutes ago", "yesterday"; a plain date once it is more than a week old. */

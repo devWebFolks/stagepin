@@ -7,14 +7,14 @@ import {
   type InvitePreviewResponse,
   type ProjectTeamResponse,
 } from '@stagepin/shared/schemas';
-import { requireSession, requireSiteSession } from '../auth';
+import { findSession, requireSession, requireSiteSession } from '../auth';
 import { nowIso, sha256Hex } from '../crypto';
 import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, type Ctx } from '../http';
 import { avatarPath, memberName } from '../profile';
 import { requireProjectAccess } from '../projects';
-import { createInvite, loadTeam } from '../team';
+import { createInvite, loadTeam, maskEmail } from '../team';
 
 export const teamRoutes = new Hono<AppEnv>();
 
@@ -27,15 +27,13 @@ teamRoutes.get('/projects/:id/team', async (c) => {
   return c.json<ProjectTeamResponse>(await loadTeam(c.env, user.userId, param(c, 'id')));
 });
 
-// Anyone on the project invites by email; a link for nobody in particular is the owner's to make.
+// Anyone on the project invites, by email.
 teamRoutes.post('/projects/:id/invites', async (c) => {
   const user = await session(c);
   const project = await requireProjectAccess(c.env, user, param(c, 'id'));
-  const hasBody = c.req.header('Content-Type')?.includes('json');
-  const { email } = hasBody ? parse(CreateInviteSchema, await readJson(c)) : {};
-  if (!email && project.role !== 'owner') throw new ApiFailure('forbidden', "Only the site's owner can make invite links");
+  const { email } = parse(CreateInviteSchema, await readJson(c));
   if (project.archivedAt) throw new ApiFailure('validation', 'Restore the site before you invite people');
-  return c.json<CreateInviteResponse>(await createInvite(c.env, project, user.userId, email ?? null), 201);
+  return c.json<CreateInviteResponse>(await createInvite(c.env, project, user.userId, email), 201);
 });
 
 // The owner revokes any invite, a member the ones they sent.
@@ -75,6 +73,8 @@ teamRoutes.delete('/projects/:id/members/:userId', async (c) => {
 
 type InviteRow = {
   id: string;
+  /** Null for links from when they could be made for nobody in particular. */
+  email: string | null;
   project_id: string;
   project_name: string;
   workspace_id: string;
@@ -92,7 +92,7 @@ async function findInvite(env: Env, rawToken: string): Promise<InviteRow | null>
   const token = InviteTokenSchema.safeParse(rawToken);
   if (!token.success) return null;
   return env.DB.prepare(
-    `SELECT i.id, i.project_id, p.name AS project_name, p.workspace_id, p.archived_at, i.expires_at, i.accepted_at, i.revoked_at,
+    `SELECT i.id, i.email, i.project_id, p.name AS project_name, p.workspace_id, p.archived_at, i.expires_at, i.accepted_at, i.revoked_at,
             u.id AS inviter_id, u.email AS inviter_email, u.display_name AS inviter_display_name, u.avatar_updated_at AS inviter_avatar_v
        FROM project_invites i
        JOIN projects p ON p.id = i.project_id
@@ -103,9 +103,14 @@ async function findInvite(env: Env, rawToken: string): Promise<InviteRow | null>
     .first<InviteRow>();
 }
 
+/** An invite is for the account with its address, however the letters are typed. */
+const isFor = (row: InviteRow, email: string) => row.email?.toLowerCase() === email.toLowerCase();
+
 function inviteStatus(row: InviteRow): InvitePreviewResponse['status'] {
   if (row.revoked_at || row.archived_at) return 'revoked';
   if (row.accepted_at) return 'used';
+  // A link made for nobody in particular would let anyone in who holds it.
+  if (!row.email) return 'revoked';
   if (row.expires_at <= nowIso()) return 'expired';
   return 'valid';
 }
@@ -114,8 +119,11 @@ function inviteStatus(row: InviteRow): InvitePreviewResponse['status'] {
 teamRoutes.get('/invites/:token', async (c) => {
   const row = await findInvite(c.env, param(c, 'token'));
   if (!row) throw new ApiFailure('validation', 'This invite link is not valid');
+  const user = await findSession(c.env, c.req.header('Authorization'));
   return c.json<InvitePreviewResponse>({
     projectName: row.project_name,
+    email: row.email ? maskEmail(row.email) : '',
+    forMe: user && isFor(row, user.email),
     inviterName: memberName(row.inviter_email, row.inviter_display_name),
     inviterAvatar: avatarPath(row.inviter_id, row.inviter_avatar_v),
     status: inviteStatus(row),
@@ -141,6 +149,9 @@ teamRoutes.post('/invites/:token/accept', async (c) => {
       revoked: 'This invite link is no longer active. Ask for a new one.',
     }[status];
     throw new ApiFailure('validation', reason);
+  }
+  if (!row.email || !isFor(row, user.email)) {
+    throw new ApiFailure('forbidden', `This invite is for ${maskEmail(row.email ?? '')}. Sign in with that email.`);
   }
   // Claim the link first, so two people opening it at once cannot both join.
   const claimed = await c.env.DB.prepare(

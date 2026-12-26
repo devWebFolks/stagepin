@@ -20,6 +20,8 @@ export type Env = {
   /** Resend. Without a key in development, magic links are written to the log instead. */
   RESEND_API_KEY?: string;
   EMAIL_FROM: string;
+  /** Mentions and invites emailed in a day, when the mail plan allows other than the default (see limits.ts). */
+  NOTICES_PER_DAY?: number;
   /**
    * Shared test login (email + password) for the team while sign-in mail only reaches one
    * address. Both must be set, otherwise POST /auth/password is off.

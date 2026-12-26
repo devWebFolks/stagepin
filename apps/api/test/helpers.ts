@@ -48,11 +48,17 @@ function mailLines(email: string): string[] {
   return readFileSync(MAIL_LOG, 'utf8').split('\n').filter((l) => l.includes(`to=${email} `));
 }
 
+/** An address of their own for everyone who signs in, so that the test files do not use up one limit together. */
+function ipOf(email: string): string {
+  const n = [...email].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 65_536, 7);
+  return `198.19.${n >> 8}.${n & 255}`;
+}
+
 /** Requests a magic link and returns the URL from the dev mail log. */
-/** `ip` lets a test file sign people in from its own address, away from the shared per-IP limit. */
+/** `ip` lets a test choose the address, for the tests of the per-IP limit. */
 export async function requestMagicLink(email: string, next?: string, ip?: string): Promise<string> {
   const before = mailLines(email).length;
-  const res = await call('POST', '/auth/magic-link', { origin: DASHBOARD, body: next ? { email, next } : { email }, ...(ip ? { ip } : {}) });
+  const res = await call('POST', '/auth/magic-link', { origin: DASHBOARD, body: next ? { email, next } : { email }, ip: ip ?? ipOf(email) });
   if (res.status !== 200) throw new Error(`magic-link ${res.status}`);
   for (let i = 0; i < 40; i++) {
     const lines = mailLines(email);
@@ -136,8 +142,8 @@ export const PNG = Uint8Array.from(
   (ch) => ch.charCodeAt(0),
 );
 
-export async function upload(projectKey: string, token: string, bytes: Uint8Array, type = 'image/png', origin = STAGING) {
-  const res = await fetch(`${BASE}/v1/uploads?projectKey=${projectKey}`, {
+export async function upload(projectKey: string, token: string, bytes: Uint8Array, type = 'image/png', origin = STAGING, ext = '') {
+  const res = await fetch(`${BASE}/v1/uploads?projectKey=${projectKey}${ext && `&ext=${ext}`}`, {
     method: 'POST',
     headers: { Origin: origin, Authorization: `Bearer ${token}`, 'Content-Type': type },
     body: new Blob([bytes as Uint8Array<ArrayBuffer>]),

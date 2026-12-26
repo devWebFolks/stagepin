@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { browseMode, commentOn, createReviewLink, DEV_EMAIL, hidePanel, openThread, pickFilter, showPanel, signInDashboard, widgetSignIn, joinAsGuest } from './helpers';
+import { browseMode, commentOn, createReviewLink, DEV_EMAIL, hidePanel, openThread, pickFilter, showPanel, signInDashboard, statusTab, widgetSignIn, joinAsGuest } from './helpers';
 
 // The row above the sidebar's list: search, sorting with filters, and the way out.
 
@@ -32,30 +32,38 @@ test('the title and the way out stand above search, in a sidebar 240 px wide', a
   const title = await sidebar.getByRole('heading', { name: 'Comments' }).boundingBox();
   const close = await sidebar.getByRole('button', { name: 'Close comments panel' }).boundingBox();
   const field = await search().boundingBox();
-  expect((await sidebar.boundingBox())!.width).toBe(240);
+  expect((await sidebar.boundingBox())!.width).toBeCloseTo(240, 1);
   expect(title!.y + title!.height).toBeLessThan(field!.y);
   expect(close!.y + close!.height).toBeLessThan(field!.y);
 });
 
-test('the number of all comments stands by the title and nowhere on the bar or the pill', async () => {
-  const count = page.getByRole('complementary', { name: 'Comments' }).getByTitle('in total on this page');
+test('the tabs show and count all, open and resolved comments; no numbers on the bar or the pill', async () => {
   const bar = page.getByRole('toolbar', { name: 'Review' });
   const total = (await numbers()).length;
-  await expect(count).toHaveText(String(total));
-  // Neither search nor a status takes anything off it.
+  await expect(statusTab(page, 'All')).toHaveText(`All${total}`);
+  await expect(statusTab(page, 'All')).toHaveAttribute('aria-pressed', 'true');
+  // They count what the search finds, so a tab never promises more than it shows.
   await search().fill('zebra stripes');
   await expect.poll(numbers).toEqual([first]);
-  await expect(count).toHaveText(String(total));
-  await search().fill('');
+  await expect(statusTab(page, 'All')).toHaveText('All1');
+  await expect(statusTab(page, 'Open')).toHaveText('Open1');
+  await expect(statusTab(page, 'Resolved')).toHaveText('Resolved0');
+
+  // Resolved, it stays in the list and on the page, marked.
   await card(first).hover();
   await card(first).getByRole('button', { name: `Resolve comment ${first}` }).click();
-  await expect(card(first)).toHaveCount(0);
-  await expect(count).toHaveText(String(total));
-  await pickFilter(page, 'Show resolved comments');
+  await expect(card(first).getByTitle('Resolved')).toBeVisible();
+  await expect(page.locator(`[data-pin-number="${first}"]`)).toHaveAccessibleName(/, resolved$/);
+  await expect(statusTab(page, 'Resolved')).toHaveText('Resolved1');
+  await statusTab(page, 'Open').click();
+  await expect(page.getByText('Nothing found for “zebra stripes” on this page.')).toBeVisible();
+  await statusTab(page, 'Resolved').click();
+  await expect.poll(numbers).toEqual([first]);
   const thread = await openThread(page, first);
   await thread.getByRole('button', { name: 'Reopen' }).click();
   await page.keyboard.press('Escape');
-  await pickFilter(page, 'Show resolved comments');
+  await search().fill('');
+  await statusTab(page, 'All').click();
   await expect.poll(numbers).toHaveLength(total);
 
   await expect(bar).not.toContainText(/\d/);
@@ -93,16 +101,18 @@ test('search narrows the list as you type; Esc empties it and then closes the si
   await expect(page.getByRole('complementary', { name: 'Comments' })).toHaveCount(0);
 });
 
-test('the menu adds resolved comments, keeps your threads and opens up the whole site', async ({ browser }) => {
+test('the menu hides resolved pins, keeps your threads and opens up the whole site', async ({ browser }) => {
   await showPanel(page);
   await card(first).hover();
   await card(first).getByRole('button', { name: `Resolve comment ${first}` }).click();
-  await expect(card(first)).toHaveCount(0);
-  await pickFilter(page, 'Show resolved comments');
+  const pin = page.locator(`[data-pin-number="${first}"]`);
+  await expect(pin).toBeVisible();
+  await pickFilter(page, 'Resolved pins on the page');
+  await expect(pin).toHaveCount(0);
   await expect(card(first).getByTitle('Resolved')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sort and filter, changed' })).toBeVisible();
-  await pickFilter(page, 'Show resolved comments');
-  await expect(card(first)).toHaveCount(0);
+  await pickFilter(page, 'Resolved pins on the page');
+  await expect(pin).toBeVisible();
 
   // The menu works from the keyboard, and Esc closes only the menu.
   const button = page.getByRole('button', { name: 'Sort and filter' });

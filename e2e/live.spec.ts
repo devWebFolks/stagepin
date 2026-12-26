@@ -2,7 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { commentMode, commentOn, createReviewLink, DASHBOARD, DEV_EMAIL, openThread, showPanel, signInDashboard, joinAsGuest } from './helpers';
 
 // The dashboard and the widget keep each other up to date without a reload: at once on
-// coming back to the tab, and every 15 seconds while the page stays on screen.
+// coming back to the tab (unless it was refreshed just now), and every 15 seconds while the page stays on screen.
 
 let member: BrowserContext;
 let reviewUrl: string;
@@ -17,14 +17,14 @@ test.afterAll(async () => {
   await member.close();
 });
 
-/** Playwright's pages all count as visible and focused, so coming back is signalled by hand. */
+/** Playwright's pages all count as visible and focused, so coming back is signalled by hand, once what is on screen is no longer fresh. */
 async function comeBack(page: Page): Promise<void> {
-  await page.waitForTimeout(1100);
+  await page.waitForTimeout(15_100);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 }
 
 test('a comment appears in the open dashboard, and what the team does there appears on the site', async ({ browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   const guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const site = await guest.newPage();
   await site.goto(reviewUrl);
@@ -53,20 +53,20 @@ test('a comment appears in the open dashboard, and what the team does there appe
   await expect(thread).toContainText('Live: one more thing');
   await expect(sheet).toContainText('Live: one more thing', { timeout: 20_000 });
 
-  // In review in the dashboard: the client's open thread says so and keeps a half-written reply.
+  // In work in the dashboard: the client's open thread says so and keeps a half-written reply.
   await thread.getByRole('textbox', { name: 'Reply' }).fill('Half a thought');
-  await sheet.getByRole('button', { name: 'Mark as in review' }).click();
+  await sheet.getByRole('button', { name: 'Mark as in work' }).click();
   await expect(sheet.getByRole('button', { name: 'Back to open' })).toBeVisible();
-  await expect(thread).toContainText('In review by', { timeout: 20_000 });
+  await expect(thread).toContainText('In work by', { timeout: 20_000 });
   await expect(thread.getByRole('textbox', { name: 'Reply' })).toHaveValue('Half a thought');
 
-  // Resolved there: gone from the client's list on coming back.
+  // Resolved there: marked so in the client's list on coming back.
   await sheet.getByRole('button', { name: 'Resolve', exact: true }).click();
   await expect(sheet.getByRole('button', { name: 'Reopen' })).toBeVisible();
   await site.keyboard.press('Escape');
   await showPanel(site);
   await comeBack(site);
-  await expect(site.getByRole('article', { name: `Comment ${number}`, exact: true })).toHaveCount(0, { timeout: 4000 });
+  await expect(site.getByRole('article', { name: `Comment ${number}`, exact: true }).getByTitle('Resolved')).toBeVisible({ timeout: 4000 });
 
   await guest.close();
   await dash.close();

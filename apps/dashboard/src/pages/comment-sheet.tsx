@@ -3,9 +3,9 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   CircleCheckIcon,
+  CircleIcon,
+  ContrastIcon,
   ExternalLinkIcon,
-  EyeIcon,
-  EyeOffIcon,
   RotateCcwIcon,
   Trash2Icon,
 } from 'lucide-react';
@@ -14,7 +14,7 @@ import { pageLabel } from '@stagepin/shared/page';
 import { splitMentions } from '@stagepin/shared/mentions';
 import type { CommentDTO, MentionDTO, ProjectCommentRow, ProjectThreadResponse, UpdateProjectCommentInput } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { InReviewLine, ResolvedLine, StatusBadge, environmentLines } from './comment-parts';
+import { InWorkLine, ResolvedLine, ScreenMark, StatusBadge, environmentLines } from './comment-parts';
 import { ErrorText } from '@/components/page';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -26,6 +26,7 @@ import { formatDateTime, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { PersonAvatar } from '@/components/person-avatar';
 import { Attachments } from '@/components/attachments';
+import { FileList } from '@/components/file-list';
 
 type SheetProps = {
   projectId: string;
@@ -38,6 +39,8 @@ type SheetProps = {
   busy: boolean;
   onOpen: (id: string) => void;
   onUpdate: (change: UpdateProjectCommentInput) => void;
+  /** The thread is on screen, with its messages up to this time. */
+  onRead: (id: string, until: string) => void;
   onDelete: () => void;
   onClose: () => void;
 };
@@ -46,7 +49,7 @@ type SheetProps = {
  * Reading a comment without leaving the dashboard: the whole text, the images, the
  * replies and the actions. Up and down arrows step through the list.
  */
-export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen, onUpdate, onDelete, onClose }: SheetProps) {
+export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen, onUpdate, onRead, onDelete, onClose }: SheetProps) {
   const [thread, setThread] = useState<CommentDTO | null>(null);
   const [error, setError] = useState<string | null>(null);
   const rowId = row?.id;
@@ -76,6 +79,10 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
     };
   }, rowId !== undefined);
 
+  useEffect(() => {
+    if (thread?.unread) onRead(thread.id, thread.replies.reduce((last, r) => (r.createdAt > last ? r.createdAt : last), thread.createdAt));
+  }, [thread]);
+
   const onKeyDown = (e: KeyboardEvent) => {
     const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable="true"]');
     if (typing || e.altKey || e.metaKey || e.ctrlKey) return;
@@ -94,6 +101,7 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
               <div className="flex items-center gap-2">
                 <SheetTitle className="text-base">Comment #{row.number}</SheetTitle>
                 <StatusBadge row={row} />
+                <ScreenMark row={row} />
                 <span className="ml-auto flex items-center">
                   <Button variant="ghost" size="icon-sm" aria-label="Previous comment" title="Previous (↑)" disabled={!previous} onClick={() => previous && onOpen(previous)}>
                     <ChevronUpIcon />
@@ -120,15 +128,16 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
               {thread && (
                 <Attachments key={thread.id} base={`/projects/${projectId}/comments/${thread.id}`} number={row.number} list={imagesOf(thread)} />
               )}
+              {thread && <FileList key={`${thread.id} files`} base={`/projects/${projectId}/comments/${thread.id}`} list={thread.files} />}
 
               <dl className="grid grid-cols-[7rem_1fr] gap-x-4 gap-y-2 text-sm">
                 <dt className="text-muted-foreground">Page</dt>
                 <dd className="truncate font-mono text-xs leading-5">{row.pageUrl}</dd>
                 {row.inReview && (
                   <>
-                    <dt className="text-muted-foreground">In review</dt>
+                    <dt className="text-muted-foreground">In work</dt>
                     <dd>
-                      <InReviewLine row={row} withAvatar />
+                      <InWorkLine row={row} withAvatar />
                     </dd>
                   </>
                 )}
@@ -178,6 +187,7 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                           number={row.number}
                           list={imagesOf(r)}
                         />
+                        <FileList base={`/projects/${projectId}/comments/${r.id}`} list={r.files} />
                       </Message>
                     ))}
                   </section>
@@ -195,8 +205,8 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
               </Button>
               {row.status === 'open' && (
                 <Button variant="outline" disabled={busy} onClick={() => onUpdate({ inReview: !row.inReview })}>
-                  {row.inReview ? <EyeOffIcon data-icon="inline-start" /> : <EyeIcon data-icon="inline-start" />}
-                  {row.inReview ? 'Back to open' : 'Mark as in review'}
+                  {row.inReview ? <CircleIcon data-icon="inline-start" /> : <ContrastIcon data-icon="inline-start" />}
+                  {row.inReview ? 'Back to open' : 'Mark as in work'}
                 </Button>
               )}
               <Button variant="ghost" disabled={busy} onClick={onDelete}>

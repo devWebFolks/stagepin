@@ -28,9 +28,11 @@ if (mailLog) {
   };
 }
 
+const store = memoryStore(`http://localhost:${port}`);
+
 const env: Env = {
   DB: createDb(pgliteExecutor(pg)),
-  STORE: memoryStore(),
+  STORE: store,
   ENVIRONMENT: 'development',
   API_URL: process.env.API_URL ?? `http://localhost:${port}`,
   DASHBOARD_URL: process.env.DASHBOARD_URL ?? 'http://localhost:5173',
@@ -38,6 +40,7 @@ const env: Env = {
   RESEND_API_KEY: process.env.RESEND_API_KEY ?? '',
   EMAIL_FROM: 'Stagepin <login@example.com>',
   CRON_SECRET: process.env.CRON_SECRET ?? 'dev-cron-secret',
+  NOTICES_PER_DAY: Number(process.env.NOTICES_PER_DAY) || undefined,
   TEST_LOGIN_EMAIL: process.env.TEST_LOGIN_EMAIL,
   TEST_LOGIN_PASSWORD: process.env.TEST_LOGIN_PASSWORD,
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
@@ -51,6 +54,20 @@ const env: Env = {
   SLACK_HOOKS_ORIGIN: process.env.SLACK_HOOKS_ORIGIN,
 };
 
-serve({ fetch: (req) => app.fetch(req, env), port }, () => {
+/** Stands in for Supabase Storage: the images behind the links of the in-memory store. */
+async function storage(key: string): Promise<Response> {
+  const image = await store.get(key);
+  const headers = { 'Access-Control-Allow-Origin': '*' };
+  if (!image) return new Response(null, { status: 400, headers });
+  return new Response(image.body, { headers: { ...headers, 'Content-Type': image.contentType } });
+}
+
+const STORAGE = '/storage/';
+const handle = (req: Request) => {
+  const { pathname } = new URL(req.url);
+  return pathname.startsWith(STORAGE) ? storage(pathname.slice(STORAGE.length)) : app.fetch(req, env);
+};
+
+serve({ fetch: handle, port }, () => {
   console.log(`api on http://localhost:${port}`);
 });

@@ -6,6 +6,7 @@ import type { ProjectNotificationsResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { navigate } from '../router';
 import { errorText } from '@/lib/errors';
+import { keep } from '@/lib/kept';
 
 /** The site being connected. Slack returns to one fixed address, in the same tab it left from. */
 const SITE_KEY = `${BRAND.slug}:slack-site`;
@@ -33,7 +34,10 @@ export function SlackCallback() {
     // Cancelled on Slack's screen: nothing to report.
     if (!code || !state) return back();
     api<ProjectNotificationsResponse>('POST', `/projects/${site}/notifications/slack/oauth`, { code, state })
-      .then(({ slack }) => toast.success(`Slack connected. We said hello in ${slack.channel ?? 'the channel'}.`))
+      .then((state) => {
+        keep(`/projects/${site}/notifications`, state);
+        toast.success(`Slack connected. We said hello in ${state.slack.channel ?? 'the channel'}.`);
+      })
       .catch((err) => toast.error(errorText(err, 'Could not connect Slack. Try again.'), { duration: 10_000 }))
       .finally(back);
   }, []);

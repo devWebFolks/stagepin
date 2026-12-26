@@ -1,20 +1,30 @@
 import type { ReactNode } from 'react';
-import { ArrowRightIcon, CircleCheckIcon, ExternalLinkIcon, Share2Icon } from 'lucide-react';
-import type { ProjectDTO } from '@stagepin/shared/schemas';
+import { ArrowRightIcon, CircleCheckIcon, LinkIcon } from 'lucide-react';
+import { AUTO_ARCHIVE_DAYS, type ProjectDTO } from '@stagepin/shared/schemas';
 import { AppLink } from '@/components/app-link';
+import { CopyButton } from '@/components/copy-button';
 import { SitePreview } from '@/components/site-preview';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
-import { formatDateTime, formatRelative } from '@/lib/format';
+import { formatDateTime, formatDeletionDay, formatRelative } from '@/lib/format';
 import { isInstalled, siteUrl } from '@/lib/install';
-import { hasNews } from '@/lib/seen';
 import { cn } from '@/lib/utils';
 
 const comments = (n: number) => `${n} open ${n === 1 ? 'comment' : 'comments'}`;
 
+/** A link in a row of the list of sites. */
+export const ROW_LINK = 'rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50';
+
 /** Where the site stands, in one line: what is left to do comes first. */
 export function SiteStatus({ site }: { site: ProjectDTO }) {
-  if (site.archivedAt) return <span title={formatDateTime(site.archivedAt)}>Archived {formatRelative(site.archivedAt)}</span>;
+  if (site.archivedAt) {
+    const when = formatRelative(site.archivedAt);
+    return site.autoArchived ? (
+      <span title={`Nobody used it for ${AUTO_ARCHIVE_DAYS} days. ${formatDateTime(site.archivedAt)}`}>Archived automatically {when}</span>
+    ) : (
+      <span title={formatDateTime(site.archivedAt)}>Archived {when}</span>
+    );
+  }
   if (!isInstalled(site)) {
     return <span className="font-medium text-primary">{site.role === 'owner' ? 'Finish setup' : 'Not installed yet'}</span>;
   }
@@ -28,14 +38,14 @@ export function SiteStatus({ site }: { site: ProjectDTO }) {
   );
 }
 
-/** Marks next to the name: something new from a client, or a site that belongs to someone else. */
+/** Marks next to the name: something not read yet, or a site that belongs to someone else. */
 export function SiteMarks({ site }: { site: ProjectDTO }) {
   return (
     <>
-      {!site.archivedAt && hasNews(site) && (
-        <Badge variant="outline" title="New comments from people with the link">
-          <span className="size-1.5 rounded-full bg-spark" aria-hidden="true" />
-          New
+      {!site.archivedAt && !!site.unread && (
+        <Badge variant="outline" title="Comments and replies you have not opened yet">
+          <span className="size-1.5 rounded-full bg-unread" aria-hidden="true" />
+          {site.unread} unread
         </Badge>
       )}
       {site.role === 'member' && (
@@ -47,29 +57,57 @@ export function SiteMarks({ site }: { site: ProjectDTO }) {
   );
 }
 
-/** The whole card opens the site's comments; the buttons on the picture are shortcuts for a mouse or keyboard. */
+/** The site's address. Once the widget runs there it opens the site, with the link that Copy link gives. */
+export function SiteHost({ site }: { site: ProjectDTO }) {
+  const [host, ...others] = site.allowedHosts;
+  if (!host) return <>No address</>;
+  return (
+    <>
+      {!site.archivedAt && isInstalled(site) ? (
+        <a
+          href={siteUrl(site)}
+          target="_blank"
+          rel="noopener"
+          // Over the link that covers the whole card.
+          className="relative z-10 rounded-sm underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          {host}
+        </a>
+      ) : (
+        host
+      )}
+      {others.length > 0 && ` +${others.length}`}
+    </>
+  );
+}
+
+/** The whole card opens the site's comments; Copy link on the picture is a shortcut for a mouse or keyboard. */
 export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode }) {
   const host = site.allowedHosts[0];
   const archived = site.archivedAt !== null;
-  // Said in the words of what the click brings up, so it does not read like Open site next to it.
+  // Said in the words of what the click brings up, so it does not read as opening the site itself.
   const action = !archived && !isInstalled(site) && site.role === 'owner' ? 'Finish setup' : 'View comments';
   // A mouse over the card or the keyboard in it. Not plain focus: that stays on the menu button after a click.
   const reveal =
     'opacity-0 transition-opacity duration-150 group-hover/site:opacity-100 group-has-focus-visible/site:opacity-100 pointer-fine:flex';
-  const shortcut = cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'shadow-sm');
   return (
-    <article className="group/site relative flex min-w-0 flex-col gap-3" aria-label={site.name}>
-      <div className="relative">
+    <article
+      className="group/site relative flex min-w-0 flex-col rounded-xl border bg-card transition-[border-color,box-shadow] duration-200 hover:border-primary/60 hover:shadow-lg hover:shadow-primary/10"
+      aria-label={site.name}
+    >
+      {/* Not cut off by the card itself, which would cut the ring of a focused link too. */}
+      <div className="relative overflow-hidden rounded-t-[calc(var(--radius-xl)-1px)] border-b">
         <SitePreview
           site={site}
           className={cn(
-            'aspect-[16/10] rounded-xl ring-1 ring-border transition-[box-shadow] duration-200 group-hover/site:shadow-lg group-hover/site:shadow-primary/10 group-hover/site:ring-2 group-hover/site:ring-primary/60',
+            // The shape of a sharing picture, so that none of it is cut off.
+            'aspect-[1200/630]',
             archived && 'opacity-70 grayscale',
           )}
         />
         {/* A picture of the click the whole card takes: the link itself is the name below. */}
         <div
-          className={cn('pointer-events-none absolute inset-0 hidden items-center justify-center rounded-xl bg-black/50 backdrop-blur-[2px]', reveal)}
+          className={cn('pointer-events-none absolute inset-0 hidden items-center justify-center bg-black/50 backdrop-blur-[2px]', reveal)}
           aria-hidden="true"
         >
           <span className={cn(buttonVariants(), 'shadow-md')}>
@@ -81,25 +119,18 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
           <span
             // The shape of the pin on the site and of the logo: a circle with one corner left.
             className="absolute bottom-3 left-3 flex h-7 min-w-7 items-center justify-center rounded-full rounded-bl-sm bg-brand-fill px-2 text-xs font-semibold text-primary-foreground tabular-nums shadow-md ring-2 ring-background"
-            aria-hidden="true"
           >
             {site.openComments}
+            <span className="sr-only">{site.openComments === 1 ? ' open comment' : ' open comments'}</span>
           </span>
         )}
-        {!archived && host && (
-          <div className={cn('absolute right-3 bottom-3 z-10 hidden gap-2', reveal)}>
-            <AppLink to={`/projects/${site.id}/links`} className={shortcut}>
-              <Share2Icon data-icon="inline-start" />
-              Share
-            </AppLink>
-            <a href={siteUrl(site)} target="_blank" rel="noopener" className={shortcut}>
-              Open site
-              <ExternalLinkIcon data-icon="inline-end" />
-            </a>
+        {!archived && host && isInstalled(site) && (
+          <div className={cn('absolute right-3 bottom-3 z-10 hidden', reveal)}>
+            <CopyButton text={siteUrl(site)} label="Copy link" icon={<LinkIcon data-icon="inline-start" />} className="shadow-sm" />
           </div>
         )}
       </div>
-      <div className="flex items-start gap-2">
+      <div className="flex items-start gap-2 px-4 py-3.5">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-2">
             <h2 className="min-w-0 truncate font-medium">
@@ -113,15 +144,15 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
             <SiteMarks site={site} />
           </div>
           <p className="truncate text-sm text-muted-foreground">
-            {host ?? 'No address'}
-            {site.allowedHosts.length > 1 && ` +${site.allowedHosts.length - 1}`}
+            <SiteHost site={site} />
           </p>
-          <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
-            <SiteStatus site={site} />
-            {!archived && site.lastCommentAt && (
-              <span title={`Last comment ${formatDateTime(site.lastCommentAt)}`}>· {formatRelative(site.lastCommentAt)}</span>
-            )}
-          </p>
+          {/* Only what is left to do, or when it was archived: the pin already counts the comments. */}
+          {(archived || !isInstalled(site)) && (
+            <p className="text-sm text-muted-foreground">
+              <SiteStatus site={site} />
+            </p>
+          )}
+          {site.archivedAt && <p className="text-sm text-muted-foreground">Will be deleted after {formatDeletionDay(site.archivedAt)}</p>}
         </div>
         {menu && <div className="relative z-10">{menu}</div>}
       </div>
@@ -129,4 +160,4 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
   );
 }
 
-export const SITE_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-x-6 gap-y-8';
+export const SITE_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-6';

@@ -41,6 +41,11 @@
     --color-background: var(--background);
     --color-spark: var(--spark);
     --color-success: var(--success);
+    --color-unread: var(--unread);
+    --color-work: var(--work);
+    --color-work-soft: var(--work-soft);
+    --color-done: var(--done);
+    --color-done-soft: var(--done-soft);
     --background-image-brand: var(--brand);
     --background-image-brand-fill: var(--brand-fill);
     --radius-sm: calc(var(--radius) * 0.6);
@@ -70,6 +75,12 @@
     --destructive: oklch(0.577 0.245 27.325);
     /* Something worked, such as the code found on the site. */
     --success: oklch(0.56 0.15 150);
+    /* The marks of a comment, as in the widget: unread, in work, resolved. */
+    --unread: #e5231b;
+    --work: #92400e;
+    --work-soft: #fef3c7;
+    --done: #166534;
+    --done-soft: #dcfce7;
     --border: oklch(0.925 0.008 262);
     --input: oklch(0.905 0.01 262);
     --ring: #438ff9;
@@ -112,6 +123,11 @@
     --accent-foreground: oklch(0.985 0 0);
     --destructive: oklch(0.704 0.191 22.216);
     --success: oklch(0.72 0.16 150);
+    --unread: #f87171;
+    --work: #fcd34d;
+    --work-soft: #451a03;
+    --done: #86efac;
+    --done-soft: #052e16;
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.556 0 0);

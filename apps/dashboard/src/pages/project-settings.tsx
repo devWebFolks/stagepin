@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { ArchiveIcon, ArchiveRestoreIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
+import { ARCHIVE_KEPT_DAYS, AUTO_ARCHIVE_DAYS, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { HostsField, InstallCode } from './project-install';
+import { HostsField, hostsText, InstallCode } from './project-install';
 import { NotificationsCard, TrackersCard } from './project-notifications';
 import { INSTALL_TEXT } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
@@ -23,6 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { errorText } from '@/lib/errors';
+import { formatDeletionDay } from '@/lib/format';
 
 type SectionProps = { project: ProjectDTO; onChange: (p: ProjectDTO) => void };
 
@@ -32,7 +33,7 @@ export function InstallSection({ project, onChange }: SectionProps) {
     <div className="flex max-w-3xl flex-col gap-4">
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">
+          <CardTitle>
             <h2>Code snippet</h2>
           </CardTitle>
           <CardDescription>{INSTALL_TEXT}</CardDescription>
@@ -43,10 +44,10 @@ export function InstallSection({ project, onChange }: SectionProps) {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">
-            <h2>URL addresses</h2>
+          <CardTitle>
+            <h2>{project.allowedHosts.length > 1 ? 'URL addresses' : 'URL address'}</h2>
           </CardTitle>
-          <CardDescription>The widget works only on the addresses listed here.</CardDescription>
+          <CardDescription>{hostsText(project)}</CardDescription>
         </CardHeader>
         <CardContent>
           <HostsField project={project} onChange={onChange} />
@@ -108,7 +109,7 @@ function NameCard({ project, onChange }: SectionProps) {
           <Label htmlFor="site-name">Site name</Label>
           <div className="flex gap-2">
             <Input id="site-name" required maxLength={120} className="max-w-sm" value={name} onChange={(e) => setName(e.target.value)} />
-            <Button type="submit" variant="outline" disabled={saving || !next || next === project.name}>
+            <Button type="submit" disabled={saving || !next || next === project.name}>
               Save
             </Button>
           </div>
@@ -186,8 +187,8 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
         </CardTitle>
         <CardDescription>
           {archived
-            ? 'This site is archived. The widget is off, and the comments stay.'
-            : 'For a finished site. The widget turns off, the comments stay, and you can restore the site at any time.'}
+            ? `${project.autoArchived ? `Nobody used this site for ${AUTO_ARCHIVE_DAYS} days, so it was archived automatically.` : 'This site is archived.'} The widget is off. The site will be deleted with its comments and files after ${formatDeletionDay(project.archivedAt!)}, unless you restore it.`
+            : `For a finished site. The widget turns off, and you can restore the site within ${ARCHIVE_KEPT_DAYS} days. After that it is deleted with its comments and files. A site nobody uses for ${AUTO_ARCHIVE_DAYS} days is archived automatically.`}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col items-start gap-3">
@@ -197,7 +198,7 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
             Restore site
           </Button>
         ) : (
-          <Button variant="destructive" disabled={saving} onClick={() => setConfirming(true)}>
+          <Button variant="outline" disabled={saving} onClick={() => setConfirming(true)}>
             <ArchiveIcon data-icon="inline-start" />
             Archive site
           </Button>
@@ -208,11 +209,11 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Archive {project.name}?</AlertDialogTitle>
-            <AlertDialogDescription>The widget turns off on the staging site, for everyone with the link too. Comments stay, and you can restore the site from Archive at any time.</AlertDialogDescription>
+            <AlertDialogDescription>The widget turns off on the staging site, for everyone with the link too. You can restore the site from Archive within {ARCHIVE_KEPT_DAYS} days. After that it is deleted with its comments and files.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => setArchived(true)}>
+            <AlertDialogAction onClick={() => setArchived(true)}>
               Archive site
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -1,7 +1,9 @@
+import { CloseIcon, DoneIcon, line, ResolveIcon, WorkIcon } from './icons';
 import type { Written } from './write-field';
 import { useEffect, useRef } from 'preact/hooks';
 import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
-import type { CommentFilters } from '@stagepin/shared/comment-list';
+import { statusOf, type CommentFilters } from '@stagepin/shared/comment-list';
+import { screenKind, viewportLabel } from '@stagepin/shared/context';
 import { pageLabel } from '@stagepin/shared/page';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
@@ -16,15 +18,17 @@ export type CardActions = {
   /** Outlines the comment's element on the page while its card is pointed at or focused. */
   highlight: (c: CommentDTO | null) => void;
   setStatus: (c: CommentDTO, status: 'open' | 'resolved') => Promise<void>;
-  /** Members only: an open comment is done and waits for the client's check, or not yet. */
+  /** Members only: someone is on an open comment, or not yet. */
   setInReview: (c: CommentDTO, on: boolean) => Promise<void>;
   editBody: (id: string, body: string) => Promise<void>;
   /** Asks first, then deletes the comment or the reply for good. */
   remove: (target: CommentDTO | CommentReplyDTO) => void;
   /** `profile` is set when a guest gives their name and email with this reply. */
   reply: (c: CommentDTO, written: Written, profile?: GuestProfile) => Promise<void>;
-  /** One of the comment's attachments, by its path. */
+  /** One of the comment's pictures, by its path. */
   loadImage: (id: string, path: string) => Promise<Blob>;
+  /** One of its other files. */
+  loadFile: (id: string, path: string) => Promise<Blob>;
   /** Starts loading what a shareable link needs, so that copying can happen within the click. */
   prepareLink: () => void;
   /** A link that gives the widget to whoever opens it and lands on the comment. */
@@ -33,8 +37,10 @@ export type CardActions = {
 
 type PanelProps = {
   comments: CommentDTO[];
-  /** Every comment on the page, or on the site when the list covers it, whatever its status. */
-  total: number;
+  /** How many comments each tab has, with the search and the other filters. */
+  counts: Record<CommentFilters['status'], number>;
+  /** Unread threads on pages the list does not cover. */
+  unreadElsewhere: number;
   query: string;
   filters: CommentFilters;
   selectedId: string | null;
@@ -42,6 +48,8 @@ type PanelProps = {
   actions: CardActions;
   onQuery: (query: string) => void;
   onFilters: (filters: CommentFilters) => void;
+  /** Null when there is nothing unread. */
+  onReadAll: (() => void) | null;
   onClose: () => void;
   /** On its way out: only a picture. */
   leaving: boolean;
@@ -58,21 +66,28 @@ export function Panel(props: PanelProps) {
       <header>
         <div class="head-row title">
           <h2>Comments</h2>
-          {!props.loading && props.total > 0 && (
-            <span class="count" title={`${props.total} in total${filters.page ? ' on this page' : ''}`}>
-              {props.total}
-            </span>
-          )}
           <button type="button" class="tool" aria-label="Close comments panel" title="Hide comments" onClick={onClose}>
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
-              <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
-            </svg>
+            <CloseIcon />
           </button>
         </div>
         <div class="head-row">
-          <ListTools query={query} filters={filters} onQuery={props.onQuery} onFilters={props.onFilters} />
+          <ListTools query={query} filters={filters} onQuery={props.onQuery} onFilters={props.onFilters} onReadAll={props.onReadAll} />
+        </div>
+        <div class="tabs" role="group" aria-label="Status">
+          {TABS.map(([status, label]) => (
+            <button key={status} type="button" aria-pressed={filters.status === status} onClick={() => props.onFilters({ ...filters, status })}>
+              {label}
+              {!props.loading && <span class="count">{props.counts[status]}</span>}
+            </button>
+          ))}
         </div>
       </header>
+      {filters.page && props.unreadElsewhere > 0 && (
+        <button type="button" class="elsewhere" onClick={() => props.onFilters({ ...filters, page: false, status: 'all' })}>
+          <span class="new-dot" />
+          {props.unreadElsewhere} unread on other pages
+        </button>
+      )}
       {props.loading ? (
         <p class="empty">Loading…</p>
       ) : comments.length === 0 ? (
@@ -102,8 +117,14 @@ export function Panel(props: PanelProps) {
   );
 }
 
-function emptyText(query: string, { mine, resolved, page }: CommentFilters): string {
-  const what = query.trim() ? `Nothing found for “${query.trim()}”` : mine ? 'No comments with you' : resolved ? 'No comments' : 'No open comments';
+const TABS = [
+  ['all', 'All'],
+  ['open', 'Open'],
+  ['resolved', 'Resolved'],
+] as const;
+
+function emptyText(query: string, { mine, status, page }: CommentFilters): string {
+  const what = query.trim() ? `Nothing found for “${query.trim()}”` : mine ? 'No comments with you' : status === 'all' ? 'No comments' : `No ${status} comments`;
   return `${what}${page ? ' on this page' : ''}.`;
 }
 
@@ -131,39 +152,55 @@ function stepCards(e: KeyboardEvent) {
 export function Extras({ comment }: { comment: CommentDTO }) {
   const replies = comment.replies.length;
   const images = [comment, ...comment.replies].reduce((sum, c) => sum + (c.imageCount ?? 0), 0);
-  if (replies + images === 0) return null;
+  const files = [comment, ...comment.replies].reduce((sum, c) => sum + (c.files?.length ?? 0), 0);
+  if (replies + images + files === 0) return null;
   return (
     <span class="extras">
-      {replies > 0 && <span>{replies === 1 ? '1 reply' : `${replies} replies`}</span>}
+      {replies > 0 && (
+        <span>
+          {replies === 1 ? '1 reply' : `${replies} replies`}
+          {!!comment.newReplies && <span class="new"> · {comment.newReplies} new</span>}
+        </span>
+      )}
       {images > 0 && <span>{images === 1 ? '1 image' : `${images} images`}</span>}
+      {files > 0 && <span>{files === 1 ? '1 file' : `${files} files`}</span>}
     </span>
   );
 }
 
-export function EyeIcon({ size = 16 }: { size?: number }) {
+/** "Mobile" or "Tablet" beside the time, when the comment is about the page on a small screen. */
+export function ScreenMark({ comment: { context } }: { comment: CommentDTO }) {
+  const kind = context && screenKind(context.deviceType, context.viewport.w);
+  if (!kind || kind === 'desktop') return null;
   return (
-    <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">
-      <path d="M1.5 8S3.9 3.6 8 3.6 14.5 8 14.5 8 12.1 12.4 8 12.4 1.5 8 1.5 8z" />
-      <circle cx="8" cy="8" r="2" />
-    </svg>
+    <span class="screen-mark" title={viewportLabel(context)}>
+      <svg {...line} width={13} height={13}>
+        {kind === 'mobile' ? <rect x="4" y="1.5" width="8" height="13" rx="1.8" /> : <rect x="2.5" y="1.5" width="11" height="13" rx="1.8" />}
+        <path d="M7.4 12h1.2" />
+      </svg>
+      {kind === 'mobile' ? 'Mobile' : 'Tablet'}
+    </span>
   );
 }
+
+/** For screen readers, after the comment's name: ", unread, in work". */
+export const spokenState = (c: CommentDTO): string => {
+  const status = statusOf(c);
+  return `${c.unread ? ', unread' : ''}${status === 'work' ? ', in work' : status === 'resolved' ? ', resolved' : ''}`;
+};
 
 /** The status in the card's corner. Open is the normal one, so it shows nothing. Who and when is in the thread. */
 function StatusMark({ comment: c }: { comment: CommentDTO }) {
   if (c.status === 'resolved') {
     return (
       <span class="state" title="Resolved">
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-          <circle cx="8" cy="8" r="7" fill="currentColor" />
-          <path d="M5.2 8.2l2 2 3.6-4" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
+        <DoneIcon />
       </span>
     );
   }
   return c.inReview ? (
-    <span class="state review" title="In review">
-      <EyeIcon />
+    <span class="state work" title="In work">
+      <WorkIcon />
     </span>
   ) : null;
 }
@@ -180,7 +217,7 @@ function CommentCard({ comment: c, selected, status, actions }: CardProps) {
   }, [selected]);
 
   return (
-    <article ref={ref} class={`card${selected ? ' selected' : ''}`} aria-label={`Comment ${c.number}`} data-comment-number={c.number}>
+    <article ref={ref} class={`card${selected ? ' selected' : ''}${c.unread ? ' unread' : ''}${c.status === 'resolved' ? ' done' : ''}`} aria-label={`Comment ${c.number}`} data-comment-number={c.number}>
       <button
         type="button"
         class="select"
@@ -189,9 +226,12 @@ function CommentCard({ comment: c, selected, status, actions }: CardProps) {
         onMouseLeave={() => actions.highlight(null)}
         onFocus={() => actions.highlight(c)}
         onBlur={() => actions.highlight(null)}
-        aria-label={`Show comment ${c.number} on the page${c.status === 'resolved' ? ', resolved' : c.inReview ? ', in review' : ''}`}
+        aria-label={`Show comment ${c.number} on the page${spokenState(c)}`}
       >
-        <Avatar name={c.authorName} src={c.authorAvatar} />
+        <span class="face">
+          <Avatar name={c.authorName} src={c.authorAvatar} />
+          {c.unread && <span class="new-dot" title="Unread" />}
+        </span>
         <span class="meta">
           #{c.number} · {pageLabel(c.pagePath)}
         </span>
@@ -200,6 +240,7 @@ function CommentCard({ comment: c, selected, status, actions }: CardProps) {
           <span class="time" title={exactTime(c.createdAt)}>
             {relativeTime(c.createdAt)}
           </span>
+          <ScreenMark comment={c} />
         </span>
         <span class="excerpt">{c.body}</span>
         <Extras comment={c} />
@@ -214,10 +255,7 @@ function CommentCard({ comment: c, selected, status, actions }: CardProps) {
           title="Mark as resolved"
           onClick={() => void actions.setStatus(c, 'resolved').catch(() => undefined)}
         >
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3">
-            <circle cx="8" cy="8" r="6.3" />
-            <path d="M5.2 8.2l2 2 3.6-4" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
+          <ResolveIcon />
         </button>
       )}
     </article>

@@ -14,6 +14,7 @@ type ProjectRow = {
   allowed_hosts: string;
   site_origins: string;
   archived_at: string | null;
+  auto_archived: boolean;
   widget_seen_at: string | null;
   auto_screenshot: boolean;
   preview_image_url?: string | null;
@@ -103,10 +104,10 @@ const DTO_SELECT = `
     SELECT MAX(created_at) FROM comments
      WHERE comments.project_id = projects.id AND comments.author_guest_id IS NOT NULL
   ) AS last_guest_comment_at, (
-    SELECT id FROM comments
-     WHERE comments.project_id = projects.id AND comments.parent_id IS NULL AND comments.screenshot_path IS NOT NULL
-     ORDER BY COALESCE((comments.context::jsonb #>> '{viewport,w}')::numeric, 0) >= 1000 DESC, comments.created_at DESC LIMIT 1
-  ) AS preview_comment_id
+    SELECT COUNT(DISTINCT COALESCE(m.parent_id, m.id)) FROM comments m
+      LEFT JOIN comment_reads cr ON cr.comment_id = COALESCE(m.parent_id, m.id) AND cr.reader_id = ?
+     WHERE m.project_id = projects.id AND m.author_user_id IS DISTINCT FROM ? AND m.created_at > GREATEST(projects.reads_since, cr.read_at)
+  ) AS unread
   FROM projects`;
 
 type DashboardRow = ProjectRow & {
@@ -115,7 +116,7 @@ type DashboardRow = ProjectRow & {
   open_comments: number;
   last_comment_at: string | null;
   last_guest_comment_at: string | null;
-  preview_comment_id: string | null;
+  unread: number;
 };
 
 function toDto(row: DashboardRow): ProjectDTO {
@@ -126,14 +127,16 @@ function toDto(row: DashboardRow): ProjectDTO {
     allowedHosts: HostsSchema.parse(JSON.parse(row.allowed_hosts)),
     origins: OriginsSchema.parse(JSON.parse(row.site_origins)),
     archivedAt: row.archived_at,
+    autoArchived: row.auto_archived,
     autoScreenshot: row.auto_screenshot,
     openComments: row.open_comments,
+    unread: row.unread,
     widgetSeenAt: row.widget_seen_at,
     lastCommentAt: row.last_comment_at,
     lastGuestCommentAt: row.last_guest_comment_at,
-    previewCommentId: row.preview_comment_id,
     previewImageUrl: row.preview_image_url ?? null,
-    hasPreviewShot: !!row.preview_shot_path,
+    // The name of the file: another picture has another address, as browsers keep them for good.
+    previewShot: row.preview_shot_path?.split('/').pop()?.split('.')[0] ?? null,
     createdAt: row.created_at,
     role: row.role,
     ownerName: row.owner_name ?? '',
@@ -144,13 +147,13 @@ function toDto(row: DashboardRow): ProjectDTO {
  * Where the caller can see a project: projects of their own workspace (as owner) plus the
  * projects they were invited into (as member). The workspace id is bound first, then the user id.
  */
-const ACCESS = `(projects.workspace_id = ? OR projects.id IN (SELECT project_id FROM project_members WHERE user_id = ?))`;
+export const ACCESS = `(projects.workspace_id = ? OR projects.id IN (SELECT project_id FROM project_members WHERE user_id = ?))`;
 
 export async function listWorkspaceProjects(env: Env, user: SessionUser): Promise<ProjectDTO[]> {
   const { results } = await env.DB.prepare(
     `${DTO_SELECT} WHERE ${ACCESS} ORDER BY archived_at IS NOT NULL, created_at DESC`,
   )
-    .bind(user.workspaceId, user.workspaceId, user.userId)
+    .bind(user.workspaceId, user.userId, user.userId, user.workspaceId, user.userId)
     .all<DashboardRow>();
   return results.map(toDto);
 }
@@ -158,7 +161,7 @@ export async function listWorkspaceProjects(env: Env, user: SessionUser): Promis
 /** A project the caller can open (own workspace or invited), or 403. Archived projects stay readable. */
 export async function requireProjectAccess(env: Env, user: SessionUser, projectId: string): Promise<ProjectDTO> {
   const row = await env.DB.prepare(`${DTO_SELECT} WHERE projects.id = ? AND ${ACCESS}`)
-    .bind(user.workspaceId, projectId, user.workspaceId, user.userId)
+    .bind(user.workspaceId, user.userId, user.userId, projectId, user.workspaceId, user.userId)
     .first<DashboardRow>();
   if (!row) throw new ApiFailure('forbidden', 'You have no access to this site');
   return toDto(row);

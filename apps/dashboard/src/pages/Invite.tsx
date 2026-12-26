@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Loader2Icon, UsersIcon } from 'lucide-react';
+import { Loader2Icon, LogOutIcon, UsersIcon } from 'lucide-react';
 import { BRAND } from '@stagepin/shared/brand';
 import type { AcceptInviteResponse, InvitePreviewResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
@@ -18,14 +18,15 @@ const STATUS_TEXT: Record<Exclude<InvitePreviewResponse['status'], 'valid'>, str
 };
 
 /**
- * /invite/<token>: a one-time link into one project. Signed out, the person signs in (or
- * signs up) and comes back here; signed in, one click joins the project.
+ * /invite/<token>: a one-time link into one project, for one email address. Signed out, the
+ * person signs in (or signs up) with it and comes back here; signed in, one click joins.
  */
-export function InvitePage({ token, signedIn }: { token: string; signedIn: boolean }) {
+export function InvitePage({ token, signedIn, onSignOut }: { token: string; signedIn: boolean; onSignOut: () => Promise<void> }) {
   const providers = useProviders();
   const [preview, setPreview] = useState<InvitePreviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const self = `/invite/${token}`;
 
   useEffect(() => {
@@ -69,6 +70,23 @@ export function InvitePage({ token, signedIn }: { token: string; signedIn: boole
       </div>
       {preview.status !== 'valid' ? (
         <ErrorText>{STATUS_TEXT[preview.status]}</ErrorText>
+      ) : signedIn && preview.forMe === false ? (
+        <>
+          <p className="text-sm">
+            This invite is for <span className="font-medium break-all">{preview.email}</span>. Sign in with that email.
+          </p>
+          <Button
+            size="lg"
+            disabled={leaving}
+            onClick={async () => {
+              setLeaving(true);
+              await onSignOut();
+            }}
+          >
+            {leaving ? <Loader2Icon data-icon="inline-start" className="animate-spin motion-reduce:animate-none" /> : <LogOutIcon data-icon="inline-start" />}
+            Use another account
+          </Button>
+        </>
       ) : signedIn ? (
         <Button size="lg" disabled={joining} onClick={join}>
           {joining ? (
@@ -80,6 +98,9 @@ export function InvitePage({ token, signedIn }: { token: string; signedIn: boole
         </Button>
       ) : (
         <>
+          <p className="text-sm">
+            Sign in as <span className="font-medium break-all">{preview.email}</span> to join.
+          </p>
           {providers?.google && <GoogleButton next={self} />}
           <p className="text-center text-sm text-muted-foreground">
             {providers?.google && 'No Google account? '}

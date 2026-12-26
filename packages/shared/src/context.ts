@@ -28,6 +28,19 @@ export function breakpointFor(viewportWidth: number): Breakpoint {
   return 'mobile-portrait';
 }
 
+/**
+ * What a comment is about at a glance. A phone is mobile however wide it lies; on a computer it
+ * is the width of the page that tells, as in the responsive view or a narrow window.
+ */
+export function screenKind(deviceType: DeviceType, viewportWidth: number): DeviceType {
+  if (deviceType !== 'desktop') return deviceType;
+  const breakpoint = breakpointFor(viewportWidth);
+  return breakpoint === 'desktop' || breakpoint === 'tablet' ? breakpoint : 'mobile';
+}
+
+/** The site card shows the page as on a computer: a screenshot of a narrower window does not count. */
+export const SITE_PICTURE_MIN_WIDTH = 992;
+
 export type ParsedUserAgent = {
   browser?: { name: string; version: string };
   os?: { name: string; version?: string };

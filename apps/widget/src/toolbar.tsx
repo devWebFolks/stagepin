@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import type { ViewerDTO } from '@stagepin/shared/schemas';
+import { line } from './icons';
 import { Avatar, ViewerAvatar, viewerName } from './avatar';
 import { Menu } from './menu';
 import { useMorph } from './morph';
@@ -21,6 +22,8 @@ type Props = {
   commentsRef: RefObject<HTMLButtonElement | null>;
   commenting: boolean;
   panelOpen: boolean;
+  /** Something on the site is new to this person. */
+  unread: boolean;
   /** The page is shown in a narrower frame. */
   responsive: boolean;
   viewers: ViewerDTO[];
@@ -60,12 +63,15 @@ export function Toolbar(props: Props) {
             type="button"
             ref={props.commentsRef}
             class="bar-btn comments"
-            aria-label="Comments"
+            aria-label={props.unread ? 'Comments, some unread' : 'Comments'}
             aria-expanded={panelOpen}
             title={panelOpen ? 'Hide comments' : 'Show comments'}
             onClick={props.onPanel}
           >
-            <CommentIcon />
+            <span class="face">
+              <CommentIcon />
+              {props.unread && <span class="new-dot" />}
+            </span>
             <span class="label">Comments</span>
           </button>
           <button
@@ -87,7 +93,7 @@ export function Toolbar(props: Props) {
         role="switch"
         aria-checked={commenting}
         aria-label="Comment mode"
-        title={commenting ? 'Turn off to browse the page (C)' : 'Turn on to comment the page (C)'}
+        title={commenting ? 'Turn off to browse the page (C)' : `Turn on to comment the page (C)${props.unread ? '. There are unread comments' : ''}`}
         onClick={() => {
           setQuiet(commenting);
           props.onMode();
@@ -107,6 +113,7 @@ export function Toolbar(props: Props) {
               <rect x="1.7" y="1.7" width="10.6" height="10.6" rx="1.6" transform="rotate(45 7 7)" fill="#f8cd46" />
             </svg>
             <span>Turn on comments</span>
+            {props.unread && <i class="new-dot" />}
           </>
         )}
       </button>
@@ -184,18 +191,6 @@ function AccountMenu({ account, onDialog, onSignOut }: AccountProps) {
     </div>
   );
 }
-
-const line = {
-  viewBox: '0 0 16 16',
-  width: 16,
-  height: 16,
-  'aria-hidden': true,
-  fill: 'none',
-  stroke: 'currentColor',
-  'stroke-width': 1.4,
-  'stroke-linecap': 'round',
-  'stroke-linejoin': 'round',
-} as const;
 
 function CommentIcon() {
   return (

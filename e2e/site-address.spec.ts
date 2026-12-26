@@ -31,6 +31,7 @@ test('a wrong address is explained next to its field, and nothing is sent', asyn
 });
 
 test('http and the port are kept, and the site opens there', async () => {
+  test.setTimeout(60_000); // an open page asks every 30 seconds whether the widget runs
   await page.goto(`${DASHBOARD}/projects`);
   await page.getByRole('button', { name: 'New site' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Add a site' });
@@ -38,7 +39,10 @@ test('http and the port are kept, and the site opens there', async () => {
   await dialog.getByLabel('URL address').fill('http://127.0.0.1:5174/plain');
   await dialog.getByRole('button', { name: 'Continue' }).click();
   await page.getByRole('dialog', { name: 'Paste the code' }).getByRole('button', { name: /later/ }).click();
-  const open = await page.getByRole('link', { name: 'Open site' }).getAttribute('href');
+  // The name becomes a link with the widget's first start there.
+  const key = /data-project="([^"]+)"/.exec(await page.getByTestId('snippet').innerText())?.[1];
+  await page.request.post(`${API}/v1/widget/boot`, { headers: { Origin: 'http://127.0.0.1:5174' }, data: { projectKey: key } });
+  const open = await page.getByRole('main').getByRole('link', { name: 'Ported' }).getAttribute('href', { timeout: 35_000 });
   const answer = await page.request.post(`${API}/v1/open-link`, {
     headers: { Origin: DASHBOARD },
     data: { reviewToken: new URL(open!).searchParams.get('review') },
@@ -53,7 +57,7 @@ test('when copying fails it says so and gives the text', async () => {
   await page.evaluate(() => {
     navigator.clipboard.writeText = () => Promise.reject(new Error('no access'));
   });
-  await page.getByRole('button', { name: 'Copy' }).click();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
   await expect(page.getByText('Could not copy. Copy it by hand:')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copied' })).toHaveCount(0);
 });
@@ -78,7 +82,7 @@ test('a long list is drawn in parts as it is scrolled, and counts all of it', as
   await page.goto(`${DASHBOARD}/projects/${id}?view=list`);
   const rows = page.getByRole('row', { name: /Open comment/ });
   await expect(rows.first()).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Open\s*450$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^All\s*450$/ })).toBeVisible();
   expect(await rows.count()).toBeLessThan(250);
   await expect(async () => {
     await page.mouse.move(700, 500);

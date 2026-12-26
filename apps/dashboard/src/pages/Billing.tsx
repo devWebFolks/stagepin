@@ -1,6 +1,6 @@
 import { BRAND } from '@stagepin/shared/brand';
 import { PageHeader } from '@/components/page';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useSites } from '@/lib/sites';
 
@@ -15,11 +15,17 @@ export function BillingPage() {
   return (
     <section className="flex max-w-3xl flex-col gap-6">
       <PageHeader title="Billing" />
-      <div className="flex flex-col gap-1 rounded-xl bg-brand-fill p-6 text-primary-foreground">
-        <h2 className="text-sm font-medium">Your plan</h2>
-        <p className="text-3xl font-semibold tracking-tight">Free</p>
-        <p className="mt-2 max-w-md text-sm">{BRAND.name} has no paid plans yet, so there is nothing to pay.</p>
-      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>Your plan</h2>
+          </CardTitle>
+          <CardDescription>{BRAND.name} has no paid plans yet, so there is nothing to pay.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-2xl font-semibold tracking-tight">Free</p>
+        </CardContent>
+      </Card>
       <Card>
         <CardHeader>
           <CardTitle>
