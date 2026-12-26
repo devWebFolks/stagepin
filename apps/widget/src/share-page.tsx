@@ -213,7 +213,7 @@ function Access({ ask, who, viewers }: { ask: Ask; who: string; viewers: ViewerD
       <Invite who={who} onInvited={refresh} />
       <h3 class="access-title">Who has access</h3>
       <ul class="access" aria-label="Who has access" tabIndex={0}>
-        <AnyoneRow />
+        {!__EXTENSION__ && <AnyoneRow />}
         {team?.members.map((m) => {
           const viewer = viewers.find((v) => v.id === m.userId);
           return (
@@ -267,7 +267,7 @@ function Share({ ask, who, link, failed, viewers }: ShareProps) {
       )}
       {ask ? (
         <Access ask={ask} who={who} viewers={viewers} />
-      ) : (
+      ) : __EXTENSION__ ? null : (
         <ul class="access">
           <AnyoneRow />
         </ul>

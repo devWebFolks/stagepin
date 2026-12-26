@@ -10,13 +10,16 @@ import {
   type ProjectResponse,
 } from '@stagepin/shared/schemas';
 import { api } from '../api';
+import { EXTENSION_TEXT, ExtensionSetup } from '@/components/extension-setup';
 import { INSTALL_TEXT, InstallCheckStatus, SnippetField, useInstallCheck } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { errorText } from '@/lib/errors';
+import { readInstallMethod, saveInstallMethod, type InstallMethod } from '@/lib/extension';
 import { isInstalled } from '@/lib/install';
 import { cn } from '@/lib/utils';
 
@@ -248,7 +251,13 @@ function Step({ n, title, description, state, children }: StepProps) {
 
 /** What a new project shows in place of its comments until the widget runs on staging. */
 export function FirstSteps({ project, onChange }: ProjectProps) {
+  const [method, setMethod] = useState(() => readInstallMethod(project.id));
   const hasAddress = project.allowedHosts.length > 0;
+  const choose = (next: InstallMethod) => {
+    setMethod(next);
+    saveInstallMethod(project.id, next);
+  };
+  const viaExtension = method === 'extension';
   return (
     <Card className="max-w-3xl">
       <CardHeader>
@@ -262,14 +271,33 @@ export function FirstSteps({ project, onChange }: ProjectProps) {
           <Step n={1} state={hasAddress ? 'done' : 'current'} title="Add the URL address" description={hostsText(project)}>
             <HostsField project={project} onChange={onChange} />
           </Step>
-          <Step n={2} state={hasAddress ? 'current' : 'next'} title="Paste the code" description={INSTALL_TEXT}>
-            <InstallCode project={project} onChange={onChange} />
+          <Step n={2} state={hasAddress ? 'current' : 'next'} title="Add Stagepin to the site" description={viaExtension ? EXTENSION_TEXT : INSTALL_TEXT}>
+            <Tabs value={method} onValueChange={(v) => choose(v as InstallMethod)} className="gap-4">
+              <TabsList>
+                <TabsTrigger value="snippet" className="px-3">
+                  Code snippet
+                </TabsTrigger>
+                <TabsTrigger value="extension" className="px-3">
+                  Chrome extension
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="snippet">
+                <InstallCode project={project} onChange={onChange} />
+              </TabsContent>
+              <TabsContent value="extension">
+                <ExtensionSetup site={project} onChange={onChange} />
+              </TabsContent>
+            </Tabs>
           </Step>
           <Step
             n={3}
             state="next"
-            title="Share the link"
-            description="The Share button appears here once the widget is installed. Reviewers need no account, only a name and an email."
+            title={viaExtension ? 'Invite the team' : 'Share the link'}
+            description={
+              viaExtension
+                ? 'The Share button appears here once comments are on. Each teammate adds the extension too.'
+                : 'The Share button appears here once the widget is installed. Reviewers need no account, only a name and an email.'
+            }
           />
         </ol>
       </CardContent>

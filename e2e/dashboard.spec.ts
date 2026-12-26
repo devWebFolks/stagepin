@@ -277,7 +277,7 @@ test('a new site takes a name and its URL address, then shows the code to paste 
   const dialog = page.getByRole('dialog', { name: 'Add a site' });
   await expect(dialog.getByText('Step 1 of 2')).toBeVisible();
   await expect(dialog.getByRole('radio', { name: /Code snippet/ })).toBeChecked();
-  await expect(dialog.getByRole('radio', { name: /Chrome extension/ })).toBeDisabled();
+  await expect(dialog.getByRole('radio', { name: /Chrome extension/ })).toBeEnabled();
   await expect(dialog.getByRole('radio', { name: /Upload the site/ })).toBeDisabled();
   await page.getByLabel('Site name').fill('Fjord Travel');
   // The address is required: without it the dialog says what to enter.
@@ -317,6 +317,32 @@ test('a new site takes a name and its URL address, then shows the code to paste 
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByTestId('hosts')).toHaveText(/^fjord\.webflow\.io/);
   await shot('site-address');
+});
+
+test('a new site can go without code: the popup explains how to add the extension', async () => {
+  await page.goto(`${DASHBOARD}/projects`);
+  await page.getByRole('button', { name: 'New site' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a site' });
+  await dialog.getByLabel('Site name').fill('Harbor Studio');
+  await dialog.getByLabel('URL address').fill('harbor-studio.webflow.io');
+  await dialog.getByRole('radio', { name: /Chrome extension/ }).click();
+  await shot('site-new-extension');
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+
+  const setup = page.getByRole('dialog', { name: 'Turn on the extension' });
+  await expect(setup.getByText('Step 2 of 2')).toBeVisible();
+  await expect(setup.getByRole('link', { name: 'Download extension' })).toHaveAttribute('href', /stagepin-extension\.zip$/);
+  await expect(setup.getByText('chrome://extensions')).toBeVisible();
+  expect(await withoutHand(page)).toEqual([]);
+  await shot('site-extension-add');
+  await setup.getByRole('button', { name: 'I’ll do it later' }).click();
+
+  // The first steps go on with the way that was chosen, and the other one is a click away.
+  await expect(page.getByRole('tab', { name: 'Chrome extension' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('link', { name: 'Download extension' })).toBeVisible();
+  await shot('site-extension-first-steps');
+  await page.getByRole('tab', { name: 'Code snippet' }).click();
+  await expect(page.getByTestId('snippet')).toBeVisible();
 });
 
 test('inside a site the sidebar holds its sections', async () => {
@@ -397,7 +423,7 @@ test('billing says what is true, settings hold the profile', async () => {
   const nav = page.getByRole('navigation', { name: 'Main' });
   await nav.getByRole('link', { name: 'Billing' }).click();
   await expect(page.getByText(/has no paid plans yet/)).toBeVisible();
-  await expect(page.getByText('Active sites').locator('..')).toContainText('4');
+  await expect(page.getByText('Active sites').locator('..')).toContainText('5');
   await shot('billing');
   await nav.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('button', { name: 'Save profile' })).toBeDisabled();

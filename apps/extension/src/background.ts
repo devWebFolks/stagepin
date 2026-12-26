@@ -125,8 +125,22 @@ chrome.permissions.onRemoved.addListener(() =>
   }),
 );
 
-// An update of the extension drops the registered scripts.
-chrome.runtime.onInstalled.addListener(() => inOrder(async () => saveEnabled((await readState()).enabled)));
+/** Chrome starts content scripts only on the next load of a page, and the dashboard that sent people here is open already. */
+async function greetDashboard(): Promise<void> {
+  const [script] = chrome.runtime.getManifest().content_scripts ?? [];
+  if (!script?.matches || !script.js) return;
+  const files = script.js;
+  const tabs = await chrome.tabs.query({ url: script.matches });
+  await Promise.all(
+    tabs.map(({ id }) => id !== undefined && chrome.scripting.executeScript({ target: { tabId: id }, files }).catch(() => undefined)),
+  );
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  // An update of the extension drops the registered scripts.
+  void inOrder(async () => saveEnabled((await readState()).enabled));
+  void greetDashboard().catch(() => undefined);
+});
 
 // Pages of other sites have no business with the list of sites.
 void chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });

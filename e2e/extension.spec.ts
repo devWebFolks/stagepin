@@ -111,8 +111,9 @@ test('Share invites the team and offers no link that would open a bare site', as
   await pickMode(page);
   await page.getByRole('button', { name: 'Share', exact: true }).click();
   const share = page.getByRole('dialog', { name: 'Share' });
-  await expect(share.getByText('Invite to the team')).toBeVisible();
-  await expect(share.getByText('This site has no script')).toBeVisible();
+  await expect(share.getByRole('textbox', { name: 'Emails to invite' })).toBeVisible();
+  await expect(share.getByText('Comments here show only to your team')).toBeVisible();
+  await expect(share.getByText('Anyone with the link')).toHaveCount(0);
   await expect(share.getByRole('button', { name: 'Copy link' })).toHaveCount(0);
   await page.keyboard.press('Escape');
 });
@@ -143,6 +144,45 @@ test('turns off, and the page is clean again', async () => {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(widgetRoot(page)).toHaveCount(0);
   await expect(commentsButton(page)).toHaveCount(0);
+});
+
+test('a site added with the extension is turned on from the popup, and the dashboard notices', async () => {
+  const dashboard = await context.newPage();
+  await dashboard.goto(`${DASHBOARD}/projects`);
+  await dashboard.getByRole('button', { name: 'New site' }).click();
+  const dialog = dashboard.getByRole('dialog', { name: 'Add a site' });
+  await dialog.getByLabel('Site name').fill('No code here');
+  await dialog.getByLabel('URL address').fill(SITE);
+  await dialog.getByRole('radio', { name: /Chrome extension/ }).click();
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  // The extension is in this browser already, so there is nothing to download.
+  const setup = dashboard.getByRole('dialog', { name: 'Turn on the extension' });
+  await expect(setup.getByText('The extension is in this browser.')).toBeVisible();
+  await expect(setup.getByRole('link', { name: 'Download extension' })).toHaveCount(0);
+
+  const [site] = await Promise.all([context.waitForEvent('page'), setup.getByRole('link', { name: /^Open localhost/ }).click()]);
+  await site.waitForURL(/\/strict\//);
+  // Leaving the dashboard hands the new site over. Tabs here never count as hidden, so say it.
+  await dashboard.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const view = await popup(site);
+  await expect(view.getByRole('heading', { name: 'No code here' })).toBeVisible();
+  await click(view, 'Turn on comments');
+  // The site's own link brought the owner here, so there is no second sign-in.
+  await expect(modeSwitch(site)).toBeVisible();
+
+  await dashboard.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const done = dashboard.getByRole('dialog', { name: 'Comments are on' });
+  await expect(done).toBeVisible();
+  await done.getByRole('button', { name: 'Go to the site' }).click();
+  await expect(dashboard.getByRole('button', { name: 'Copy link' })).toBeVisible();
+  await site.close();
+  await dashboard.close();
 });
 
 test('forgets the list after signing out of the dashboard', async () => {
