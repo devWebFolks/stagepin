@@ -26,7 +26,7 @@ export function SiteStatus({ site }: { site: ProjectDTO }) {
     );
   }
   if (!isInstalled(site)) {
-    return <span className="font-medium text-primary">{site.role === 'owner' ? 'Finish setup' : 'Not installed yet'}</span>;
+    return <span className="font-medium text-primary">{site.role === 'owner' ? 'Finish setup' : site.hosted ? 'Not uploaded yet' : 'Not installed yet'}</span>;
   }
   if (site.openComments > 0) return <span className="font-medium text-foreground">{comments(site.openComments)}</span>;
   if (!site.lastCommentAt) return <>No comments yet</>;

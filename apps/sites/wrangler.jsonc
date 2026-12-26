@@ -1,0 +1,14 @@
+// Shows sites uploaded as a .zip. Deploy with `pnpm --filter @stagepin/sites run deploy`.
+// The zone also needs a proxied wildcard DNS record: AAAA, name "*", content "100::".
+{
+  "name": "stagepin-sites",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  // Only names that end in -preview: every other host of the domain stays out of the worker's way.
+  "routes": [{ "pattern": "*-preview.olexlebid.de/*", "zone_name": "olexlebid.de" }],
+  "vars": {
+    "API_URL": "https://wcuioffwwkbdsauzitjd.supabase.co/functions/v1/api",
+    "API_REGION": "eu-west-1"
+  }
+}

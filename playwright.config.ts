@@ -40,5 +40,12 @@ export default defineConfig({
         STAGEPIN_SHADOW_MODE: 'open',
       },
     },
+    {
+      // Sites uploaded as a .zip. No page answers without a name in front, so it waits for the port alone.
+      command: 'node e2e/serve-sites.mjs',
+      port: 5175,
+      reuseExistingServer: false,
+      env: { STAGEPIN_API_URL: API },
+    },
   ],
 });

@@ -35,6 +35,8 @@ const child = spawn(process.execPath, [outfile], {
     MAIL_LOG: mailLog,
     API_URL: `http://localhost:${port}`,
     DASHBOARD_URL: process.env.DASHBOARD_URL ?? 'http://localhost:5173',
+    // The worker of apps/sites, which e2e/serve-sites.mjs runs on this port.
+    SITES_URL: process.env.SITES_URL ?? 'http://*-preview.localhost:5175',
     JWT_SECRET: 'test-secret-test-secret-test-secret-0123456789',
     CRON_SECRET: 'test-cron-secret',
     RESEND_API_KEY: '',

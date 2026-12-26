@@ -278,7 +278,7 @@ test('a new site takes a name and its URL address, then shows the code to paste 
   await expect(dialog.getByText('Step 1 of 2')).toBeVisible();
   await expect(dialog.getByRole('radio', { name: /Code snippet/ })).toBeChecked();
   await expect(dialog.getByRole('radio', { name: /Chrome extension/ })).toBeDisabled();
-  await expect(dialog.getByRole('radio', { name: /Upload the site/ })).toBeDisabled();
+  await expect(dialog.getByRole('radio', { name: /Upload the site/ })).toBeEnabled();
   await page.getByLabel('Site name').fill('Fjord Travel');
   // The address is required: without it the dialog says what to enter.
   await dialog.getByRole('button', { name: 'Continue' }).click();

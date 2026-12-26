@@ -36,6 +36,7 @@ const env: Env = {
   ENVIRONMENT: 'development',
   API_URL: process.env.API_URL ?? `http://localhost:${port}`,
   DASHBOARD_URL: process.env.DASHBOARD_URL ?? 'http://localhost:5173',
+  SITES_URL: process.env.SITES_URL,
   JWT_SECRET: process.env.JWT_SECRET ?? 'dev-secret-dev-secret-dev-secret-0123456789',
   RESEND_API_KEY: process.env.RESEND_API_KEY ?? '',
   EMAIL_FROM: 'Stagepin <login@example.com>',
@@ -54,18 +55,27 @@ const env: Env = {
   SLACK_HOOKS_ORIGIN: process.env.SLACK_HOOKS_ORIGIN,
 };
 
-/** Stands in for Supabase Storage: the images behind the links of the in-memory store. */
-async function storage(key: string): Promise<Response> {
-  const image = await store.get(key);
-  const headers = { 'Access-Control-Allow-Origin': '*' };
-  if (!image) return new Response(null, { status: 400, headers });
-  return new Response(image.body, { headers: { ...headers, 'Content-Type': image.contentType } });
+/** Stands in for Supabase Storage: the files behind the links of the in-memory store, also to parts of them. */
+async function storage(key: string, req: Request): Promise<Response> {
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'GET, PUT' };
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
+  const known = await store.get(key);
+  if (req.method === 'PUT') {
+    if (known) return new Response(null, { status: 409, headers });
+    await store.put(key, await req.arrayBuffer(), req.headers.get('Content-Type') ?? '');
+    return Response.json({ Key: key }, { headers });
+  }
+  if (!known) return new Response(null, { status: 400, headers });
+  const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.get('Range') ?? '');
+  const body = known.body as ArrayBuffer;
+  const part = range ? body.slice(Number(range[1]), Number(range[2]) + 1) : body;
+  return new Response(part, { status: range ? 206 : 200, headers: { ...headers, 'Content-Type': known.contentType } });
 }
 
 const STORAGE = '/storage/';
 const handle = (req: Request) => {
   const { pathname } = new URL(req.url);
-  return pathname.startsWith(STORAGE) ? storage(pathname.slice(STORAGE.length)) : app.fetch(req, env);
+  return pathname.startsWith(STORAGE) ? storage(pathname.slice(STORAGE.length), req) : app.fetch(req, env);
 };
 
 serve({ fetch: handle, port }, () => {

@@ -1,5 +1,6 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { etag, RETAINED_304_HEADERS } from 'hono/etag';
+import type { HostedSiteResponse } from '@stagepin/shared/site-pack';
 import type { AppEnv } from './env';
 import { sha256Hex } from './crypto';
 import { runDigest } from './digest';
@@ -16,6 +17,7 @@ import { dashboardRoutes } from './routes/dashboard';
 import { linkRoutes } from './routes/links';
 import { teamRoutes } from './routes/team';
 import { widgetRoutes } from './routes/widget';
+import { hostedSite } from './site-uploads';
 
 const app = new Hono<AppEnv>().basePath('/v1');
 
@@ -112,6 +114,9 @@ app.get('/avatars/:userId', async (c) => {
   c.header('X-Content-Type-Options', 'nosniff');
   return c.body(image.bytes.buffer as ArrayBuffer);
 });
+
+// For the worker that shows uploaded sites. It says no more than the site itself does to anyone who opens it.
+app.get('/hosted/:host', async (c) => c.json<HostedSiteResponse>(await hostedSite(c.env, c.req.param('host'))));
 
 app.route('/', authRoutes);
 app.route('/', googleRoutes);

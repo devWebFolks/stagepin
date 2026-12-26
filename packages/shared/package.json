@@ -17,7 +17,8 @@
     "./open-file": "./src/open-file.ts",
     "./page": "./src/page.ts",
     "./comment-list": "./src/comment-list.ts",
-    "./mentions": "./src/mentions.ts"
+    "./mentions": "./src/mentions.ts",
+    "./site-pack": "./src/site-pack.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

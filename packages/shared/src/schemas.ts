@@ -4,6 +4,7 @@ import { extensionOf, isFileType, MAX_ATTACHMENTS, type FileDTO } from '@stagepi
 import { MAX_IMAGE_LINKS } from '@stagepin/shared/image-links';
 import { MAX_MENTIONS } from '@stagepin/shared/mentions';
 import { isWebUrl } from '@stagepin/shared/links';
+import { SITE_PACK_MAX_BYTES } from '@stagepin/shared/site-pack';
 import type { Anchor } from './anchor/types';
 import type { Context } from './context';
 
@@ -487,7 +488,20 @@ export const AllowedHostsSchema = z.array(HostnameSchema).max(50);
 export const CreateProjectSchema = z.object({
   name: z.string().trim().min(1).max(120),
   allowedHosts: AllowedHostsSchema.default([]),
+  /** The site comes as an archive: it gets an address of ours, and `allowedHosts` does not count. */
+  hosted: z.boolean().optional(),
 });
+
+/** A site's files, packed by the dashboard (see site-pack.ts), about to be sent to the storage. */
+export const StartUploadSchema = z
+  .object({
+    fileName: z.string().trim().min(1).max(255),
+    size: z.number().int().min(1).max(SITE_PACK_MAX_BYTES, `A site can take up to ${SITE_PACK_MAX_BYTES / 1024 / 1024} MB`),
+    indexStart: z.number().int().min(0),
+  })
+  .refine((v) => v.indexStart < v.size, { message: 'Must be inside the file', path: ['indexStart'] });
+export type StartUploadInput = z.infer<typeof StartUploadSchema>;
+export type StartUploadResponse = { id: string; uploadUrl: string };
 
 export const UpdateProjectSchema = z
   .object({
@@ -510,6 +524,10 @@ export type ProjectDTO = {
   allowedHosts: string[];
   /** Where a host opens when that is not https on the usual port, for siteAddress(). Absent from an older API. */
   origins?: SiteOrigins;
+  /** Uploaded as an archive and shown at an address of ours. Absent from an older API. */
+  hosted?: boolean;
+  /** The archive people see now; null until the first one has arrived. */
+  upload?: { fileName: string; uploadedAt: string } | null;
   archivedAt: string | null;
   /** Archived by the daily job, not by the owner. Absent from an older API. */
   autoArchived?: boolean;
@@ -536,7 +554,8 @@ export type ProjectDTO = {
   ownerName: string;
 };
 export type ProjectRole = 'owner' | 'member';
-export type ProjectsResponse = { projects: ProjectDTO[] };
+/** `hosting`: this API can take a site as an archive. */
+export type ProjectsResponse = { projects: ProjectDTO[]; hosting?: boolean };
 export type ProjectResponse = { project: ProjectDTO };
 
 export const InstallCheckRequestSchema = z.object({ url: z.url().max(2000) });

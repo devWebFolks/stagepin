@@ -63,4 +63,16 @@ describe('supabaseStore', () => {
     const failing = fakeFetch(() => new Response('no', { status: 500 }));
     await expect(supabaseStore('https://abc.supabase.co', 'k', 'b', failing.fn).put('a.png', new ArrayBuffer(1), 'image/png')).rejects.toThrow();
   });
+
+  it('signs a link to send one file to, and tells the size of a file', async () => {
+    const signing = fakeFetch(() => Response.json({ url: '/object/upload/sign/sites/p/1?token=t' }));
+    expect(await supabaseStore('https://abc.supabase.co', 'k', 'sites', signing.fn).uploadLink('p/1')).toBe('https://abc.supabase.co/storage/v1/object/upload/sign/sites/p/1?token=t');
+    expect(signing.calls[0]!.url).toBe('https://abc.supabase.co/storage/v1/object/upload/sign/sites/p/1');
+    expect(signing.calls[0]!.init.method).toBe('POST');
+    const info = fakeFetch(() => Response.json({ size: 42 }));
+    expect(await supabaseStore('https://abc.supabase.co', 'k', 'sites', info.fn).size('p/1')).toBe(42);
+    expect(info.calls[0]!.url).toBe('https://abc.supabase.co/storage/v1/object/info/sites/p/1');
+    const missing = fakeFetch(() => new Response('{}', { status: 404 }));
+    expect(await supabaseStore('https://abc.supabase.co', 'k', 'sites', missing.fn).size('p/1')).toBeNull();
+  });
 });

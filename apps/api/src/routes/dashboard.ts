@@ -8,6 +8,7 @@ import {
   DeleteProjectCommentsSchema,
   ImageLinksRequestSchema,
   InstallCheckRequestSchema,
+  StartUploadSchema,
   UpdateProjectCommentsSchema,
   MemberTokenRequestSchema,
   MarkReadSchema,
@@ -25,6 +26,7 @@ import {
   type ReviewLinkDTO,
   type ReviewLinksResponse,
   type SlackAuthorizeResponse,
+  type StartUploadResponse,
   sitesIncludeHost,
   siteOrigins,
   sitesMatchUrl,
@@ -33,6 +35,7 @@ import { memberSession, requireSession, requireSiteSession } from '../auth';
 import { listProjectCommentRows, loadThread, updateRootComments } from '../comments';
 import { markRead } from '../reads';
 import { deleteComments } from '../deletion';
+import { finishUpload, newHostedOrigin, startUpload } from '../site-uploads';
 import { sendSlackTest } from '../slack';
 import { exchangeSlackCode, slackAppEnabled, slackAuthorizeUrl, slackStateMatches } from '../slack-oauth';
 import { imageLinks, imagePart, imagePosition, sendImage, type ImageRef } from '../uploads';
@@ -60,7 +63,7 @@ const projectFor = async (c: Ctx, user: SessionUser, id: string) =>
 
 dashboardRoutes.get('/projects', async (c) => {
   const user = await session(c);
-  return c.json<ProjectsResponse>({ projects: await withLinks(c.env, await listWorkspaceProjects(c.env, user), user.userId) });
+  return c.json<ProjectsResponse>({ projects: await withLinks(c.env, await listWorkspaceProjects(c.env, user), user.userId), hosting: !!c.env.SITES_URL });
 });
 
 dashboardRoutes.post('/projects', async (c) => {
@@ -68,10 +71,14 @@ dashboardRoutes.post('/projects', async (c) => {
   const body = await readJson(c);
   const input = parse(CreateProjectSchema, body);
   const id = crypto.randomUUID();
+  if (input.hosted && !c.env.SITES_URL) throw new ApiFailure('validation', 'Uploading a site is not set up yet');
+  const hosted = input.hosted ? newHostedOrigin(c.env.SITES_URL!, input.name) : null;
+  const hosts = hosted ? [hosted.hostname] : [...new Set(input.allowedHosts)];
+  const origins = siteOrigins(hosted ? [hosted.origin] : typedHosts(body));
   await c.env.DB.prepare(
-    'INSERT INTO projects (id, workspace_id, name, public_key, allowed_hosts, site_origins) VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO projects (id, workspace_id, name, public_key, allowed_hosts, site_origins, hosted_host) VALUES (?, ?, ?, ?, ?, ?, ?)',
   )
-    .bind(id, user.workspaceId, input.name, randomProjectKey(), JSON.stringify([...new Set(input.allowedHosts)]), JSON.stringify(siteOrigins(typedHosts(body))))
+    .bind(id, user.workspaceId, input.name, randomProjectKey(), JSON.stringify(hosts), JSON.stringify(origins), hosted?.hostname ?? null)
     .run();
   return c.json<ProjectResponse>({ project: await projectFor(c, user, id) }, 201);
 });
@@ -86,6 +93,7 @@ dashboardRoutes.patch('/projects/:id', async (c) => {
   const project = await requireOwnerProject(c.env, user, param(c, 'id'));
   const body = await readJson(c);
   const input = parse(UpdateProjectSchema, body);
+  if (project.hosted && input.allowedHosts) throw new ApiFailure('validation', 'The address of an uploaded site stays as it is');
   const name = input.name ?? project.name;
   const hosts = input.allowedHosts ? [...new Set(input.allowedHosts)] : project.allowedHosts;
   const origins = input.allowedHosts ? siteOrigins(typedHosts(body), project.origins) : project.origins;
@@ -99,6 +107,21 @@ dashboardRoutes.patch('/projects/:id', async (c) => {
   )
     .bind(name, JSON.stringify(hosts), JSON.stringify(origins ?? {}), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, archivedAt !== null && project.autoArchived === true, restoredAt, project.id)
     .run();
+  return c.json<ProjectResponse>({ project: await projectFor(c, user, project.id) });
+});
+
+// A site that comes as an archive: the browser asks for a link, sends the file straight to the storage and says when it is there.
+dashboardRoutes.post('/projects/:id/uploads', async (c) => {
+  const user = await session(c);
+  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  const input = parse(StartUploadSchema, await readJson(c));
+  return c.json<StartUploadResponse>(await startUpload(c.env, project, user.workspaceId, user.userId, input), 201);
+});
+
+dashboardRoutes.post('/projects/:id/uploads/:uploadId/finish', async (c) => {
+  const user = await session(c);
+  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  await finishUpload(c.env, project.id, param(c, 'uploadId'));
   return c.json<ProjectResponse>({ project: await projectFor(c, user, project.id) });
 });
 
