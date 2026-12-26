@@ -124,6 +124,21 @@ export async function createReviewLink(context: BrowserContext, targetPath = '/p
   return (await res.json()).url as string;
 }
 
+/**
+ * Deletes every comment on the fixture site. Specs share one database, and pins that earlier
+ * ones left on the same buttons catch the taps and hovers meant for the page.
+ */
+export async function clearComments(context: BrowserContext): Promise<void> {
+  const headers = { Origin: DASHBOARD, Authorization: `Bearer ${await dashboardSession(context)}` };
+  const { projects } = await (await context.request.get(`${API}/v1/projects`, { headers })).json();
+  const { id } = projects.find((p: { publicKey: string }) => p.publicKey === PROJECT_KEY);
+  const { comments } = await (await context.request.get(`${API}/v1/projects/${id}/comments`, { headers })).json();
+  if (comments.length === 0) return;
+  const ids = comments.map((c: { id: string }) => c.id);
+  const res = await context.request.post(`${API}/v1/projects/${id}/comments/delete`, { headers, data: { ids } });
+  expect(res.ok()).toBe(true);
+}
+
 /** Turns a review link off. The dashboard has no button for it, the API does. */
 export async function revokeReviewLink(context: BrowserContext, url: string): Promise<void> {
   const headers = { Origin: DASHBOARD, Authorization: `Bearer ${await dashboardSession(context)}` };

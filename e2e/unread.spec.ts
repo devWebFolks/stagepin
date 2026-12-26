@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import {
-  browseMode, commentMode, commentOn, commentsButton, createReviewLink, DASHBOARD, DEV_EMAIL, hidePanel, joinAsGuest, openThread, pickFilter, showPanel, signInDashboard,
+  browseMode, clearComments, commentMode, commentOn, commentsButton, createReviewLink, DASHBOARD, DEV_EMAIL, hidePanel, joinAsGuest, openThread, pickFilter, showPanel, signInDashboard,
   STAGING, statusTab, widgetSignIn,
 } from './helpers';
 
@@ -36,6 +36,7 @@ test.beforeAll(async ({ browser }) => {
   member = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await signInDashboard(member, DEV_EMAIL);
+  await clearComments(member);
   site = await member.newPage();
   await widgetSignIn(site, '/plain/');
   // Other tests have left comments here: start with everything read.

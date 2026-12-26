@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
-import { API, center, createReviewLink, DASHBOARD, DEV_EMAIL, lastPinNumber, pasteScreenshot, PROJECT_KEY, signInDashboard, STAGING, widgetSignIn, openThread, pickFilter, pickMode, showPanel, commentMode, commentOn, joinAsGuest } from './helpers';
+import { API, center, clearComments, createReviewLink, DASHBOARD, DEV_EMAIL, lastPinNumber, pasteScreenshot, PROJECT_KEY, signInDashboard, STAGING, widgetSignIn, openThread, pickFilter, pickMode, showPanel, commentMode, commentOn, joinAsGuest } from './helpers';
 
 // M2 acceptance: a guest comments on a mobile viewport with a pasted screenshot; a member
 // opens the same URL on desktop, clicks the card, lands on the element, sees `390 × 844`
@@ -18,6 +18,7 @@ let pinNumber = 0;
 test.beforeAll(async ({ browser }) => {
   member = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await signInDashboard(member, DEV_EMAIL);
+  await clearComments(member);
   reviewUrl = await createReviewLink(member, '/plain/');
   guest = await browser.newContext({
     viewport: { width: 390, height: 844 },
