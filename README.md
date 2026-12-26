@@ -6,6 +6,7 @@ The full MVP spec is in `Stagepin — MVP spec for Claude Code.md`. Work proceed
 ## Status: M3 — Hardening (MVP milestones complete)
 
 - `packages/shared` — anchor capture and resolution, Zod schemas for every route, `BRAND`.
+- `apps/sites` — Cloudflare Worker that shows sites uploaded as a .zip, each on a host of its own. Off until the API has `STAGEPIN_SITES_URL`.
 - `apps/api` — Cloudflare Worker (Hono, D1):
   - widget: `boot`, guest sessions from review links, `PATCH /guest/me`, comments; Origin host check and per-origin CORS;
   - member sign-in: magic link (Resend; logged to the console locally), `HttpOnly` session cookie, `/auth/me`, logout, rate limits;
