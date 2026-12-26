@@ -14,6 +14,7 @@
     "./image-links": "./src/image-links.ts",
     "./links": "./src/links.ts",
     "./live": "./src/live.ts",
+    "./roles": "./src/roles.ts",
     "./region": "./src/region.ts",
     "./open-file": "./src/open-file.ts",
     "./page": "./src/page.ts",

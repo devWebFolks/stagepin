@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ArrowRightIcon, CircleCheckIcon, LinkIcon } from 'lucide-react';
+import { canManage } from '@stagepin/shared/roles';
 import { AUTO_ARCHIVE_DAYS, type ProjectDTO } from '@stagepin/shared/schemas';
 import { AppLink } from '@/components/app-link';
 import { CopyButton } from '@/components/copy-button';
@@ -26,7 +27,7 @@ export function SiteStatus({ site }: { site: ProjectDTO }) {
     );
   }
   if (!isInstalled(site)) {
-    return <span className="font-medium text-primary">{site.role === 'owner' ? 'Finish setup' : site.hosted ? 'Not uploaded yet' : 'Not installed yet'}</span>;
+    return <span className="font-medium text-primary">{canManage(site.role) ? 'Finish setup' : site.hosted ? 'Not uploaded yet' : 'Not installed yet'}</span>;
   }
   if (site.openComments > 0) return <span className="font-medium text-foreground">{comments(site.openComments)}</span>;
   if (!site.lastCommentAt) return <>No comments yet</>;
@@ -48,7 +49,7 @@ export function SiteMarks({ site }: { site: ProjectDTO }) {
           {site.unread} unread
         </Badge>
       )}
-      {site.role === 'member' && (
+      {site.role !== 'owner' && (
         <Badge variant="secondary" className="max-w-40 font-normal" title={`${site.ownerName} invited you to this site`}>
           <span className="truncate">Shared by {site.ownerName}</span>
         </Badge>
@@ -86,7 +87,7 @@ export function SiteCard({ site, menu }: { site: ProjectDTO; menu?: ReactNode })
   const host = site.allowedHosts[0];
   const archived = site.archivedAt !== null;
   // Said in the words of what the click brings up, so it does not read as opening the site itself.
-  const action = !archived && !isInstalled(site) && site.role === 'owner' ? 'Finish setup' : 'View comments';
+  const action = !archived && !isInstalled(site) && canManage(site.role) ? 'Finish setup' : 'View comments';
   // A mouse over the card or the keyboard in it. Not plain focus: that stays on the menu button after a click.
   const reveal =
     'opacity-0 transition-opacity duration-150 group-hover/site:opacity-100 group-has-focus-visible/site:opacity-100 pointer-fine:flex';

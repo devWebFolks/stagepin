@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
+import { canManage } from '@stagepin/shared/roles';
 import {
   CreateInviteSchema,
   InviteTokenSchema,
+  UpdateMemberSchema,
   type AcceptInviteResponse,
   type CreateInviteResponse,
   type InvitePreviewResponse,
@@ -13,7 +15,7 @@ import type { AppEnv, Env } from '../env';
 import { ApiFailure } from '../errors';
 import { parse, readJson, type Ctx } from '../http';
 import { avatarPath, memberName } from '../profile';
-import { requireProjectAccess } from '../projects';
+import { requireManagedProject, requireProjectAccess } from '../projects';
 import { createInvite, loadTeam, maskEmail } from '../team';
 
 export const teamRoutes = new Hono<AppEnv>();
@@ -36,26 +38,38 @@ teamRoutes.post('/projects/:id/invites', async (c) => {
   return c.json<CreateInviteResponse>(await createInvite(c.env, project, user.userId, email), 201);
 });
 
-// The owner revokes any invite, a member the ones they sent.
+// Who manages the site revokes any invite, a member the ones they sent.
 teamRoutes.delete('/projects/:id/invites/:inviteId', async (c) => {
   const user = await session(c);
   const project = await requireProjectAccess(c.env, user, param(c, 'id'));
-  const owner = project.role === 'owner';
+  const manages = canManage(project.role);
   await c.env.DB.prepare(
-    `UPDATE project_invites SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ? AND project_id = ? ${owner ? '' : 'AND created_by = ?'}`,
+    `UPDATE project_invites SET revoked_at = COALESCE(revoked_at, ?) WHERE id = ? AND project_id = ? ${manages ? '' : 'AND created_by = ?'}`,
   )
-    .bind(nowIso(), param(c, 'inviteId'), project.id, ...(owner ? [] : [user.userId]))
+    .bind(nowIso(), param(c, 'inviteId'), project.id, ...(manages ? [] : [user.userId]))
     .run();
   return c.json<ProjectTeamResponse>(await loadTeam(c.env, user.userId, project.id));
 });
 
-// The owner removes a member; a member may remove themselves ("Leave project").
+// What an invited person may do. The owner is not among the members, so nobody can change or remove them.
+teamRoutes.patch('/projects/:id/members/:userId', async (c) => {
+  const user = await session(c);
+  const project = await requireManagedProject(c.env, user, param(c, 'id'));
+  const { role } = parse(UpdateMemberSchema, await readJson(c));
+  const res = await c.env.DB.prepare('UPDATE project_members SET role = ? WHERE project_id = ? AND user_id = ?')
+    .bind(role, project.id, param(c, 'userId'))
+    .run();
+  if (!res.meta.changes) throw new ApiFailure('validation', 'This person is no longer on the team');
+  return c.json<ProjectTeamResponse>(await loadTeam(c.env, user.userId, project.id));
+});
+
+// Who manages the site removes a member; a member may remove themselves ("Leave project").
 teamRoutes.delete('/projects/:id/members/:userId', async (c) => {
   const user = await session(c);
   const project = await requireProjectAccess(c.env, user, param(c, 'id'));
   const target = param(c, 'userId');
-  if (project.role !== 'owner' && target !== user.userId) {
-    throw new ApiFailure('forbidden', "Only the site's owner can remove people");
+  if (!canManage(project.role) && target !== user.userId) {
+    throw new ApiFailure('forbidden', 'You need full access to this site to remove people');
   }
   const res = await c.env.DB.prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?')
     .bind(project.id, target)

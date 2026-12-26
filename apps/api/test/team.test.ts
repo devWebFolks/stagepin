@@ -250,6 +250,45 @@ describe('in work', () => {
   });
 });
 
+describe('full access', () => {
+  const level = (session: string, userId: string, role: string) => dash('PATCH', `/projects/${project.id}/members/${userId}`, session, { role });
+
+  it('a member cannot take it, and nobody can change the owner', async () => {
+    const ownerId = (await dash('GET', '/auth/me', owner)).body.user.id;
+    expect((await level(dev, devUserId, 'full')).status).toBe(403);
+    expect((await level(stranger, devUserId, 'full')).status).toBe(403);
+    expect((await level(owner, devUserId, 'owner')).status).toBe(400);
+    expect((await level(owner, ownerId, 'member')).status).toBe(400);
+  });
+
+  it('opens the setup, the link and the people, but not archiving or the owner', async () => {
+    const given = await level(owner, devUserId, 'full');
+    expect(given.status).toBe(200);
+    expect(given.body.members.map((m: { role: string }) => m.role)).toEqual(['owner', 'full']);
+    const mine = await dash('GET', `/projects/${project.id}`, dev);
+    expect(mine.body.project).toMatchObject({ role: 'full', ownerName: 'Alex Lebid' });
+    const listed = (await dash('GET', '/projects', dev)).body.projects.find((p: { id: string }) => p.id === project.id);
+    expect(listed.role).toBe('full');
+
+    expect((await dash('PATCH', `/projects/${project.id}`, dev, { name: 'Team' })).status).toBe(200);
+    expect((await dash('POST', `/projects/${project.id}/link/replace`, dev)).status).toBe(200);
+    expect((await dash('DELETE', `/projects/${project.id}/notifications/slack`, dev)).status).toBe(200);
+    expect((await dash('PATCH', `/projects/${project.id}`, dev, { archived: true })).status).toBe(403);
+    // Only this site: another one of the same owner stays closed.
+    expect((await dash('PATCH', `/projects/${other.id}`, dev, { name: 'Hijack' })).status).toBe(403);
+
+    const ownerId = (await dash('GET', '/auth/me', owner)).body.user.id;
+    expect((await level(dev, ownerId, 'member')).status).toBe(400);
+    expect((await dash('DELETE', `/projects/${project.id}/members/${ownerId}`, dev)).status).toBe(400);
+  });
+
+  it('ends at once when it is taken back', async () => {
+    expect((await level(owner, devUserId, 'member')).body.members[1].role).toBe('member');
+    expect((await dash('PATCH', `/projects/${project.id}`, dev, { name: 'Hijack' })).status).toBe(403);
+    expect((await dash('GET', `/projects/${project.id}/comments`, dev)).status).toBe(200);
+  });
+});
+
 describe('removing people', () => {
   it('the owner removes a member, who then loses access', async () => {
     const kept = (await dash('GET', `/projects/${project.id}/team`, dev)).body.invites[0];

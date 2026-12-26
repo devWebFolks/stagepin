@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArchiveIcon, ExternalLinkIcon, LayoutGridIcon, ListIcon, MoreHorizontalIcon, PencilIcon, SearchIcon, SearchXIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { BRAND } from '@stagepin/shared/brand';
+import { canManage } from '@stagepin/shared/roles';
 import { ARCHIVE_KEPT_DAYS, type ProjectDTO } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { AddIcon } from '@/components/add-icon';
@@ -47,7 +48,7 @@ const SORTS: { value: Sort; label: string }[] = [
 const FILTERS: { value: Show; label: string; has: (s: ProjectDTO) => boolean }[] = [
   { value: 'all', label: 'All', has: () => true },
   { value: 'mine', label: 'Created by me', has: (s) => s.role === 'owner' },
-  { value: 'shared', label: 'Shared with me', has: (s) => s.role === 'member' },
+  { value: 'shared', label: 'Shared with me', has: (s) => s.role !== 'owner' },
 ];
 
 const activityOf = (s: ProjectDTO) => s.lastCommentAt ?? s.createdAt;
@@ -120,7 +121,7 @@ export function SitesPage() {
   const active = sites?.filter((s) => !s.archivedAt) ?? [];
   // Each control shows once it has something to do, and what is not on screen does not count.
   const several = active.length > 1;
-  const mixed = active.some((s) => s.role === 'owner') && active.some((s) => s.role === 'member');
+  const mixed = active.some((s) => s.role === 'owner') && active.some((s) => s.role !== 'owner');
   const show = mixed ? search.show : 'all';
   const view = several ? prefs.view : 'grid';
   const words = several ? search.query.trim().toLowerCase() : '';
@@ -247,10 +248,10 @@ export function SitesPage() {
 
 function SiteMenu({ site, onRename, onArchive }: { site: ProjectDTO; onRename: () => void; onArchive: () => void }) {
   const host = site.allowedHosts[0];
-  const owner = site.role === 'owner';
-  // Until the widget runs there is nothing to open, and a teammate has no other actions.
+  const manages = canManage(site.role);
+  // Until the widget runs there is nothing to open, and a member has no other actions.
   const ready = isInstalled(site);
-  if (!ready && !owner) return null;
+  if (!ready && !manages) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`Actions for ${site.name}`} />}>
@@ -263,12 +264,14 @@ function SiteMenu({ site, onRename, onArchive }: { site: ProjectDTO; onRename: (
             Open site
           </DropdownMenuItem>
         )}
-        {owner && (
+        {manages && (
+          <DropdownMenuItem onClick={onRename}>
+            <PencilIcon />
+            Rename
+          </DropdownMenuItem>
+        )}
+        {site.role === 'owner' && (
           <>
-            <DropdownMenuItem onClick={onRename}>
-              <PencilIcon />
-              Rename
-            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onArchive}>
               <ArchiveIcon />
@@ -316,7 +319,7 @@ function SiteTable({ sites, menu }: { sites: ProjectDTO[]; menu: (site: ProjectD
               </TableCell>
               <TableCell className="text-muted-foreground">
                 {/* What there is to do is a link to it: the open comments, or the setup. */}
-                {site.openComments > 0 || (site.role === 'owner' && !isInstalled(site)) ? (
+                {site.openComments > 0 || (canManage(site.role) && !isInstalled(site)) ? (
                   <AppLink to={`/projects/${site.id}`} className={ROW_LINK}>
                     <SiteStatus site={site} />
                   </AppLink>

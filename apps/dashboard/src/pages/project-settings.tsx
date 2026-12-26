@@ -84,7 +84,7 @@ export function Settings({ project, onChange }: SectionProps) {
     <div className="flex max-w-3xl flex-col gap-4">
       <NameCard project={project} onChange={onChange} />
       <ScreenshotsCard project={project} onChange={onChange} />
-      <ArchiveCard project={project} onChange={onChange} />
+      {project.role === 'owner' && <ArchiveCard project={project} onChange={onChange} />}
     </div>
   );
 }

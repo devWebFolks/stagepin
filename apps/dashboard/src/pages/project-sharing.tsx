@@ -3,6 +3,7 @@ import { ChevronDownIcon, GlobeIcon, LinkIcon, Loader2Icon, PlusIcon } from 'luc
 import { toast } from 'sonner';
 import { splitEmails } from '@stagepin/shared/emails';
 import { RETURN_GAP_MS } from '@stagepin/shared/live';
+import { canManage, ROLE_NAMES, type ProjectRole } from '@stagepin/shared/roles';
 import type { CreateInviteResponse, ProjectDTO, ProjectMemberDTO, ProjectResponse, ProjectTeamResponse } from '@stagepin/shared/schemas';
 import { api, load } from '../api';
 import { navigate } from '../router';
@@ -21,7 +22,15 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { copyText, offerToCopy } from '@/lib/copy';
@@ -108,6 +117,12 @@ function AccessRow({
   );
 }
 
+/** What an invited person can be given, with what each one lets them do. */
+const LEVELS: { role: Exclude<ProjectRole, 'owner'>; hint: string }[] = [
+  { role: 'member', hint: 'Comments and invites' },
+  { role: 'full', hint: 'Also settings, Slack and people' },
+];
+
 /** What is asked before something that cannot be taken back. */
 type Question = { title: string; text: string; action: string; run: () => Promise<void> };
 
@@ -141,7 +156,7 @@ export function Sharing({
   const [asking, setAsking] = useState<Question | null>(null);
   const { reload } = useSites();
   const input = useRef<HTMLInputElement>(null);
-  const owner = project.role === 'owner';
+  const manages = canManage(project.role);
   const emails = splitEmails(text);
 
   const invite = async (list: string[]) => {
@@ -200,6 +215,17 @@ export function Sharing({
       toast.success(`${member.name} was removed`);
     } catch (err) {
       setError(errorText(err, 'Could not remove that person'));
+    }
+  };
+
+  const changeRole = async (member: ProjectMemberDTO, role: ProjectRole) => {
+    if (role === member.role) return;
+    setError(null);
+    try {
+      setTeam(await api<ProjectTeamResponse>('PATCH', `/projects/${project.id}/members/${member.userId}`, { role }));
+      toast.success(role === 'full' ? `${member.name} has full access now` : `${member.name} is a member now`);
+    } catch (err) {
+      setError(errorText(err, 'Could not change the access'));
     }
   };
 
@@ -268,7 +294,7 @@ export function Sharing({
               name="Anyone with the link"
               role="can comment"
             >
-              {owner ? (
+              {manages ? (
                 <DropdownMenuItem
                   variant="destructive"
                   onClick={() =>
@@ -291,12 +317,29 @@ export function Sharing({
                 name={m.name}
                 hint={m.me ? '(you)' : undefined}
                 title={m.email}
-                role={m.role}
+                role={ROLE_NAMES[m.role]}
               >
-                {m.role === 'member' && (owner || m.me) ? (
-                  <DropdownMenuItem variant="destructive" onClick={() => setAsking(m.me ? leaving(project, () => remove(m)) : removing(m, () => remove(m)))}>
-                    {m.me ? 'Leave site' : 'Remove'}
-                  </DropdownMenuItem>
+                {m.role !== 'owner' && (manages || m.me) ? (
+                  <>
+                    {!m.me && (
+                      <>
+                        <DropdownMenuRadioGroup value={m.role} onValueChange={(role: ProjectRole) => changeRole(m, role)}>
+                          {LEVELS.map((level) => (
+                            <DropdownMenuRadioItem key={level.role} value={level.role} closeOnClick>
+                              <span className="flex flex-col">
+                                {ROLE_NAMES[level.role]}
+                                <span className="text-xs text-muted-foreground">{level.hint}</span>
+                              </span>
+                            </DropdownMenuRadioItem>
+                          ))}
+                        </DropdownMenuRadioGroup>
+                        <DropdownMenuSeparator />
+                      </>
+                    )}
+                    <DropdownMenuItem variant="destructive" onClick={() => setAsking(m.me ? leaving(project, () => remove(m)) : removing(m, () => remove(m)))}>
+                      {m.me ? 'Leave site' : 'Remove'}
+                    </DropdownMenuItem>
+                  </>
                 ) : null}
               </AccessRow>
             ))}

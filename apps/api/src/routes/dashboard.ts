@@ -47,7 +47,7 @@ import { parse, readJson, type Ctx } from '../http';
 import { withLinks } from '../links';
 import { loadNotifications, removeNotification, saveSlackWebhook, slackWebhookFor } from '../notifications';
 import { loadUsage } from '../usage';
-import { ACCESS, canUseProject, findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireOwnerProject, requireProjectAccess } from '../projects';
+import { ACCESS, canUseProject, findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireManagedProject, requireProjectAccess, siteOwner } from '../projects';
 
 export const dashboardRoutes = new Hono<AppEnv>();
 
@@ -98,9 +98,11 @@ dashboardRoutes.get('/projects/:id', async (c) => {
 
 dashboardRoutes.patch('/projects/:id', async (c) => {
   const user = await session(c);
-  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  const project = await requireManagedProject(c.env, user, param(c, 'id'));
   const body = await readJson(c);
   const input = parse(UpdateProjectSchema, body);
+  // An archived site is deleted in time, so that is not for others to start or to stop.
+  if (input.archived !== undefined && project.role !== 'owner') throw new ApiFailure('forbidden', "Only the site's owner can archive or restore it");
   if (project.hosted && input.allowedHosts) throw new ApiFailure('validation', 'The address of an uploaded site stays as it is');
   const name = input.name ?? project.name;
   const hosts = input.allowedHosts ? [...new Set(input.allowedHosts)] : project.allowedHosts;
@@ -121,15 +123,16 @@ dashboardRoutes.patch('/projects/:id', async (c) => {
 // A site that comes as an archive: the browser asks for a link, sends the file straight to the storage and says when it is there.
 dashboardRoutes.post('/projects/:id/uploads', async (c) => {
   const user = await session(c);
-  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
-  requireUploads(c.env, user.email);
+  const project = await requireManagedProject(c.env, user, param(c, 'id'));
+  const owner = await siteOwner(c.env, project.id);
+  requireUploads(c.env, owner.email);
   const input = parse(StartUploadSchema, await readJson(c));
-  return c.json<StartUploadResponse>(await startUpload(c.env, project, user.workspaceId, user.userId, input), 201);
+  return c.json<StartUploadResponse>(await startUpload(c.env, project, owner.workspaceId, user.userId, input), 201);
 });
 
 dashboardRoutes.post('/projects/:id/uploads/:uploadId/finish', async (c) => {
   const user = await session(c);
-  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  const project = await requireManagedProject(c.env, user, param(c, 'id'));
   await finishUpload(c.env, project.id, param(c, 'uploadId'));
   return c.json<ProjectResponse>({ project: await projectFor(c, user, project.id) });
 });
@@ -237,7 +240,7 @@ dashboardRoutes.patch('/projects/:id/review-links/:linkId', async (c) => {
 // is let in by who they are, so an old link still brings them to the site.
 dashboardRoutes.post('/projects/:id/link/replace', async (c) => {
   const user = await session(c);
-  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  const project = await requireManagedProject(c.env, user, param(c, 'id'));
   await c.env.DB.prepare('UPDATE review_links SET revoked_at = ? WHERE project_id = ? AND revoked_at IS NULL')
     .bind(nowIso(), project.id)
     .run();
@@ -377,7 +380,7 @@ dashboardRoutes.get('/projects/:id/notifications', async (c) => {
 // Connecting sends a test message first, so a wrong or revoked webhook is never saved.
 dashboardRoutes.post('/projects/:id/notifications/slack', async (c) => {
   const user = await session(c);
-  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  const project = await requireManagedProject(c.env, user, param(c, 'id'));
   const { webhookUrl } = parse(ConnectSlackSchema, await readJson(c));
   try {
     await sendSlackTest(c.env, webhookUrl, project.name);
@@ -393,7 +396,7 @@ dashboardRoutes.post('/projects/:id/notifications/slack', async (c) => {
 // its own screen, where people pick the workspace and the channel.
 dashboardRoutes.post('/projects/:id/notifications/slack/authorize', async (c) => {
   const user = await session(c);
-  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  const project = await requireManagedProject(c.env, user, param(c, 'id'));
   if (!slackAppEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Slack is not set up yet');
   return c.json<SlackAuthorizeResponse>({ url: await slackAuthorizeUrl(c.env, project.id, user.userId) });
 });
@@ -402,7 +405,7 @@ dashboardRoutes.post('/projects/:id/notifications/slack/authorize', async (c) =>
 // come from the same person and site, so nobody can connect somebody else's channel to theirs.
 dashboardRoutes.post('/projects/:id/notifications/slack/oauth', async (c) => {
   const user = await session(c);
-  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  const project = await requireManagedProject(c.env, user, param(c, 'id'));
   if (!slackAppEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Slack is not set up yet');
   const { code, state } = parse(ConnectSlackOAuthSchema, await readJson(c));
   if (!(await slackStateMatches(c.env, state, project.id, user.userId))) {
@@ -436,7 +439,7 @@ dashboardRoutes.post('/projects/:id/notifications/slack/test', async (c) => {
 
 dashboardRoutes.delete('/projects/:id/notifications/slack', async (c) => {
   const user = await session(c);
-  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  const project = await requireManagedProject(c.env, user, param(c, 'id'));
   await removeNotification(c.env, project.id, 'slack');
   return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
 });

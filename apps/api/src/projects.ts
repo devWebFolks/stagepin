@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { canManage, type ProjectRole } from '@stagepin/shared/roles';
 import { sitesIncludeHost, type ProjectDTO } from '@stagepin/shared/schemas';
 import { ApiFailure } from './errors';
 import type { Env, Project, SessionUser } from './env';
@@ -92,7 +93,9 @@ export async function markWidgetSeen(env: Env, projectId: string, now = Date.now
 
 const DTO_SELECT = `
   SELECT projects.*,
-  CASE WHEN projects.workspace_id = ? THEN 'owner' ELSE 'member' END AS role, (
+  CASE WHEN projects.workspace_id = ? THEN 'owner' ELSE (
+    SELECT pm.role FROM project_members pm WHERE pm.project_id = projects.id AND pm.user_id = ?
+  ) END AS role, (
     SELECT COALESCE(u.display_name, split_part(u.email, '@', 1)) FROM workspace_members m JOIN users u ON u.id = m.user_id
      WHERE m.workspace_id = projects.workspace_id AND m.role = 'owner' LIMIT 1
   ) AS owner_name, (
@@ -115,7 +118,7 @@ const DTO_SELECT = `
   ) up ON TRUE`;
 
 type DashboardRow = ProjectRow & {
-  role: 'owner' | 'member';
+  role: ProjectRole;
   owner_name: string | null;
   open_comments: number;
   last_comment_at: string | null;
@@ -161,7 +164,7 @@ export async function listWorkspaceProjects(env: Env, user: SessionUser): Promis
   const { results } = await env.DB.prepare(
     `${DTO_SELECT} WHERE ${ACCESS} ORDER BY archived_at IS NOT NULL, created_at DESC`,
   )
-    .bind(user.workspaceId, user.userId, user.userId, user.workspaceId, user.userId)
+    .bind(user.workspaceId, user.userId, user.userId, user.userId, user.workspaceId, user.userId)
     .all<DashboardRow>();
   return results.map(toDto);
 }
@@ -169,13 +172,34 @@ export async function listWorkspaceProjects(env: Env, user: SessionUser): Promis
 /** A project the caller can open (own workspace or invited), or 403. Archived projects stay readable. */
 export async function requireProjectAccess(env: Env, user: SessionUser, projectId: string): Promise<ProjectDTO> {
   const row = await env.DB.prepare(`${DTO_SELECT} WHERE projects.id = ? AND ${ACCESS}`)
-    .bind(user.workspaceId, user.userId, user.userId, projectId, user.workspaceId, user.userId)
+    .bind(user.workspaceId, user.userId, user.userId, user.userId, projectId, user.workspaceId, user.userId)
     .first<DashboardRow>();
   if (!row) throw new ApiFailure('forbidden', 'You have no access to this site');
   return toDto(row);
 }
 
-/** Like requireProjectAccess, but only the owner (the project's workspace) passes: settings, team, archive. */
+/** Like requireProjectAccess, but for the setup and the people: the owner and those with full access. */
+export async function requireManagedProject(env: Env, user: SessionUser, projectId: string): Promise<ProjectDTO> {
+  const project = await requireProjectAccess(env, user, projectId);
+  if (!canManage(project.role)) throw new ApiFailure('forbidden', 'You need full access to this site to do this');
+  return project;
+}
+
+/** Whose site it is. What it takes up counts for them, whoever changes it. */
+export async function siteOwner(env: Env, projectId: string): Promise<{ email: string; workspaceId: string }> {
+  const row = await env.DB.prepare(
+    `SELECT u.email, p.workspace_id FROM projects p
+       JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.role = 'owner'
+       JOIN users u ON u.id = m.user_id
+      WHERE p.id = ?`,
+  )
+    .bind(projectId)
+    .first<{ email: string; workspace_id: string }>();
+  if (!row) throw new Error('Site without an owner');
+  return { email: row.email, workspaceId: row.workspace_id };
+}
+
+/** Like requireProjectAccess, but only the owner (the project's workspace) passes: archiving and deleting. */
 export async function requireOwnerProject(env: Env, user: SessionUser, projectId: string): Promise<ProjectDTO> {
   const project = await requireProjectAccess(env, user, projectId);
   if (project.role !== 'owner') throw new ApiFailure('forbidden', "Only the site's owner can do this");

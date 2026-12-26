@@ -1,4 +1,5 @@
 import { BRAND } from '@stagepin/shared/brand';
+import { canManage, type ProjectRole } from '@stagepin/shared/roles';
 import type { CreateInviteResponse, ProjectInviteDTO, ProjectMemberDTO, ProjectTeamResponse } from '@stagepin/shared/schemas';
 import { decryptText, encryptText, isoIn, nowIso, randomToken, sha256Hex } from './crypto';
 import type { Env } from './env';
@@ -22,24 +23,25 @@ type MemberRow = {
   email: string;
   display_name: string | null;
   avatar_updated_at: string | null;
-  role: 'owner' | 'member';
+  role: ProjectRole;
   joined_at: string;
 };
 
-/** Who is on the project. The owner sees every invite not used yet, a member the ones they sent. */
+/** Who is on the project. Who manages it sees every invite not used yet, a member the ones they sent. */
 export async function loadTeam(env: Env, userId: string, projectId: string): Promise<ProjectTeamResponse> {
   // The owner is the workspace owner of the project; everyone else came in by invite.
   const { results } = await env.DB.prepare(
-    `SELECT u.id AS user_id, u.email, u.display_name, u.avatar_updated_at, 'owner' AS role, p.created_at AS joined_at
+    `SELECT * FROM (
+     SELECT u.id AS user_id, u.email, u.display_name, u.avatar_updated_at, 'owner' AS role, p.created_at AS joined_at
        FROM projects p
        JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.role = 'owner'
        JOIN users u ON u.id = m.user_id
       WHERE p.id = ?
      UNION ALL
-     SELECT u.id, u.email, u.display_name, u.avatar_updated_at, 'member', pm.created_at
+     SELECT u.id, u.email, u.display_name, u.avatar_updated_at, pm.role, pm.created_at
        FROM project_members pm JOIN users u ON u.id = pm.user_id
-      WHERE pm.project_id = ?
-     ORDER BY role DESC, joined_at ASC`,
+      WHERE pm.project_id = ?) team
+     ORDER BY role = 'owner' DESC, joined_at ASC`,
   )
     .bind(projectId, projectId)
     .all<MemberRow>();
@@ -55,14 +57,14 @@ export async function loadTeam(env: Env, userId: string, projectId: string): Pro
     }),
   );
 
-  const owner = members.some((m) => m.me && m.role === 'owner');
+  const manages = members.some((m) => m.me && canManage(m.role));
   const pending = await env.DB.prepare(
     `SELECT id, email, url_enc, created_at, expires_at FROM project_invites
       WHERE project_id = ? AND email IS NOT NULL AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > ?
-        ${owner ? '' : 'AND created_by = ?'}
+        ${manages ? '' : 'AND created_by = ?'}
       ORDER BY created_at DESC`,
   )
-    .bind(projectId, nowIso(), ...(owner ? [] : [userId]))
+    .bind(projectId, nowIso(), ...(manages ? [] : [userId]))
     .all<{ id: string; email: string; url_enc: string; created_at: string; expires_at: string }>();
   const invites = await Promise.all(
     pending.results.map(

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ExternalLinkIcon, LinkIcon, UsersIcon } from 'lucide-react';
 import { BRAND } from '@stagepin/shared/brand';
+import { canManage } from '@stagepin/shared/roles';
 import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { Comments } from './project-comments';
@@ -57,9 +58,10 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
 
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!project) return <TableSkeleton rows={4} />;
-  // Invited members work on comments; the setup stays with the owner.
   const owner = project.role === 'owner';
-  const section = owner ? tab : 'comments';
+  // Invited members work on comments; the setup is for the owner and those with full access.
+  const manages = canManage(project.role);
+  const section = manages ? tab : 'comments';
   // Comments use the whole width; the other sections are one column, and their header keeps to it.
   const wide = section === 'comments';
   // Until the widget runs there is nothing to open or to share.
@@ -128,7 +130,7 @@ export function ProjectPage({ id, tab, share = false }: { id: string; tab: SiteT
         <NotificationsSection project={project} />
       ) : section === 'settings' ? (
         <Settings project={project} onChange={change} />
-      ) : isInstalled(project) || project.archivedAt || !owner ? (
+      ) : isInstalled(project) || project.archivedAt || !manages ? (
         <Comments project={project} onShare={() => setShareOpen(true)} onCounts={(counts) => setCounts(id, counts)} />
       ) : (
         <FirstSteps project={project} onChange={change} />

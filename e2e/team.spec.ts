@@ -174,6 +174,31 @@ test('the owner replaces the link and removes a person', async () => {
   await expect(page.getByText('The link was replaced. Copy the new one.')).toBeVisible();
   expect(await copied()).not.toBe(before);
 
+  // Full access opens the setup to the teammate; taken back, it closes again.
+  await share.getByRole('button', { name: 'teammate: member' }).click();
+  await expect(page.getByRole('menuitemradio', { name: /^member/ })).toBeChecked();
+  await shot(page, 'access-menu');
+  await page.getByRole('menuitemradio', { name: /^full access/ }).click();
+  await expect(page.getByText('teammate has full access now')).toBeVisible();
+  await expect(share.getByRole('button', { name: 'teammate: full access' })).toBeVisible();
+  const theirs = await teammate.newPage();
+  await theirs.goto(`${DASHBOARD}/projects`);
+  await theirs.getByRole('link', { name: 'Plain fixture' }).click();
+  await theirs.getByRole('link', { name: 'Settings' }).first().click();
+  await expect(theirs.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+  await expect(theirs.getByRole('heading', { name: 'General' })).toBeVisible();
+  // Archiving stays with the owner.
+  await expect(theirs.getByRole('button', { name: /Archive/ })).toHaveCount(0);
+  await shot(theirs, 'full-access-settings');
+  await theirs.getByRole('button', { name: 'Share this site' }).click();
+  await expect(theirs.getByRole('dialog').getByRole('button', { name: 'Anyone with the link: can comment' })).toBeVisible();
+  await expect(theirs.getByRole('dialog').getByRole('button', { name: /: owner$/ })).toHaveCount(0);
+  await shot(theirs, 'full-access-share');
+  await theirs.close();
+  await share.getByRole('button', { name: 'teammate: full access' }).click();
+  await page.getByRole('menuitemradio', { name: /^member/ }).click();
+  await expect(page.getByText('teammate is a member now')).toBeVisible();
+
   await share.getByRole('button', { name: 'teammate: member' }).click();
   await page.getByRole('menuitem', { name: 'Remove' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click();

@@ -4,6 +4,7 @@ import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BRAND } from '@stagepin/shared/brand';
 import { looksLikeEmail, splitEmails } from '@stagepin/shared/emails';
+import { ROLE_NAMES } from '@stagepin/shared/roles';
 import type { ProjectTeamResponse, ViewerDTO } from '@stagepin/shared/schemas';
 import { Avatar, ViewerAvatar, viewerName } from './avatar';
 import { errorMessage, exactTime, relativeTime } from './util';
@@ -223,7 +224,7 @@ function Access({ ask, who, viewers }: { ask: Ask; who: string; viewers: ViewerD
                 {m.name}
                 {m.me && <span class="muted"> (you)</span>}
               </span>
-              <span class="role muted">{m.role}</span>
+              <span class="role muted">{ROLE_NAMES[m.role]}</span>
             </li>
           );
         })}

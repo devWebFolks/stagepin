@@ -12,6 +12,7 @@ import {
   UsersIcon,
   type LucideIcon,
 } from 'lucide-react';
+import { canManage } from '@stagepin/shared/roles';
 import type { ProjectDTO } from '@stagepin/shared/schemas';
 import { navigate } from '../router';
 import { AppLink } from '@/components/app-link';
@@ -168,8 +169,8 @@ function SiteNav({ id, tab }: { id: string; tab: SiteTab }) {
           />
         </SidebarMenu>
       </SidebarGroup>
-      {/* Invited members work on comments; the setup stays with the owner. */}
-      {site?.role === 'owner' && (
+      {/* Invited members work on comments; the setup is for the owner and those with full access. */}
+      {site && canManage(site.role) && (
         <SidebarGroup>
           <SidebarGroupLabel>Setup</SidebarGroupLabel>
           <SidebarMenu className="gap-1">

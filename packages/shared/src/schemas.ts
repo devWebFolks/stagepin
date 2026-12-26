@@ -1,3 +1,4 @@
+import type { ProjectRole } from './roles';
 import { z } from 'zod';
 // By package name: the test server runs this file as it is, and Node needs a full path otherwise.
 import { extensionOf, isFileType, MAX_ATTACHMENTS, type FileDTO } from '@stagepin/shared/attachments';
@@ -467,12 +468,11 @@ export type ProjectDTO = {
   /** The review token of the site's one link, for siteLink(). Null while archived or without an address. */
   linkToken?: string | null;
   createdAt: string;
-  /** 'owner': a project of the caller's workspace. 'member': the caller was invited into it. */
+  /** 'owner': a project of the caller's workspace. The others: the caller was invited into it. */
   role: ProjectRole;
   /** Display name of the workspace owner, shown on projects shared with the caller. */
   ownerName: string;
 };
-export type ProjectRole = 'owner' | 'member';
 /** `hosting`: this API can take a site as an archive. */
 export type ProjectsResponse = { projects: ProjectDTO[]; hosting?: boolean };
 export type ProjectResponse = { project: ProjectDTO };
@@ -672,6 +672,9 @@ export const CreateInviteSchema = z.object({
   email: z.string().trim().toLowerCase().max(320).pipe(z.email('Enter a valid email')),
 });
 
+/** Changes what an invited person may do. The owner stays the owner. */
+export const UpdateMemberSchema = z.object({ role: z.enum(['full', 'member']) });
+
 export type ProjectInviteDTO = {
   id: string;
   /** Who it was sent to, the only one who can use it. */
@@ -682,7 +685,7 @@ export type ProjectInviteDTO = {
   expiresAt: string;
 };
 
-/** Invites not used yet: all of them for the owner, the ones they sent for a member. */
+/** Invites not used yet: all of them for who manages the site, the ones they sent for a member. */
 export type ProjectTeamResponse = {
   members: ProjectMemberDTO[];
   invites: ProjectInviteDTO[];
