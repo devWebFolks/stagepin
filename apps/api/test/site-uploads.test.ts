@@ -84,6 +84,13 @@ describe('a site from an archive', () => {
     expect(full.status).toBe(400);
     expect(full.body.error.message).toContain('no room');
     expect((await start(carol, ids[0]!, 5)).status).toBe(201); // again in its own place
+    // Someone with full access uploads into the owner's room, not into their own.
+    const invited = await dash('POST', `/projects/${ids[4]}/invites`, carol, { email: 'zip-bob@example.com' });
+    await dash('POST', `/invites/${invited.body.invite.url.split('/invite/')[1]}/accept`, bob);
+    const bobId = (await dash('GET', '/auth/me', bob)).body.user.id;
+    expect((await start(bob, ids[4]!, 5)).status).toBe(403);
+    await dash('PATCH', `/projects/${ids[4]}/members/${bobId}`, carol, { role: 'full' });
+    expect((await start(bob, ids[4]!, 5)).body.error.message).toContain('no room');
   });
 
   it('is for its owner alone to change', async () => {

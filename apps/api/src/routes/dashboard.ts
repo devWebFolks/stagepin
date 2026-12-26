@@ -47,7 +47,7 @@ import { parse, readJson, type Ctx } from '../http';
 import { withLinks } from '../links';
 import { loadNotifications, removeNotification, saveSlackWebhook, slackWebhookFor } from '../notifications';
 import { loadUsage } from '../usage';
-import { ACCESS, canUseProject, findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireManagedProject, requireProjectAccess, siteOwner } from '../projects';
+import { ACCESS, canUseProject, findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireManagedProject, requireOwnerProject, requireProjectAccess, siteOwner } from '../projects';
 
 export const dashboardRoutes = new Hono<AppEnv>();
 

@@ -274,6 +274,7 @@ describe('full access', () => {
     expect((await dash('POST', `/projects/${project.id}/link/replace`, dev)).status).toBe(200);
     expect((await dash('DELETE', `/projects/${project.id}/notifications/slack`, dev)).status).toBe(200);
     expect((await dash('PATCH', `/projects/${project.id}`, dev, { archived: true })).status).toBe(403);
+    expect((await dash('DELETE', `/projects/${project.id}`, dev)).status).toBe(403);
     // Only this site: another one of the same owner stays closed.
     expect((await dash('PATCH', `/projects/${other.id}`, dev, { name: 'Hijack' })).status).toBe(403);
 
