@@ -57,6 +57,13 @@ describe('site addresses', () => {
     expect((await save(['https://dev.example.com/shop'])).origins).toEqual({});
   });
 
+  it('of a single page opens that page, also when a link was made with a slash after it', async () => {
+    const page = 'https://example.com/app/v2.html';
+    const made = (await create(page)).body.project;
+    expect(await openLink(made.linkToken)).toBe(`${page}?review=${made.linkToken}`);
+    expect(await openLink(made.linkToken, `${page}/`)).toBe(`${page}?review=${made.linkToken}`);
+  });
+
   it('a link to a comment keeps its place on the page', async () => {
     const page = `${STAGING}/ok#stagepin-1`;
     const opened = new URL(await openLink(project.linkToken, page));

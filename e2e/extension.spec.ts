@@ -152,7 +152,8 @@ test('a site added with the extension is turned on from the popup, and the dashb
   await dashboard.getByRole('button', { name: 'New site' }).click();
   const dialog = dashboard.getByRole('dialog', { name: 'Add a site' });
   await dialog.getByLabel('Site name').fill('No code here');
-  await dialog.getByLabel('URL address').fill(SITE);
+  // One page, not a folder: a slash after it would be a 404.
+  await dialog.getByLabel('URL address').fill(`${SITE}pricing.html`);
   await dialog.getByRole('radio', { name: /Chrome extension/ }).click();
   await dialog.getByRole('button', { name: 'Continue' }).click();
   // The extension is in this browser already, so there is nothing to download.
@@ -161,7 +162,7 @@ test('a site added with the extension is turned on from the popup, and the dashb
   await expect(setup.getByRole('link', { name: 'Download extension' })).toHaveCount(0);
 
   const [site] = await Promise.all([context.waitForEvent('page'), setup.getByRole('link', { name: /^Open localhost/ }).click()]);
-  await site.waitForURL(/\/strict\//);
+  await site.waitForURL(/\/strict\/pricing\.html\?/);
   // Leaving the dashboard hands the new site over. Tabs here never count as hidden, so say it.
   await dashboard.evaluate(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });

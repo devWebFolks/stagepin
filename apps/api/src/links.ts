@@ -1,6 +1,6 @@
 import { BRAND } from '@stagepin/shared/brand';
 import { isWebUrl, siteLink } from '@stagepin/shared/links';
-import { COMMENT_LINKS_LABEL, PROJECT_LINK_LABEL, siteAddress, sitesMatchUrl, type ProjectDTO, type SiteOrigins } from '@stagepin/shared/schemas';
+import { COMMENT_LINKS_LABEL, PROJECT_LINK_LABEL, siteAddress, sitesMatchUrl, withoutPageSlash, type ProjectDTO, type SiteOrigins } from '@stagepin/shared/schemas';
 import { decryptText, encryptText, isoIn, nowIso, randomToken, sha256Hex } from './crypto';
 import type { Env, Project, SessionUser } from './env';
 
@@ -80,6 +80,7 @@ export async function linkTarget(env: Env, project: Project, urlEnc: string | nu
     const url = new URL(candidate);
     if (!isWebUrl(url) || !sitesMatchUrl(project.allowedHosts, url)) continue;
     url.username = url.password = '';
+    url.pathname = withoutPageSlash(url.pathname);
     url.searchParams.delete('review');
     url.searchParams.delete(BRAND.slug);
     return url;

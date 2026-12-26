@@ -15,5 +15,8 @@ export function isInstalled(project: ProjectDTO): boolean {
 export function siteUrl(site: ProjectDTO, host?: string): string {
   // From an API that does not send the link yet: the site with the widget's own sign-in.
   if (!site.linkToken) return `${siteAddress(host ?? site.allowedHosts[0] ?? '', site.origins)}?${BRAND.slug}=signin`;
-  return siteLink(location.origin + BASE, site.linkToken, host && siteAddress(host, site.origins));
+  const address = siteAddress(host ?? site.allowedHosts[0] ?? '', site.origins);
+  // Without a page in it the link opens the first address, so a short one will do. A site that
+  // is a single page (/v2.html) is named: its link may have been made with a slash after it.
+  return siteLink(location.origin + BASE, site.linkToken, host || !address.endsWith('/') ? address : undefined);
 }

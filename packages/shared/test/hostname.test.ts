@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AllowedHostsSchema, normalizeHost, siteMatchesUrl, sitesIncludeHost, sitesMatchUrl } from '../src/schemas';
+import { AllowedHostsSchema, normalizeHost, siteAddress, siteMatchesUrl, sitesIncludeHost, sitesMatchUrl } from '../src/schemas';
 
 describe('staging host input', () => {
   it('reduces pasted host URLs to the hostname', () => {
@@ -64,6 +64,13 @@ describe('staging site matching', () => {
     expect(siteMatchesUrl('acme.webflow.io', 'https://acme.webflow.io/about')).toBe(true);
     expect(siteMatchesUrl('acme.webflow.io', 'https://www.acme.webflow.io/')).toBe(false);
     expect(siteMatchesUrl('acme.webflow.io', 'not a url')).toBe(false);
+  });
+  it('opens a folder with a slash at the end, and a page of its own without one', () => {
+    expect(siteAddress('acme.webflow.io')).toBe('https://acme.webflow.io/');
+    expect(siteAddress(site)).toBe('https://olexlebid.github.io/amaro-v2/');
+    expect(siteAddress('user.github.io/app/v2.0')).toBe('https://user.github.io/app/v2.0/');
+    expect(siteAddress('user.github.io/app/v2.html')).toBe('https://user.github.io/app/v2.html');
+    expect(siteAddress('localhost/old.PHP', { localhost: 'http://localhost:8080' })).toBe('http://localhost:8080/old.PHP');
   });
   it('lists: any site matches, and the host check ignores paths', () => {
     const sites = ['acme.webflow.io', site];
