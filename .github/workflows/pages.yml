@@ -1,6 +1,7 @@
-# Builds the dashboard and review.js and publishes them on GitHub Pages.
-# Set repository variables STAGEPIN_API_URL (the Supabase function URL) and, if the
-# Pages URL differs from https://<owner>.github.io/<repo>, STAGEPIN_DASHBOARD_URL.
+# Publishes the site on GitHub Pages. Needs the repository variable STAGEPIN_API_URL (the
+# Supabase function URL). Once STAGEPIN_DASHBOARD_URL is set too, the dashboard lives there
+# (Vercel) and Pages only keeps the old address alive: review.js for the sites that already
+# load it from here, and pages that send people to the new address.
 name: Pages
 
 on:
@@ -20,13 +21,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      API_URL: ${{ vars.STAGEPIN_API_URL }}
-      # The database's region: the API runs next to it. Set the variable to move it, or to
-      # "auto" to let Supabase choose, for example while that region is down.
-      API_REGION: ${{ vars.STAGEPIN_API_REGION || 'eu-west-1' }}
-      DASHBOARD_URL: ${{ vars.STAGEPIN_DASHBOARD_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}
-      BASE: /${{ github.event.repository.name }}/
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -35,50 +29,16 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Check settings
-        run: test -n "$API_URL" || (echo "Set the STAGEPIN_API_URL repository variable" && exit 1)
-      - name: Build review.js
-        working-directory: apps/widget
-        run: node build.mjs
+      - name: Build the site
+        run: node scripts/build-site.mjs
         env:
-          STAGEPIN_API_URL: ${{ env.API_URL }}
-          STAGEPIN_API_REGION: ${{ env.API_REGION }}
-          STAGEPIN_DASHBOARD_URL: ${{ env.DASHBOARD_URL }}
-          STAGEPIN_SHADOW_MODE: closed
-          STAGEPIN_SCREENSHOT_SPIKE: '0'
-      - name: Build dashboard
-        working-directory: apps/dashboard
-        run: pnpm build
-        env:
-          DASHBOARD_BASE: ${{ env.BASE }}
-          VITE_API_URL: ${{ env.API_URL }}
-          VITE_API_REGION: ${{ env.API_REGION }}
-          VITE_WIDGET_URL: ${{ env.DASHBOARD_URL }}/review.js
-      - name: Build Chrome extension
-        working-directory: apps/extension
-        run: node build.mjs && cd dist && zip -qr ../stagepin-extension.zip .
-        env:
-          STAGEPIN_API_URL: ${{ env.API_URL }}
-          STAGEPIN_API_REGION: ${{ env.API_REGION }}
-          STAGEPIN_DASHBOARD_URL: ${{ env.DASHBOARD_URL }}
-          STAGEPIN_SHADOW_MODE: closed
-      - name: Assemble site
-        run: |
-          mkdir -p site
-          cp -r apps/dashboard/dist/. site/
-          cp apps/widget/dist/review.js site/review.js
-          cp apps/widget/dist/review-capture.js site/review-capture.js
-          cp apps/widget/dist/review-heic.js site/review-heic.js
-          cp apps/widget/dist/review-share.js site/review-share.js
-          cp apps/extension/stagepin-extension.zip site/stagepin-extension.zip
-          # GitHub Pages has no SPA routing: serve the app for unknown paths too.
-          cp site/index.html site/404.html
-          # Those come with a 404 status, so the fixed pages get files of their own.
-          for page in sign-in sign-up privacy terms projects archive billing settings widget-auth auth/callback auth/confirm slack/callback; do
-            mkdir -p "$(dirname "site/$page")"
-            cp site/index.html "site/$page.html"
-          done
-          touch site/.nojekyll
+          STAGEPIN_API_URL: ${{ vars.STAGEPIN_API_URL }}
+          STAGEPIN_API_REGION: ${{ vars.STAGEPIN_API_REGION }}
+          STAGEPIN_DASHBOARD_URL: ${{ vars.STAGEPIN_DASHBOARD_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}
+          # A dashboard address of its own means Pages is the old one: its pages lead there.
+          STAGEPIN_MOVED: ${{ vars.STAGEPIN_DASHBOARD_URL && '1' || '' }}
+          STAGEPIN_OLD_BASE: /${{ github.event.repository.name }}/
+          STAGEPIN_STATIC_PAGES: '1'
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

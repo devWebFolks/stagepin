@@ -19,6 +19,12 @@ The full MVP spec is in `Stagepin — MVP spec for Claude Code.md`. Work proceed
 - `apps/extension` — Chrome extension (Manifest V3): runs the same widget on a site without the head script, for the team. Holds its own copy of the widget, built with `__EXTENSION__` on; takes the list of sites from the signed-in dashboard; asks Chrome for access to one site at a time. Load `apps/extension/dist` at `chrome://extensions` with Developer mode on; Pages also serves it as `stagepin-extension.zip`.
 - `fixtures/plain`, `e2e/` (Playwright), `apps/api/test` (black-box authorization tests).
 
+## Hosting
+
+- Files (dashboard, `review.js`, extension zip): Vercel, project settings in `vercel.json`, built by `scripts/build-site.mjs`. It needs `STAGEPIN_API_URL` and `STAGEPIN_DASHBOARD_URL` in the project's environment variables.
+- Old address, GitHub Pages: `.github/workflows/pages.yml`. While the repository variable `STAGEPIN_DASHBOARD_URL` is empty it serves the whole site; once set, it serves `review.js` to the sites that load it from there and sends every page to the new address.
+- API and database: Supabase, `pnpm deploy:api`.
+
 ## Run locally
 
 ```bash
