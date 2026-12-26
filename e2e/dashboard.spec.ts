@@ -419,6 +419,33 @@ test('a site goes to the archive and comes back', async () => {
   await expect(card('Halden Architects')).toBeVisible();
 });
 
+test('an archived site can be deleted for good', async () => {
+  const { project } = await call('POST', '/projects', { name: 'Old Harbour', allowedHosts: ['harbour.example.com'] });
+  const setArchived = (archived: boolean) => call('PATCH', `/projects/${project.id}`, { archived });
+  await setArchived(true);
+  await page.goto(`${DASHBOARD}/archive`);
+  await page.getByRole('button', { name: 'Delete Old Harbour' }).hover();
+  await expect(page.getByText('Delete forever')).toBeVisible();
+  await shot('archive-delete');
+  await page.getByRole('button', { name: 'Delete Old Harbour' }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Delete Old Harbour forever?' });
+  await shot('archive-delete-confirm');
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(card('Old Harbour')).toBeVisible();
+
+  // Restored in another tab meanwhile: it stays, and the dialog says why.
+  await page.getByRole('button', { name: 'Delete Old Harbour' }).click();
+  await setArchived(false);
+  await confirm.getByRole('button', { name: 'Delete site' }).click();
+  await expect(confirm).toContainText('Archive the site before you delete it');
+  await setArchived(true);
+  await confirm.getByRole('button', { name: 'Delete site' }).click();
+  await expect(page.getByText('Old Harbour deleted')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing archived yet' })).toBeVisible();
+  expect((await call('GET', '/projects')).projects.map((p: { id: string }) => p.id)).not.toContain(project.id);
+});
+
 test('billing says what is true, settings hold the profile', async () => {
   const nav = page.getByRole('navigation', { name: 'Main' });
   await nav.getByRole('link', { name: 'Billing' }).click();

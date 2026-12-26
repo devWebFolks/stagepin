@@ -35,7 +35,7 @@ import {
 import { memberSession, requireSession, requireSiteSession } from '../auth';
 import { listProjectCommentRows, loadThread, updateRootComments } from '../comments';
 import { markRead } from '../reads';
-import { deleteComments } from '../deletion';
+import { deleteArchivedProject, deleteComments } from '../deletion';
 import { finishUpload, mayUpload, newHostedOrigin, requireUploads, startUpload } from '../site-uploads';
 import { sendSlackTest } from '../slack';
 import { exchangeSlackCode, slackAppEnabled, slackAuthorizeUrl, slackStateMatches } from '../slack-oauth';
@@ -116,6 +116,16 @@ dashboardRoutes.patch('/projects/:id', async (c) => {
     .bind(name, JSON.stringify(hosts), JSON.stringify(origins ?? {}), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, archivedAt !== null && project.autoArchived === true, restoredAt, project.id)
     .run();
   return c.json<ProjectResponse>({ project: await projectFor(c, user, project.id) });
+});
+
+// Only from the archive, so that a site in use takes two steps to lose.
+dashboardRoutes.delete('/projects/:id', async (c) => {
+  const user = await session(c);
+  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  if (!project.archivedAt || !(await deleteArchivedProject(c.env, project.id, project.archivedAt))) {
+    throw new ApiFailure('validation', 'Archive the site before you delete it');
+  }
+  return c.body(null, 204);
 });
 
 // A site that comes as an archive: the browser asks for a link, sends the file straight to the storage and says when it is there.

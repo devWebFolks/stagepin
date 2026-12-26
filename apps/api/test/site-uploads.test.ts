@@ -116,6 +116,30 @@ describe('a site from an archive', () => {
     expect(await hosted(allowedHosts[0]!)).toMatchObject({ state: 'live' });
   });
 
+  it('can be deleted for good from the archive, by its owner alone, and takes its files with it', async () => {
+    const { id, allowedHosts } = await createHosted(alice);
+    await online(alice, id);
+    const { url } = await hosted(allowedHosts[0]!);
+    const invite = (await dash('POST', `/projects/${id}/invites`, alice, { email: 'zip-bob@example.com' })).body;
+    const token = JSON.stringify(invite).match(/invite\/([A-Za-z0-9_-]{43})/)?.[1];
+    expect((await dash('POST', `/invites/${token}/accept`, bob)).status).toBe(200);
+    const remove = (cookie?: string) => dash('DELETE', `/projects/${id}`, cookie);
+
+    expect((await remove(alice)).status).toBe(400); // still in use
+    expect((await dash('PATCH', `/projects/${id}`, alice, { archived: true })).status).toBe(200);
+    expect((await remove()).status).toBe(401);
+    expect((await remove(bob)).status).toBe(403); // on the team, but not the owner
+    expect((await fetch(url)).status).toBe(200);
+
+    expect((await remove(alice)).status).toBe(204);
+    expect((await fetch(url)).status).toBe(400);
+    expect(await hosted(allowedHosts[0]!)).toEqual({ state: 'none' });
+    for (const cookie of [alice, bob]) {
+      expect((await dash('GET', '/projects', cookie)).body.projects.map((p: { id: string }) => p.id)).not.toContain(id);
+    }
+    expect((await remove(alice)).status).toBeGreaterThanOrEqual(403);
+  });
+
   it('says nothing about hosts it does not know', async () => {
     for (const host of ['acme.com', 'nope-00000000.preview.localhost', "x'%20OR%201=1"]) expect(await hosted(host)).toEqual({ state: 'none' });
   });
