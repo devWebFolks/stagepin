@@ -34,7 +34,7 @@ const openPopup = async () => {
 
 test('an archive that will not do is explained, and nothing is sent', async () => {
   let sent = 0;
-  page.on('request', (r) => r.method() === 'POST' && r.url().includes('/v1/projects') && sent++);
+  page.on('request', (r) => r.method() === 'POST' && /\/v1\/projects$|\/uploads/.test(r.url()) && sent++);
   const dialog = await openPopup();
   await dialog.getByLabel('Site name').fill('Broken');
   const field = dialog.getByLabel('Site archive');
