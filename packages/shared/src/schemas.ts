@@ -377,7 +377,7 @@ export type UpdateProfileInput = z.infer<typeof UpdateProfileSchema>;
 // ---- Projects and review links ----
 
 // Site addresses live in site.ts, which the extension uses without zod.
-export { normalizeHost, siteAddress, siteMatchesUrl, siteOrigins, sitesIncludeHost, sitesMatchUrl, splitSite, type SiteOrigins } from '@stagepin/shared/site';
+export { normalizeHost, siteAddress, siteMatchesUrl, siteOrigins, sitesIncludeHost, sitesMatchUrl, splitSite, withoutPageSlash, type SiteOrigins } from '@stagepin/shared/site';
 
 const HOST_PATTERN = '(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*';
 // Path segments: URL-safe characters except *, so a wildcard is never read as a literal path.

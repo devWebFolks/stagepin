@@ -49,10 +49,19 @@ export function siteOrigins(typed: readonly string[], known: SiteOrigins = {}): 
   return origins;
 }
 
-/** The address a site opens on. */
+/** A path that ends in a page of its own (/balancer/v2.html), not in a folder. */
+const PAGE_FILE = /\.(?:x?html?|php|aspx?|jsp)$/i;
+
+/** The address a site opens on. A page gets no slash at the end: static hosts answer 404 to that. */
 export function siteAddress(site: string, origins: SiteOrigins = {}): string {
   const { host, path } = splitSite(site);
-  return `${origins[host] ?? `https://${host}`}${path}/`;
+  return `${origins[host] ?? `https://${host}`}${path}${PAGE_FILE.test(path) ? '' : '/'}`;
+}
+
+/** Takes the slash off a path like /balancer/v2.html/, which links made before that was known still have. */
+export function withoutPageSlash(path: string): string {
+  const trimmed = path.replace(/\/+$/, '');
+  return PAGE_FILE.test(trimmed) ? trimmed : path;
 }
 
 /** Splits a staging site entry into its host and path prefix ('' when the whole host). */
