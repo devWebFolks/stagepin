@@ -3,6 +3,7 @@ import { CodeXmlIcon, Loader2Icon, PuzzleIcon, UploadIcon } from 'lucide-react';
 import { HostnameSchema, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { navigate } from '../router';
+import { EXTENSION_TEXT, ExtensionSetup } from '@/components/extension-setup';
 import { INSTALL_TEXT, InstallCheckStatus, SnippetField, useInstallCheck } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
 import { ArchiveField, UploadStatus, useSiteUpload } from '@/components/site-archive';
@@ -13,21 +14,25 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { errorText } from '@/lib/errors';
+import { saveInstallMethod, type InstallMethod } from '@/lib/extension';
+import { isInstalled } from '@/lib/install';
 import type { PickedArchive } from '@/lib/site-upload';
 import { useSites } from '@/lib/sites';
 import { cn } from '@/lib/utils';
+import { useInstallWatch } from '@/pages/project-install';
 
-type Method = 'snippet' | 'extension' | 'archive';
+type Method = InstallMethod | 'archive';
 
 const METHODS: { value: Method; icon: ReactNode; title: string; text: string; soon?: boolean }[] = [
   { value: 'snippet', icon: <CodeXmlIcon />, title: 'Code snippet', text: 'Works on all browsers and mobile, accessible to all reporters.' },
-  { value: 'extension', icon: <PuzzleIcon />, title: 'Chrome extension', text: 'No code on the site. Each teammate turns it on in Chrome.', soon: true },
+  { value: 'extension', icon: <PuzzleIcon />, title: 'Chrome extension', text: 'No code on the site. Only for your team, each in their own Chrome.' },
   { value: 'archive', icon: <UploadIcon />, title: 'Upload the site', text: 'Upload a .zip of the site, and we host a copy to review.' },
 ];
 
-/** Two steps in one popup: what the site is, then the code in its head and a check that it is there, or the upload. */
+/** Two steps in one popup: what the site is, then the code in its head, the extension in Chrome or the upload. */
 export function NewSiteDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [site, setSite] = useState<ProjectDTO | null>(null);
+  const [method, setMethod] = useState<InstallMethod>('snippet');
   const [archive, setArchive] = useState<PickedArchive | null>(null);
   const { reload } = useSites();
 
@@ -40,15 +45,27 @@ export function NewSiteDialog({ open, onClose }: { open: boolean; onClose: () =>
     if (site) void reload();
   };
 
+  const created = (next: ProjectDTO, chosen: InstallMethod) => {
+    saveInstallMethod(next.id, chosen);
+    setMethod(chosen);
+    setSite(next);
+  };
+  const toSite = () => {
+    onClose();
+    if (site) navigate(`/projects/${site.id}`);
+  };
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && close()}>
-      <DialogContent className="gap-6 p-6 sm:max-w-lg">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] gap-6 overflow-y-auto p-6 sm:max-w-lg">
         {!site ? (
-          <AboutStep archive={archive} onArchive={setArchive} onCreated={setSite} />
+          <AboutStep archive={archive} onArchive={setArchive} onCreated={created} />
         ) : site.hosted && archive ? (
-          <UploadStep site={site} archive={archive} onArchive={setArchive} onDone={() => (onClose(), navigate(`/projects/${site.id}`))} />
+          <UploadStep site={site} archive={archive} onArchive={setArchive} onDone={toSite} />
+        ) : method === 'extension' ? (
+          <ExtensionStep site={site} onChange={setSite} onDone={toSite} />
         ) : (
-          <InstallStep site={site} onDone={() => (onClose(), navigate(`/projects/${site.id}`))} />
+          <InstallStep site={site} onDone={toSite} />
         )}
       </DialogContent>
     </Dialog>
@@ -75,7 +92,7 @@ function nameFrom(file: string): string {
 
 type ArchiveProps = { archive: PickedArchive | null; onArchive: (archive: PickedArchive | null) => void };
 
-function AboutStep({ archive, onArchive, onCreated }: ArchiveProps & { onCreated: (site: ProjectDTO) => void }) {
+function AboutStep({ archive, onArchive, onCreated }: ArchiveProps & { onCreated: (site: ProjectDTO, method: InstallMethod) => void }) {
   const { hosting } = useSites();
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
@@ -104,7 +121,7 @@ function AboutStep({ archive, onArchive, onCreated }: ArchiveProps & { onCreated
     try {
       // As typed: the API also keeps http:// and the port.
       const { project } = await api<ProjectResponse>('POST', '/projects', { name: name.trim(), ...(upload ? { hosted: true } : { allowedHosts: [address.trim()] }) });
-      onCreated(project);
+      onCreated(project, method === 'extension' ? 'extension' : 'snippet');
     } catch (err) {
       setError(errorText(err, 'Could not add the site'));
     } finally {
@@ -251,6 +268,35 @@ function InstallStep({ site, onDone }: { site: ProjectDTO; onDone: () => void })
           </Button>
         )}
       </div>
+    </div>
+  );
+}
+
+function ExtensionStep({ site, onChange, onDone }: { site: ProjectDTO; onChange: (site: ProjectDTO) => void; onDone: () => void }) {
+  useInstallWatch(site, onChange);
+  const running = isInstalled(site);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <DialogHeader className="gap-2">
+        <DialogTitle className="text-2xl font-semibold tracking-tight">{running ? 'Comments are on' : 'Turn on the extension'}</DialogTitle>
+        <Steps step={2} />
+        <DialogDescription className="pt-2 text-base">
+          {running ? `You can comment on ${site.allowedHosts[0]} now. Teammates need the extension too.` : EXTENSION_TEXT}
+        </DialogDescription>
+      </DialogHeader>
+      {running ? (
+        <Button size="lg" className="w-full" onClick={onDone}>
+          Go to the site
+        </Button>
+      ) : (
+        <>
+          <ExtensionSetup site={site} onChange={onChange} />
+          <Button variant="ghost" className="w-full text-muted-foreground" onClick={onDone}>
+            I’ll do it later
+          </Button>
+        </>
+      )}
     </div>
   );
 }

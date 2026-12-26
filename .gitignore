@@ -12,4 +12,5 @@ apps/api/public/
 supabase/functions/api/index.js
 supabase/.temp/
 supabase/.branches/
+*.zip
 __pycache__/

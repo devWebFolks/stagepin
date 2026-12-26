@@ -18,6 +18,11 @@ export function loadSibling<T>(file: string, global: string): Promise<T> {
   if (!loading) {
     loading = new Promise<T>((resolve, reject) => {
       const fail = () => reject(new Error(`${file} did not load`));
+      if (__EXTENSION__) {
+        // A script tag would run in the page's world, out of reach: the extension runs the file here.
+        chrome.runtime.sendMessage({ type: 'load', file }).then(() => (w[global] ? resolve(w[global] as T) : fail()), fail);
+        return;
+      }
       const script = document.createElement('script');
       script.src = new URL(file, ownSrc || location.href).toString();
       script.async = true;

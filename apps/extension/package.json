@@ -1,0 +1,20 @@
+{
+  "name": "@stagepin/extension",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --env-file-if-exists=.env build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "echo 'Covered by e2e/extension.spec.ts'"
+  },
+  "dependencies": {
+    "@stagepin/shared": "workspace:*",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.1.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
