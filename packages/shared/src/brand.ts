@@ -18,5 +18,5 @@ export const CLIENT_BRAND = {
 export const LEGAL = {
   operator: 'WebFolks',
   contact: 'hi@webfolks.io',
-  updated: '21 December 2026',
+  updated: '27 December 2026',
 } as const;

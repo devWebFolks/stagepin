@@ -94,9 +94,10 @@ export function PrivacyPage() {
           Screenshots: each new comment comes with a picture of what its author saw on the page, unless the site's owner turned
           this off.
         </li>
+        <li>Uploaded sites: the files of a site you upload as a .zip. Anyone who has its address can open it.</li>
         <li>Guests: the name and email of people who comment through a share link. Only the site's team sees that email.</li>
         <li>Visits: when you last had a site open with the widget. Everyone on that site sees it next to your name.</li>
-        <li>Security records: the IP address of sign-in requests, kept to limit abuse.</li>
+        <li>Security records: the IP address of sign-in requests, and a scrambled form of a guest's IP address, kept for up to two days to limit abuse.</li>
       </ul>
       <h2>Why we use it</h2>
       <p>
@@ -105,17 +106,18 @@ export function PrivacyPage() {
       </p>
       <h2>Who processes it for us</h2>
       <ul>
-        <li>Supabase: the database, file storage and the API.</li>
+        <li>Supabase: the database, the API and the storage of all files, uploaded sites included.</li>
         <li>Resend: delivery of our emails.</li>
         <li>Google: sign-in, only if you choose Continue with Google.</li>
-        <li>GitHub Pages: hosting of this dashboard.</li>
-        <li>Slack: new comments and the name and email of whoever wrote them, only if the site's team connects a channel.</li>
+        <li>Vercel: hosting of this dashboard, of the review script and of the sites uploaded to {BRAND.name}.</li>
+        <li>GitHub Pages: our old address, which sends you to this one and still gives the review script to sites that load it from there.</li>
+        <li>Slack: new comments with their author's name, and the email too for a guest, only if the site's team connects a channel.</li>
       </ul>
       <h2>How long we keep it</h2>
       <p>
         Account data stays while your account exists. Resolved comments, with their replies, screenshots, images and files, are deleted
         365 days after they were resolved. A site nobody uses for {AUTO_ARCHIVE_DAYS} days is archived, and an archived site is deleted
-        with all its comments and files after {ARCHIVE_KEPT_DAYS} days, or at once when its owner deletes it there. Sign-in codes and links expire after 15 minutes and work only once.
+        with all its comments and files, an uploaded site included, after {ARCHIVE_KEPT_DAYS} days, or at once when its owner deletes it there. Sign-in codes and links expire after 15 minutes and work only once.
       </p>
       <h2>Storage in your browser</h2>
       <p>
