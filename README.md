@@ -24,7 +24,7 @@ The full MVP spec is in `Stagepin — MVP spec for Claude Code.md`. Work proceed
 
 - Files (dashboard, `review.js`, extension zip): Vercel, project settings in `vercel.json`, built by `scripts/build-site.mjs` on every push to `main`. The address https://stagepin.olexlebid.de is set there and in `pages.yml`; the API must have the same one in its `STAGEPIN_DASHBOARD_URL` secret. `STAGEPIN_API_URL` is an environment variable of the Vercel project.
 - Old address, https://devwebfolks.github.io/stagepin: `.github/workflows/pages.yml` keeps serving `review.js` to the sites that load it from there and sends every page to the new address.
-- API and database: Supabase, `pnpm deploy:api`.
+- API and database: Supabase, the Deploy API workflow (Actions > Deploy API > Run workflow) or `pnpm deploy:api`.
 
 ## Run locally
 

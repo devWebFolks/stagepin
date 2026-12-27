@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit', ...opts });
-const supabase = (...args) => run('npx', ['--yes', 'supabase', ...args]);
+const supabase = (...args) => run('npx', ['--yes', 'supabase@3.8.0', ...args]);
 
 let ref;
 try {

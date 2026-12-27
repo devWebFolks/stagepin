@@ -1,0 +1,33 @@
+# Puts main on Supabase: new database migrations, then the API. Started by hand only (Actions >
+# Deploy API > Run workflow), so that it needs nobody's computer. Needs the repository secret
+# SUPABASE_ACCESS_TOKEN: a Supabase access token for this one project.
+name: Deploy API
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api
+
+jobs:
+  deploy:
+    # The secret is only for code that is already on main.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Point the Supabase CLI at the project
+        run: mkdir -p supabase/.temp && echo wcuioffwwkbdsauzitjd > supabase/.temp/project-ref
+      - name: Deploy the migrations and the API
+        run: pnpm deploy:api
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
