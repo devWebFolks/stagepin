@@ -68,11 +68,20 @@ test('a connected agent reads the comments and marks one as in work, until it is
     return dash.getByRole('dialog', { name: 'Connect an AI agent' });
   };
   let dialog = await connect();
-  const command = (await dialog.getByTestId('agent-command').textContent())!;
-  const [, url, authorization] = /^claude mcp add --transport http stagepin (\S+) --header "Authorization: (.+)"$/.exec(command)!;
+  const command = (await dialog.getByTestId('agent-claude').textContent())!;
+  const [, url, authorization] = /^claude mcp add --transport http stagepin-plain-fixture (\S+) --header "Authorization: (.+)"$/.exec(command)!;
   expect(url).toBe(`${API}/v1/mcp`);
-  await dialog.getByRole('tab', { name: 'Cursor and others' }).click();
-  expect(JSON.parse((await dialog.getByTestId('agent-config').textContent())!).mcpServers.stagepin.headers.Authorization).toBe(authorization);
+  // Every agent gets the same address and key, in the words of its own settings.
+  const config = async (agent: string) => {
+    await dialog.getByRole('tab', { name: agent }).click();
+    return (await dialog.getByTestId(`agent-${agent.toLowerCase()}`).textContent())!;
+  };
+  const entry = async (agent: string) => JSON.parse(await config(agent)).mcpServers['stagepin-plain-fixture'];
+  const headers = { Authorization: authorization };
+  expect(await config('Codex')).toBe(`[mcp_servers.stagepin-plain-fixture]\nurl = "${url}"\nhttp_headers = { Authorization = "${authorization}" }`);
+  expect(await entry('Cursor')).toEqual({ type: 'http', url, headers });
+  expect(await entry('Antigravity')).toEqual({ serverUrl: url, headers });
+  await expect(dialog.getByTestId('agent-ask')).toHaveText('Fix the open Stagepin comments for Plain fixture');
   await dash.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 

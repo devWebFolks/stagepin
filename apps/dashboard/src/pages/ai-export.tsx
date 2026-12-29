@@ -7,7 +7,7 @@ import { api, API_URL } from '../api';
 import { CopyButton } from '@/components/copy-button';
 import { ErrorText } from '@/components/page';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -97,8 +97,14 @@ export function CopyForAi({ project, rows }: Props) {
   );
 }
 
-/** What to say to the agent once it is connected. */
-const ASK = `Fix the open ${BRAND.name} comments`;
+/**
+ * What the agent calls this connection. It carries the site's name, so that a second site does not take
+ * the place of the first in the agent's settings. Short, because agents limit the length of tool names.
+ */
+function serverName(project: ProjectDTO) {
+  const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20).replace(/^-+|-+$/g, '');
+  return `${BRAND.slug}-${slug(project.name) || slug(project.id)}`;
+}
 
 function Code({ text, name }: { text: string; name: string }) {
   return (
@@ -112,6 +118,8 @@ function Code({ text, name }: { text: string; name: string }) {
     </div>
   );
 }
+
+const FileName = ({ children }: { children: string }) => <code className="font-mono text-xs">{children}</code>;
 
 type ConnectProps = { project: ProjectDTO; open: boolean; onOpenChange: (open: boolean) => void };
 
@@ -151,41 +159,65 @@ function ConnectAgent({ project, open, onOpenChange }: ConnectProps) {
 
   const url = `${API_URL}/v1/mcp`;
   const authorization = `Bearer ${agent?.key}`;
-  const command = `claude mcp add --transport http ${BRAND.slug} ${url} --header "Authorization: ${authorization}"`;
-  const config = JSON.stringify({ mcpServers: { [BRAND.slug]: { type: 'http', url, headers: { Authorization: authorization } } } }, null, 2);
+  const server = serverName(project);
+  const headers = { Authorization: authorization };
+  const json = (entry: object) => JSON.stringify({ mcpServers: { [server]: entry } }, null, 2);
+  // Each agent names the same address and key in its own way.
+  const agents = [
+    {
+      id: 'claude',
+      name: 'Claude Code',
+      step: <>Run this once in the folder with the site&apos;s code:</>,
+      code: `claude mcp add --transport http ${server} ${url} --header "Authorization: ${authorization}"`,
+    },
+    {
+      id: 'codex',
+      name: 'Codex',
+      step: <>Add this to <FileName>~/.codex/config.toml</FileName>, the settings of Codex from ChatGPT:</>,
+      code: `[mcp_servers.${server}]\nurl = ${JSON.stringify(url)}\nhttp_headers = { Authorization = ${JSON.stringify(authorization)} }`,
+    },
+    {
+      id: 'cursor',
+      name: 'Cursor',
+      step: <>Add this to <FileName>.cursor/mcp.json</FileName>. Most other agents take the same text in their MCP settings.</>,
+      code: json({ type: 'http', url, headers }),
+    },
+    {
+      id: 'antigravity',
+      name: 'Antigravity',
+      step: <>Add this to <FileName>~/.gemini/config/mcp_config.json</FileName>:</>,
+      code: json({ serverUrl: url, headers }),
+    },
+  ];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg *:min-w-0">
         <DialogHeader>
           <DialogTitle>Connect an AI agent</DialogTitle>
-          <DialogDescription>
-            The agent reads the open comments of {project.name} itself, so there is nothing to copy. It can mark the comments it works on as in work. Only people resolve them.
-          </DialogDescription>
         </DialogHeader>
         {error && <ErrorText>{error}</ErrorText>}
         {!agent && !error && <Skeleton className="h-52 w-full" />}
         {agent && (
           <>
             <Tabs defaultValue="claude" className="gap-3">
-              <TabsList>
-                <TabsTrigger value="claude">Claude Code</TabsTrigger>
-                <TabsTrigger value="other">Cursor and others</TabsTrigger>
+              <TabsList className="max-w-full justify-start overflow-x-auto">
+                {agents.map(({ id, name }) => (
+                  <TabsTrigger key={id} value={id}>
+                    {name}
+                  </TabsTrigger>
+                ))}
               </TabsList>
-              <TabsContent value="claude" className="flex flex-col gap-2">
-                <p className="text-sm">1. Run this once in the folder with the site&apos;s code:</p>
-                <Code name="agent-command" text={command} />
-              </TabsContent>
-              <TabsContent value="other" className="flex flex-col gap-2">
-                <p className="text-sm">
-                  1. Add this to the agent&apos;s MCP settings. In Cursor it is the file <code className="font-mono text-xs">.cursor/mcp.json</code>.
-                </p>
-                <Code name="agent-config" text={config} />
-              </TabsContent>
+              {agents.map(({ id, step, code }) => (
+                <TabsContent key={id} value={id} className="flex flex-col gap-2">
+                  <p className="text-sm wrap-anywhere">1. {step}</p>
+                  <Code name={`agent-${id}`} text={code} />
+                </TabsContent>
+              ))}
             </Tabs>
             <div className="flex flex-col gap-2">
               <p className="text-sm">2. Then ask the agent:</p>
-              <Code name="agent-ask" text={ASK} />
+              <Code name="agent-ask" text={`Fix the open ${BRAND.name} comments for ${project.name}`} />
             </div>
             <p className="text-sm text-muted-foreground">
               The key works only for this site, and what the agent marks shows under your name. Keep the key out of the site&apos;s repository.
