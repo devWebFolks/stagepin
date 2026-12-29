@@ -86,6 +86,10 @@ async function handle(message: Message, sender: Sender): Promise<unknown> {
     case 'sites':
       if (url.startsWith(`${__DASHBOARD_URL__}/`)) await saveSites(message.sites);
       return null;
+    case 'restart':
+      // Reads the folder again. The sites that are turned on stay, see onInstalled below.
+      if (url.startsWith(`${__DASHBOARD_URL__}/`)) chrome.runtime.reload();
+      return null;
     case 'start': {
       const site = findEnabled((await readState()).enabled, url);
       if (site && sender.tab?.id !== undefined && !sender.frameId) {

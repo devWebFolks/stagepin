@@ -15,6 +15,15 @@ const WATCH_MS = 2000;
 // Lets the dashboard show that the extension is here.
 document.documentElement.dataset.stagepinExtension = chrome.runtime.getManifest().version;
 
+// The dashboard's Update button (apps/dashboard/src/lib/extension-update.ts). The answer tells it
+// that this version can restart itself. After a restart this script runs in the page once more, and the
+// old copy, which cannot reach the extension any longer, has to stay silent.
+document.documentElement.addEventListener('stagepin:restart-extension', (e) => {
+  if (!chrome.runtime?.id) return;
+  e.preventDefault();
+  void chrome.runtime.sendMessage<Message>({ type: 'restart' }).catch(() => undefined);
+});
+
 const report = (sites: Site[] | null) => chrome.runtime.sendMessage<Message>({ type: 'sites', sites });
 
 async function sync(): Promise<void> {

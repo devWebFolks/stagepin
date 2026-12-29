@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { API, DASHBOARD, dashboardSession, signInDashboard, STAGING, withoutHand } from './helpers';
 
@@ -343,6 +344,27 @@ test('a new site can go without code: the popup explains how to add the extensio
   await shot('site-extension-first-steps');
   await page.getByRole('tab', { name: 'Code snippet' }).click();
   await expect(page.getByTestId('snippet')).toBeVisible();
+});
+
+test('an old extension is offered an update, the newest one is not', async () => {
+  await page.getByRole('link', { name: 'Installation' }).click();
+  await expect(page.getByRole('link', { name: 'Download extension' })).toBeVisible();
+  // As the extension does it, see apps/extension/src/dashboard.ts.
+  const has = (version: string) => page.evaluate((v) => void (document.documentElement.dataset.stagepinExtension = v), version);
+  const update = page.getByRole('region', { name: 'Update the extension' });
+  await has('0.2.9');
+  await expect(update).toContainText('You have 0.2.9.');
+  expect(await withoutHand(page)).toEqual([]);
+  await update.getByRole('button', { name: 'Update by hand' }).click();
+  await expect(update.getByRole('link', { name: 'Download update' })).toHaveAttribute('href', /stagepin-extension\.zip$/);
+  await shot('extension-update');
+  await page.setViewportSize({ width: 320, height: 900 });
+  await noSidewaysScroll();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { version } = JSON.parse(readFileSync(new URL('../apps/extension/package.json', import.meta.url), 'utf8'));
+  await has(version);
+  await expect(page.getByText(/^The extension is in this browser/)).toBeVisible();
+  await expect(update).toHaveCount(0);
 });
 
 test('inside a site the sidebar holds its sections', async () => {

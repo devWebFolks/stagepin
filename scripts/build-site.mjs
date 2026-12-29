@@ -100,7 +100,7 @@ if (moved) {
 if (env.STAGEPIN_STATIC_PAGES === '1') {
   // GitHub Pages has no SPA routing: serve the app for unknown paths too. Those come with a
   // 404 status, so the fixed pages get files of their own.
-  const pages = ['sign-in', 'sign-up', 'privacy', 'terms', 'projects', 'archive', 'billing', 'settings', 'widget-auth', 'auth/callback', 'auth/confirm', 'slack/callback'];
+  const pages = ['sign-in', 'sign-up', 'privacy', 'terms', 'projects', 'archive', 'billing', 'plan', 'approve-plan', 'settings', 'widget-auth', 'auth/callback', 'auth/confirm', 'slack/callback'];
   for (const page of ['404', ...pages]) {
     mkdirSync(dirname(join(site, page)), { recursive: true });
     cpSync(join(site, 'index.html'), join(site, `${page}.html`));

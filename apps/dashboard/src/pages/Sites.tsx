@@ -6,6 +6,7 @@ import { canManage } from '@stagepin/shared/roles';
 import { ARCHIVE_KEPT_DAYS, type ProjectDTO } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { AddIcon } from '@/components/add-icon';
+import { ExtensionUpdate } from '@/components/extension-update';
 import { NewSiteDialog } from '@/components/new-site-dialog';
 import { AppLink } from '@/components/app-link';
 import { CardsSkeleton, EmptyState, ErrorText, PageHeader } from '@/components/page';
@@ -80,7 +81,7 @@ function readSearch(): { query: string; show: Show } {
 type SiteDialogState = { mode: 'rename'; site: ProjectDTO };
 
 export function SitesPage() {
-  const { sites, full, error, reload } = useSites();
+  const { sites, free, full, error, reload } = useSites();
   const [prefs, setPrefs] = useState(readPrefs);
   const [search, setSearch] = useState(readSearch);
   const [dialog, setDialog] = useState<SiteDialogState | null>(null);
@@ -153,6 +154,8 @@ export function SitesPage() {
           )
         }
       />
+      {/* Free sites do not use the extension. */}
+      {!free && <ExtensionUpdate />}
       {(actionError ?? error) && <ErrorText>{actionError ?? error}</ErrorText>}
       {sites === null ? (
         !error && <CardsSkeleton />

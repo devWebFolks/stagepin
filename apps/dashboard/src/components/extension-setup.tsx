@@ -1,10 +1,11 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import { CircleCheckIcon, DownloadIcon, ExternalLinkIcon, InfoIcon, PuzzleIcon } from 'lucide-react';
 import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
-import { CopyButton } from '@/components/copy-button';
+import { ExtensionsPage, Item, Name } from '@/components/extension-steps';
+import { ExtensionUpdate } from '@/components/extension-update';
 import { buttonVariants } from '@/components/ui/button';
-import { canUseExtension, EXTENSION_ZIP, EXTENSIONS_PAGE, useHasExtension } from '@/lib/extension';
+import { canUseExtension, EXTENSION_ZIP, useExtensionVersion } from '@/lib/extension';
 import { isInstalled, siteUrl } from '@/lib/install';
 import { cn } from '@/lib/utils';
 
@@ -12,22 +13,6 @@ import { cn } from '@/lib/utils';
 // popup, in Installation and in the first steps of a new site.
 
 export const EXTENSION_TEXT = 'Comment without touching the site’s code. Only teammates who have the extension see the comments on the site.';
-
-function Item({ n, children }: { n: number; children: ReactNode }) {
-  return (
-    <li className="flex gap-3">
-      <span
-        aria-hidden="true"
-        className="flex size-6 flex-none items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground tabular-nums"
-      >
-        {n}
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col items-start gap-2.5 pt-0.5">{children}</div>
-    </li>
-  );
-}
-
-const Name = ({ children }: { children: ReactNode }) => <strong className="font-medium text-foreground">{children}</strong>;
 
 type Props = {
   site: ProjectDTO;
@@ -38,7 +23,7 @@ type Props = {
 
 /** First how to get the extension; once it is in this browser, how to turn it on for the site. */
 export function ExtensionSetup({ site, onChange, quiet = false }: Props) {
-  const here = useHasExtension();
+  const here = useExtensionVersion() !== null;
   const running = isInstalled(site);
   const host = site.allowedHosts[0];
   const variant = quiet || running ? 'outline' : 'default';
@@ -80,10 +65,7 @@ export function ExtensionSetup({ site, onChange, quiet = false }: Props) {
           <span>
             Open this address in a new tab and turn on <Name>Developer mode</Name> in the top right corner.
           </span>
-          <span className="flex items-center gap-2 rounded-lg border bg-muted/50 py-1 pr-1 pl-3">
-            <code className="font-mono text-xs">{EXTENSIONS_PAGE}</code>
-            <CopyButton text={EXTENSIONS_PAGE} label="Copy address" />
-          </span>
+          <ExtensionsPage />
         </Item>
         <Item n={3}>
           <span>
@@ -99,6 +81,7 @@ export function ExtensionSetup({ site, onChange, quiet = false }: Props) {
         <CircleCheckIcon className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
         {running ? 'The extension is in this browser.' : 'The extension is in this browser. Now turn it on for the site.'}
       </p>
+      <ExtensionUpdate />
       {host && (
         <ol className="flex flex-col gap-4" aria-label="Turn on comments on the site">
           <Item n={1}>

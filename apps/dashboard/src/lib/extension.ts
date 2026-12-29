@@ -19,8 +19,18 @@ function watchMark(onChange: () => void): () => void {
   return () => observer.disconnect();
 }
 
-/** Whether the extension is in this browser: it leaves its version on the page (apps/extension/src/dashboard.ts). */
-export const useHasExtension = () => useSyncExternalStore(watchMark, () => root.dataset.stagepinExtension !== undefined);
+/** The extension's version in this browser, or null without it: it leaves it on the page (apps/extension/src/dashboard.ts). */
+export const useExtensionVersion = () => useSyncExternalStore(watchMark, () => root.dataset.stagepinExtension ?? null);
+
+/** Whether version `a` is older than `b`: "0.9.0" is older than "0.10.0". */
+export function isOlder(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number)) as [number[], number[]];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const diff = (x[i] ?? 0) - (y[i] ?? 0);
+    if (diff) return diff < 0;
+  }
+  return false;
+}
 
 export type InstallMethod = 'snippet' | 'extension';
 

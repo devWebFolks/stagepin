@@ -16,6 +16,8 @@ export type State = {
 export type Message =
   // From the dashboard page: the sites of the person signed in there, or null after signing out.
   | { type: 'sites'; sites: Site[] | null }
+  // From the dashboard page: it has put a new version into the extension's folder.
+  | { type: 'restart' }
   // From a site where comments are on.
   | { type: 'start' }
   | { type: 'load'; file: string }
