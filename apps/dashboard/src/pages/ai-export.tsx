@@ -119,8 +119,6 @@ function Code({ text, name }: { text: string; name: string }) {
   );
 }
 
-const FileName = ({ children }: { children: string }) => <code className="font-mono text-xs">{children}</code>;
-
 type ConnectProps = { project: ProjectDTO; open: boolean; onOpenChange: (open: boolean) => void };
 
 /** Sets an agent up to take the comments of this site itself, over MCP, with a key of its own. */
@@ -157,37 +155,19 @@ function ConnectAgent({ project, open, onOpenChange }: ConnectProps) {
     }
   };
 
-  const url = `${API_URL}/v1/mcp`;
-  const authorization = `Bearer ${agent?.key}`;
+  const target = `${API_URL}/v1/mcp`;
+  const header = `--header "Authorization: Bearer ${agent?.key}"`;
   const server = serverName(project);
-  const headers = { Authorization: authorization };
-  const json = (entry: object) => JSON.stringify({ mcpServers: { [server]: entry } }, null, 2);
-  // Each agent names the same address and key in its own way.
+  // Claude Code adds a server itself. For the others add-mcp writes it into their settings in the home
+  // folder, beside what is there. Its version is fixed, because the command carries the key.
+  const addMcp = (id: string) => `npx -y add-mcp@2.8.0 ${target} -g -y -a ${id} -n ${server} ${header}`;
   const agents = [
-    {
-      id: 'claude',
-      name: 'Claude Code',
-      step: <>Run this once in the folder with the site&apos;s code:</>,
-      code: `claude mcp add --transport http ${server} ${url} --header "Authorization: ${authorization}"`,
-    },
-    {
-      id: 'codex',
-      name: 'Codex',
-      step: <>Add this to <FileName>~/.codex/config.toml</FileName>, the settings of Codex from ChatGPT:</>,
-      code: `[mcp_servers.${server}]\nurl = ${JSON.stringify(url)}\nhttp_headers = { Authorization = ${JSON.stringify(authorization)} }`,
-    },
-    {
-      id: 'cursor',
-      name: 'Cursor',
-      step: <>Add this to <FileName>.cursor/mcp.json</FileName>. Most other agents take the same text in their MCP settings.</>,
-      code: json({ type: 'http', url, headers }),
-    },
-    {
-      id: 'antigravity',
-      name: 'Antigravity',
-      step: <>Add this to <FileName>~/.gemini/config/mcp_config.json</FileName>:</>,
-      code: json({ serverUrl: url, headers }),
-    },
+    { id: 'claude', name: 'Claude Code', run: "Run this once in the folder with the site's code:", ask: 'Then ask the agent:', command: `claude mcp add --transport http ${server} ${target} ${header}` },
+    ...[
+      { id: 'codex', name: 'Codex' },
+      { id: 'cursor', name: 'Cursor' },
+      { id: 'antigravity', name: 'Antigravity' },
+    ].map(({ id, name }) => ({ id, name, run: 'Run this once in the terminal:', ask: `Restart ${name}, then ask it:`, command: addMcp(id) })),
   ];
 
   return (
@@ -208,20 +188,15 @@ function ConnectAgent({ project, open, onOpenChange }: ConnectProps) {
                   </TabsTrigger>
                 ))}
               </TabsList>
-              {agents.map(({ id, step, code }) => (
+              {agents.map(({ id, run, ask, command }) => (
                 <TabsContent key={id} value={id} className="flex flex-col gap-2">
-                  <p className="text-sm wrap-anywhere">1. {step}</p>
-                  <Code name={`agent-${id}`} text={code} />
+                  <p className="text-sm">1. {run}</p>
+                  <Code name="agent-command" text={command} />
+                  <p className="mt-2 text-sm">2. {ask}</p>
+                  <Code name="agent-ask" text={`Fix the open ${BRAND.name} comments for ${project.name}`} />
                 </TabsContent>
               ))}
             </Tabs>
-            <div className="flex flex-col gap-2">
-              <p className="text-sm">2. Then ask the agent:</p>
-              <Code name="agent-ask" text={`Fix the open ${BRAND.name} comments for ${project.name}`} />
-            </div>
-            <p className="text-sm text-muted-foreground">
-              The key works only for this site, and what the agent marks shows under your name. Keep the key out of the site&apos;s repository.
-            </p>
             <DialogFooter className="items-center sm:justify-between">
               <span className="text-sm text-muted-foreground">{agent.lastUsedAt ? `Last used ${formatRelative(agent.lastUsedAt)}` : 'Not used yet'}</span>
               <Button type="button" variant="outline" disabled={removing} onClick={() => void disconnect()}>

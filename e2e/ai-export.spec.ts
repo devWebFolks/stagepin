@@ -68,20 +68,17 @@ test('a connected agent reads the comments and marks one as in work, until it is
     return dash.getByRole('dialog', { name: 'Connect an AI agent' });
   };
   let dialog = await connect();
-  const command = (await dialog.getByTestId('agent-claude').textContent())!;
+  const command = (await dialog.getByTestId('agent-command').textContent())!;
   const [, url, authorization] = /^claude mcp add --transport http stagepin-plain-fixture (\S+) --header "Authorization: (.+)"$/.exec(command)!;
   expect(url).toBe(`${API}/v1/mcp`);
-  // Every agent gets the same address and key, in the words of its own settings.
-  const config = async (agent: string) => {
+  // The others get the same address and key through one command of their own.
+  for (const agent of ['Codex', 'Cursor', 'Antigravity']) {
     await dialog.getByRole('tab', { name: agent }).click();
-    return (await dialog.getByTestId(`agent-${agent.toLowerCase()}`).textContent())!;
-  };
-  const entry = async (agent: string) => JSON.parse(await config(agent)).mcpServers['stagepin-plain-fixture'];
-  const headers = { Authorization: authorization };
-  expect(await config('Codex')).toBe(`[mcp_servers.stagepin-plain-fixture]\nurl = "${url}"\nhttp_headers = { Authorization = "${authorization}" }`);
-  expect(await entry('Cursor')).toEqual({ type: 'http', url, headers });
-  expect(await entry('Antigravity')).toEqual({ serverUrl: url, headers });
-  await expect(dialog.getByTestId('agent-ask')).toHaveText('Fix the open Stagepin comments for Plain fixture');
+    await expect(dialog.getByRole('tabpanel', { name: agent }).getByTestId('agent-command')).toHaveText(
+      `npx -y add-mcp@2.8.0 ${url} -g -y -a ${agent.toLowerCase()} -n stagepin-plain-fixture --header "Authorization: ${authorization}"`,
+    );
+  }
+  await expect(dialog.getByRole('tabpanel', { name: 'Antigravity' }).getByTestId('agent-ask')).toHaveText('Fix the open Stagepin comments for Plain fixture');
   await dash.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 
