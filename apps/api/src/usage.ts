@@ -5,8 +5,8 @@ import type { Env } from './env';
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
- * What the sites of a workspace use, archived ones included. It is only shown: nothing is
- * limited by it. One statement, because each one is a trip to the database.
+ * What the sites of a workspace use, archived ones included. What a plan
+ * limits is checked in plans.ts. One statement, because each one is a trip to the database.
  */
 export async function loadUsage(env: Env, workspaceId: string): Promise<UsageResponse> {
   const row = await env.DB.prepare(

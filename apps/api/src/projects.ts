@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Plan } from '@stagepin/shared/plans';
 import { canManage, type ProjectRole } from '@stagepin/shared/roles';
 import { sitesIncludeHost, type ProjectDTO } from '@stagepin/shared/schemas';
 import { ApiFailure } from './errors';
@@ -111,7 +112,7 @@ const DTO_SELECT = `
     SELECT COUNT(DISTINCT COALESCE(m.parent_id, m.id)) FROM comments m
       LEFT JOIN comment_reads cr ON cr.comment_id = COALESCE(m.parent_id, m.id) AND cr.reader_id = ?
      WHERE m.project_id = projects.id AND m.author_user_id IS DISTINCT FROM ? AND m.created_at > GREATEST(projects.reads_since, cr.read_at)
-  ) AS unread, up.file_name AS upload_name, up.ready_at AS uploaded_at
+  ) AS unread, (SELECT w.plan FROM workspaces w WHERE w.id = projects.workspace_id) AS plan, up.file_name AS upload_name, up.ready_at AS uploaded_at
   FROM projects LEFT JOIN LATERAL (
     SELECT file_name, ready_at FROM site_uploads
      WHERE site_uploads.project_id = projects.id AND ready_at IS NOT NULL ORDER BY ready_at DESC LIMIT 1
@@ -124,6 +125,7 @@ type DashboardRow = ProjectRow & {
   last_comment_at: string | null;
   last_guest_comment_at: string | null;
   unread: number;
+  plan: Plan;
   upload_name: string | null;
   uploaded_at: string | null;
 };
@@ -135,6 +137,7 @@ function toDto(row: DashboardRow): ProjectDTO {
     publicKey: row.public_key,
     allowedHosts: HostsSchema.parse(JSON.parse(row.allowed_hosts)),
     origins: OriginsSchema.parse(JSON.parse(row.site_origins)),
+    plan: row.plan,
     hosted: row.hosted_host !== null,
     upload: row.upload_name !== null && row.uploaded_at !== null ? { fileName: row.upload_name, uploadedAt: row.uploaded_at } : null,
     archivedAt: row.archived_at,
@@ -186,17 +189,14 @@ export async function requireManagedProject(env: Env, user: SessionUser, project
 }
 
 /** Whose site it is. What it takes up counts for them, whoever changes it. */
-export async function siteOwner(env: Env, projectId: string): Promise<{ email: string; workspaceId: string }> {
+export async function siteOwner(env: Env, projectId: string): Promise<{ workspaceId: string; plan: Plan }> {
   const row = await env.DB.prepare(
-    `SELECT u.email, p.workspace_id FROM projects p
-       JOIN workspace_members m ON m.workspace_id = p.workspace_id AND m.role = 'owner'
-       JOIN users u ON u.id = m.user_id
-      WHERE p.id = ?`,
+    'SELECT p.workspace_id, w.plan FROM projects p JOIN workspaces w ON w.id = p.workspace_id WHERE p.id = ?',
   )
     .bind(projectId)
-    .first<{ email: string; workspace_id: string }>();
+    .first<{ workspace_id: string; plan: Plan }>();
   if (!row) throw new Error('Site without an owner');
-  return { email: row.email, workspaceId: row.workspace_id };
+  return { workspaceId: row.workspace_id, plan: row.plan };
 }
 
 /** Like requireProjectAccess, but only the owner (the project's workspace) passes: archiving and deleting. */

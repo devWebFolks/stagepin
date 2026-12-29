@@ -61,6 +61,7 @@ import { ApiFailure } from '../errors';
 import { clientIp, parse, readJson, setCors, type Ctx } from '../http';
 import { projectLinkToken, takeSiteCode, tokenOfLink } from '../links';
 import { canUseProject, isTeamEmail, markWidgetSeen, originHost, requireWidgetProject } from '../projects';
+import { planOf } from '../plans';
 import { listPeople, mentionedPeople, notifyMentioned, personDto } from '../people';
 import { fetchPreviewImage } from '../preview-image';
 import { countUnreadElsewhere, markRead } from '../reads';
@@ -93,13 +94,15 @@ async function widgetProject(c: Ctx, projectKey: string) {
 export const widgetRoutes = new Hono<AppEnv>();
 
 widgetRoutes.post('/widget/boot', async (c) => {
-  const { projectKey, pageUrl } = parse(BootRequestSchema, await readJson(c));
+  const { projectKey, pageUrl, extension } = parse(BootRequestSchema, await readJson(c));
   const project = await widgetProject(c, projectKey);
   // A site listed with a path (user.github.io/site) keeps the widget off the host's other paths.
   // Older widget builds send no pageUrl and get the host-level check only.
   if (pageUrl !== undefined && !sitesMatchUrl(project.allowedHosts, pageUrl)) {
     return c.json<BootResponse>({ enabled: false });
   }
+  // The extension is part of Unlimited. The code on the site works on every plan.
+  if (extension && (await planOf(c.env, project.workspaceId)) === 'free') return c.json<BootResponse>({ enabled: false });
   // The dashboard shows this as "Installed"; the widget must start even if the write fails.
   const [needsPreview] = await Promise.all([
     siteNeedsPreview(c, project.id).catch(() => false),

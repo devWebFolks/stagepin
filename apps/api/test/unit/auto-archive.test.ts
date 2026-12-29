@@ -20,6 +20,7 @@ it('archives only the sites nobody has used for a month', async () => {
   await migrate(pg, resolve(root, 'supabase/migrations'), resolve(root, 'apps/api/seed/dev.sql'));
   const env = { DB: createDb(pgliteExecutor(pg)), DASHBOARD_URL: 'http://dash.test', JWT_SECRET: 'x'.repeat(32) } as unknown as Env;
   const workspace = (await env.DB.prepare('SELECT id FROM workspaces LIMIT 1').first<{ id: string }>())!.id;
+  await env.DB.prepare("UPDATE workspaces SET plan = 'unlimited'").run(); // several sites come back below
   const user = (await env.DB.prepare('SELECT id FROM users LIMIT 1').first<{ id: string }>())!.id;
 
   const old = ago(AUTO_ARCHIVE_DAYS + 1);

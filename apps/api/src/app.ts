@@ -55,6 +55,8 @@ app.options('/*', async (c) => {
 app.use('/auth/*', dashboardOnly);
 app.use('/projects', dashboardOnly);
 app.use('/usage', dashboardOnly);
+app.use('/plan', dashboardOnly);
+app.use('/plan/*', dashboardOnly);
 app.use('/projects/*', dashboardOnly);
 app.use('/widget/member-token', dashboardOnly);
 app.use('/invites/*', dashboardOnly);

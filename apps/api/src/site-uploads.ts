@@ -1,4 +1,5 @@
 import { SITE_PACK_MAX_BYTES, type HostedSiteResponse } from '@stagepin/shared/site-pack';
+import type { Plan } from '@stagepin/shared/plans';
 import type { ProjectDTO, StartUploadInput, StartUploadResponse } from '@stagepin/shared/schemas';
 import { nowIso } from './crypto';
 import { markWidgetSeen } from './projects';
@@ -18,14 +19,13 @@ const COUNTED = `CASE WHEN u.ready_at IS NULL THEN ${SITE_PACK_MAX_BYTES} ELSE u
 /** apps/sites asks again long before a link ends. */
 const LINK_SECONDS = 60 * 60;
 
-/** Anyone can sign up, and a stranger's page on our domain could give the domain a bad name. */
-export function mayUpload(env: Pick<Env, 'SITES_URL' | 'SITES_USERS'>, email: string): boolean {
-  const allowed = (env.SITES_USERS ?? '').toLowerCase().split(',').map((e) => e.trim());
-  return !!env.SITES_URL && (allowed.includes('*') || allowed.includes(email.toLowerCase()));
+/** Anyone can sign up, and a stranger's page on our domain could give the domain a bad name. Unlimited is approved by hand. */
+export function mayUpload(env: Pick<Env, 'SITES_URL'>, plan: Plan): boolean {
+  return !!env.SITES_URL && plan === 'unlimited';
 }
 
-export function requireUploads(env: Env, email: string): void {
-  if (!mayUpload(env, email)) throw new ApiFailure('validation', 'Uploading a site is not available for this account yet');
+export function requireUploads(env: Env, plan: Plan): void {
+  if (!mayUpload(env, plan)) throw new ApiFailure('validation', 'Uploading a site is part of the Unlimited plan');
 }
 
 /** `STAGEPIN_SITES_URL`, such as https://*.preview.example.com, with the site's own name in place of the star. */

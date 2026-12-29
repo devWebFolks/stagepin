@@ -2,19 +2,19 @@ import { BRAND, CLIENT_BRAND } from '@stagepin/shared/brand';
 import type { Env } from './env';
 import { signInHtml, textToHtml } from './mail-html';
 
-type Mail = { to: string[]; subject: string; text: string; html?: string; brand?: string };
+type Mail = { to: string[]; subject: string; text: string; html?: string; brand?: string; replyTo?: string };
 
 /**
  * Sends one email with Resend. `brand` replaces the product's name as the sender, for mail to
  * clients. Throws when there is no key or Resend refuses it.
  */
-async function viaResend(env: Env, { brand, ...mail }: Mail): Promise<void> {
+async function viaResend(env: Env, { brand, replyTo, ...mail }: Mail): Promise<void> {
   if (!env.RESEND_API_KEY) throw new Error('RESEND_API_KEY is not configured');
   const from = brand ? env.EMAIL_FROM.replace(/^[^<]*(?=<)/, `${brand} `) : env.EMAIL_FROM;
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, ...mail }),
+    body: JSON.stringify({ from, ...mail, ...(replyTo ? { reply_to: replyTo } : {}) }),
   });
   if (!res.ok) throw new Error(`Resend responded ${res.status}`);
 }
@@ -24,7 +24,7 @@ const logOnly = (env: Env) => !env.RESEND_API_KEY && env.ENVIRONMENT === 'develo
 /** Sends an email to the team or a client. In development without a key, logs it instead. */
 export async function sendMail(env: Env, mail: Mail): Promise<void> {
   if (logOnly(env)) {
-    console.log(`[mail] notice to=${mail.to.join(',')} subject=${mail.subject}`);
+    console.log(`[mail] notice to=${mail.to.join(',')} subject=${mail.subject} links=${mail.text.match(/https?:\/\/\S+/g)?.join(' ') ?? ''}`);
     return;
   }
   await viaResend(env, { ...mail, html: mail.html ?? textToHtml({ ...mail, dashboardUrl: env.DASHBOARD_URL }) });

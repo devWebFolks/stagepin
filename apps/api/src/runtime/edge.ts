@@ -56,7 +56,7 @@ const env: Env = {
   API_URL: required('STAGEPIN_API_URL'),
   DASHBOARD_URL: required('STAGEPIN_DASHBOARD_URL'),
   SITES_URL: Deno.env.get('STAGEPIN_SITES_URL'),
-  SITES_USERS: Deno.env.get('STAGEPIN_SITES_USERS'),
+  PLAN_EMAIL: Deno.env.get('STAGEPIN_PLAN_EMAIL'),
   JWT_SECRET: required('STAGEPIN_JWT_SECRET'),
   RESEND_API_KEY: Deno.env.get('RESEND_API_KEY'),
   EMAIL_FROM: Deno.env.get('STAGEPIN_EMAIL_FROM') ?? 'Stagepin <onboarding@resend.dev>',

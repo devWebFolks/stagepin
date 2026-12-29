@@ -8,6 +8,8 @@ import {
   DeleteProjectCommentsSchema,
   ImageLinksRequestSchema,
   InstallCheckRequestSchema,
+  PlanTokenSchema,
+  RequestPlanSchema,
   StartUploadSchema,
   UpdateProjectCommentsSchema,
   MemberTokenRequestSchema,
@@ -21,6 +23,8 @@ import {
   type ProjectCommentsResponse,
   type ProjectNotificationsResponse,
   type ProjectResponse,
+  type PlanRequestDTO,
+  type PlanResponse,
   type ProjectThreadResponse,
   type ProjectsResponse,
   type ReviewLinkDTO,
@@ -46,6 +50,8 @@ import { ApiFailure } from '../errors';
 import { parse, readJson, type Ctx } from '../http';
 import { withLinks } from '../links';
 import { loadNotifications, removeNotification, saveSlackWebhook, slackWebhookFor } from '../notifications';
+import { lockStatement } from '../limits';
+import { approvePlan, findPlanRequest, loadPlan, NO_SITE_ROOM, planOf, requestPlan, siteRoom, sitesLock } from '../plans';
 import { loadUsage } from '../usage';
 import { ACCESS, canUseProject, findProjectByKey, listWorkspaceProjects, markWidgetSeen, requireManagedProject, requireOwnerProject, requireProjectAccess, siteOwner } from '../projects';
 
@@ -65,13 +71,36 @@ const projectFor = async (c: Ctx, user: SessionUser, id: string) =>
 
 dashboardRoutes.get('/projects', async (c) => {
   const user = await session(c);
-  return c.json<ProjectsResponse>({ projects: await withLinks(c.env, await listWorkspaceProjects(c.env, user), user.userId), hosting: mayUpload(c.env, user.email) });
+  const [plan, projects] = await Promise.all([planOf(c.env, user.workspaceId), listWorkspaceProjects(c.env, user)]);
+  return c.json<ProjectsResponse>({ projects: await withLinks(c.env, projects, user.userId), hosting: mayUpload(c.env, plan), plan });
 });
 
-// For the Billing page: what the caller's own sites use, not the ones shared with them.
+// For the Plan page: what the caller's own sites use, not the ones shared with them.
 dashboardRoutes.get('/usage', async (c) => {
   const user = await session(c);
   return c.json<UsageResponse>(await loadUsage(c.env, user.workspaceId));
+});
+
+dashboardRoutes.get('/plan', async (c) => {
+  const user = await session(c);
+  return c.json<PlanResponse>({ plan: await loadPlan(c.env, user.workspaceId) });
+});
+
+dashboardRoutes.post('/plan/request', async (c) => {
+  const user = await session(c);
+  const { note } = parse(RequestPlanSchema, await readJson(c));
+  await requestPlan(c.env, user, note ?? '');
+  return c.json<PlanResponse>({ plan: await loadPlan(c.env, user.workspaceId) });
+});
+
+// Behind the link in the email, for whoever holds it: no sign-in, so that it works on a phone too.
+dashboardRoutes.post('/plan/find', async (c) => {
+  const { token } = parse(PlanTokenSchema, await readJson(c));
+  return c.json<PlanRequestDTO>(await findPlanRequest(c.env, token));
+});
+dashboardRoutes.post('/plan/approve', async (c) => {
+  const { token } = parse(PlanTokenSchema, await readJson(c));
+  return c.json<PlanRequestDTO>(await approvePlan(c.env, token));
 });
 
 dashboardRoutes.post('/projects', async (c) => {
@@ -79,15 +108,18 @@ dashboardRoutes.post('/projects', async (c) => {
   const body = await readJson(c);
   const input = parse(CreateProjectSchema, body);
   const id = crypto.randomUUID();
-  if (input.hosted) requireUploads(c.env, user.email);
+  if (input.hosted) requireUploads(c.env, await planOf(c.env, user.workspaceId));
   const hosted = input.hosted ? newHostedOrigin(c.env.SITES_URL!, input.name) : null;
   const hosts = hosted ? [hosted.hostname] : [...new Set(input.allowedHosts)];
   const origins = siteOrigins(hosted ? [hosted.origin] : typedHosts(body));
-  await c.env.DB.prepare(
-    'INSERT INTO projects (id, workspace_id, name, public_key, allowed_hosts, site_origins, hosted_host) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  )
-    .bind(id, user.workspaceId, input.name, randomProjectKey(), JSON.stringify(hosts), JSON.stringify(origins), hosted?.hostname ?? null)
-    .run();
+  const [, saved] = await c.env.DB.batch([
+    lockStatement(c.env, sitesLock(user.workspaceId)),
+    c.env.DB.prepare(
+      `INSERT INTO projects (id, workspace_id, name, public_key, allowed_hosts, site_origins, hosted_host)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE ${siteRoom('?2')} RETURNING id`,
+    ).bind(id, user.workspaceId, input.name, randomProjectKey(), JSON.stringify(hosts), JSON.stringify(origins), hosted?.hostname ?? null),
+  ]);
+  if (!saved?.results.length) throw new ApiFailure('validation', NO_SITE_ROOM);
   return c.json<ProjectResponse>({ project: await projectFor(c, user, id) }, 201);
 });
 
@@ -110,13 +142,16 @@ dashboardRoutes.patch('/projects/:id', async (c) => {
   const archivedAt = input.archived === undefined ? project.archivedAt : input.archived ? (project.archivedAt ?? nowIso()) : null;
   // Back from the archive, a site has the whole time without use ahead of it again.
   const restoredAt = project.archivedAt && !archivedAt ? nowIso() : null;
-  await c.env.DB.prepare(
-    `UPDATE projects SET name = ?, allowed_hosts = ?, site_origins = ?, archived_at = ?, auto_screenshot = ?,
-        auto_archived = ?, restored_at = COALESCE(?, restored_at)
-      WHERE id = ?`,
-  )
-    .bind(name, JSON.stringify(hosts), JSON.stringify(origins ?? {}), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, archivedAt !== null && project.autoArchived === true, restoredAt, project.id)
-    .run();
+  // Only the owner gets here with a site from the archive, so the plan is the caller's.
+  const [, saved] = await c.env.DB.batch([
+    lockStatement(c.env, sitesLock(user.workspaceId)),
+    c.env.DB.prepare(
+      `UPDATE projects SET name = ?, allowed_hosts = ?, site_origins = ?, archived_at = ?, auto_screenshot = ?,
+          auto_archived = ?, restored_at = COALESCE(?, restored_at)
+        WHERE id = ? ${restoredAt ? `AND ${siteRoom('projects.workspace_id')}` : ''} RETURNING id`,
+    ).bind(name, JSON.stringify(hosts), JSON.stringify(origins ?? {}), archivedAt, input.autoScreenshot ?? project.autoScreenshot ?? true, archivedAt !== null && project.autoArchived === true, restoredAt, project.id),
+  ]);
+  if (!saved?.results.length) throw new ApiFailure('validation', NO_SITE_ROOM);
   return c.json<ProjectResponse>({ project: await projectFor(c, user, project.id) });
 });
 
@@ -135,7 +170,7 @@ dashboardRoutes.post('/projects/:id/uploads', async (c) => {
   const user = await session(c);
   const project = await requireManagedProject(c.env, user, param(c, 'id'));
   const owner = await siteOwner(c.env, project.id);
-  requireUploads(c.env, owner.email);
+  requireUploads(c.env, owner.plan);
   const input = parse(StartUploadSchema, await readJson(c));
   return c.json<StartUploadResponse>(await startUpload(c.env, project, owner.workspaceId, user.userId, input), 201);
 });

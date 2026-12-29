@@ -18,6 +18,17 @@ const mailLog = process.env.MAIL_LOG;
 const pg = new PGlite(process.env.PGLITE_DIR || undefined);
 await migrate(pg, resolve(root, 'supabase/migrations'), resolve(root, 'apps/api/seed/dev.sql'));
 
+// Most tests are about other things and make several sites, so there everyone starts on Unlimited.
+if (process.env.TEST_PLANS) await pg.exec("ALTER TABLE workspaces ALTER COLUMN plan SET DEFAULT 'unlimited'; UPDATE workspaces SET plan = 'unlimited'");
+
+/** For the tests of the limits: puts someone on a plan by their email, or makes the files of a site old and as large as told. */
+async function testHook(what: string, req: Request): Promise<Response> {
+  const { email, plan, project, size } = (await req.json()) as Record<string, string | number>;
+  if (what === 'upload-size') await pg.query("UPDATE uploads SET size = $2, created_at = '2026-01-01T00:00:00.000Z' WHERE project_id = $1", [project, size]);
+  else await pg.query('UPDATE workspaces SET plan = $2 WHERE id IN (SELECT m.workspace_id FROM workspace_members m JOIN users u ON u.id = m.user_id WHERE u.email = $1)', [email, plan]);
+  return new Response(null, { status: 204 });
+}
+
 if (mailLog) {
   // Mirror magic-link log lines into a file the tests read.
   const log = console.log.bind(console);
@@ -37,7 +48,7 @@ const env: Env = {
   API_URL: process.env.API_URL ?? `http://localhost:${port}`,
   DASHBOARD_URL: process.env.DASHBOARD_URL ?? 'http://localhost:5173',
   SITES_URL: process.env.SITES_URL,
-  SITES_USERS: process.env.SITES_USERS,
+  PLAN_EMAIL: process.env.PLAN_EMAIL,
   JWT_SECRET: process.env.JWT_SECRET ?? 'dev-secret-dev-secret-dev-secret-0123456789',
   RESEND_API_KEY: process.env.RESEND_API_KEY ?? '',
   EMAIL_FROM: 'Stagepin <login@example.com>',
@@ -76,6 +87,7 @@ async function storage(key: string, req: Request): Promise<Response> {
 const STORAGE = '/storage/';
 const handle = (req: Request) => {
   const { pathname } = new URL(req.url);
+  if (process.env.TEST_PLANS && pathname.startsWith('/test/')) return testHook(pathname.slice('/test/'.length), req);
   return pathname.startsWith(STORAGE) ? storage(pathname.slice(STORAGE.length), req) : app.fetch(req, env);
 };
 

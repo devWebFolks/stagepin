@@ -4,7 +4,8 @@ import type { CreateInviteResponse, ProjectInviteDTO, ProjectMemberDTO, ProjectT
 import { decryptText, encryptText, isoIn, nowIso, randomToken, sha256Hex } from './crypto';
 import type { Env } from './env';
 import { ApiFailure } from './errors';
-import { reserveNotice } from './limits';
+import { lockStatement, reserveNotice } from './limits';
+import { NO_PEOPLE_ROOM, peopleLock, personRoom } from './plans';
 import { sendMail } from './mail';
 import { oneLine } from './people';
 import { avatarPath, memberName } from './profile';
@@ -148,13 +149,16 @@ export async function createInvite(
   const id = crypto.randomUUID();
   const url = `${env.DASHBOARD_URL.replace(/\/$/, '')}/invite/${token}`;
   const insert = env.DB.prepare(
-    'INSERT INTO project_invites (id, project_id, token_hash, url_enc, created_by, expires_at, email) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  ).bind(id, project.id, await sha256Hex(token), await encryptText(url, env.JWT_SECRET), userId, isoIn(INVITE_TTL_MS), email);
+    `INSERT INTO project_invites (id, project_id, token_hash, url_enc, created_by, expires_at, email)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE ${personRoom('(SELECT workspace_id FROM projects WHERE id = ?2)', '?7', '?8')} RETURNING id`,
+  ).bind(id, project.id, await sha256Hex(token), await encryptText(url, env.JWT_SECRET), userId, isoIn(INVITE_TTL_MS), email, nowIso());
   // A second invite to the same address takes the place of the first.
   const replace = env.DB.prepare(
-    'UPDATE project_invites SET revoked_at = ? WHERE project_id = ? AND email = ? AND accepted_at IS NULL AND revoked_at IS NULL',
-  ).bind(nowIso(), project.id, email);
-  await env.DB.batch([replace, insert]);
+    `UPDATE project_invites SET revoked_at = ?1 WHERE project_id = ?2 AND email = ?3 AND accepted_at IS NULL AND revoked_at IS NULL
+        AND id <> ?4 AND EXISTS (SELECT 1 FROM project_invites made WHERE made.id = ?4)`,
+  ).bind(nowIso(), project.id, email, id);
+  const [, saved] = await env.DB.batch([lockStatement(env, peopleLock(project.id)), insert, replace]);
+  if (!saved?.results.length) throw new ApiFailure('validation', NO_PEOPLE_ROOM);
 
   let emailed = false;
   const inviterName = members.find((m) => m.me)?.name ?? BRAND.name;

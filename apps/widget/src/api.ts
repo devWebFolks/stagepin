@@ -101,7 +101,7 @@ export class WidgetApi {
   boot(): Promise<BootResponse> {
     // Only origin and path: the query may hold a review token, and the API needs neither it nor the hash.
     const pageUrl = location.origin + location.pathname;
-    return this.request('POST', '/widget/boot', { projectKey: this.projectKey, pageUrl });
+    return this.request('POST', '/widget/boot', { projectKey: this.projectKey, pageUrl, ...(__EXTENSION__ ? { extension: true } : {}) });
   }
 
   guestSession(reviewToken: string): Promise<GuestSessionResponse> {

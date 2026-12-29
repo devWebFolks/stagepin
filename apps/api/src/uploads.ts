@@ -7,6 +7,7 @@ import type { Author } from './comments';
 import type { Env } from './env';
 import { ApiFailure } from './errors';
 import type { Ctx } from './http';
+import { requireFileRoom } from './plans';
 
 /** An upload no comment uses, neither as its screenshot nor among its images, and no site card. */
 export const UNATTACHED = `NOT EXISTS (SELECT 1 FROM comments WHERE screenshot_path = uploads.object_key)
@@ -80,6 +81,7 @@ export async function storeUpload(env: Env, projectId: string, author: Author, b
   if (body.byteLength === 0) throw new ApiFailure('validation', 'Empty upload');
   if (body.byteLength > ATTACHMENTS_MAX_BYTES) throw new ApiFailure('validation', TOO_LARGE);
   const kind = kindOf(body, extension);
+  await requireFileRoom(env, projectId, body.byteLength);
 
   const key = `${projectId}/${crypto.randomUUID()}.${kind.extension}`;
   await screenshotStore(env).put(key, body, kind.type);

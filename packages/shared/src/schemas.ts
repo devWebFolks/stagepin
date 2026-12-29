@@ -1,6 +1,7 @@
 import type { ProjectRole } from './roles';
 import { z } from 'zod';
 // By package name: the test server runs this file as it is, and Node needs a full path otherwise.
+import type { Plan } from '@stagepin/shared/plans';
 import { extensionOf, isFileType, MAX_ATTACHMENTS, type FileDTO } from '@stagepin/shared/attachments';
 import { MAX_IMAGE_LINKS } from '@stagepin/shared/image-links';
 import { MAX_MENTIONS } from '@stagepin/shared/mentions';
@@ -103,6 +104,8 @@ export const BootRequestSchema = z.object({
   projectKey: ProjectKeySchema,
   /** The page the widget starts on, so a site with a path prefix stays off its host's other paths. */
   pageUrl: z.string().url().max(4000).optional(),
+  /** Started by the Chrome extension, not by the code on the site. */
+  extension: z.boolean().optional(),
 });
 export type BootRequest = z.infer<typeof BootRequestSchema>;
 export type BootResponse = {
@@ -444,6 +447,8 @@ export type ProjectDTO = {
   allowedHosts: string[];
   /** Where a host opens when that is not https on the usual port, for siteAddress(). Absent from an older API. */
   origins?: SiteOrigins;
+  /** The plan of the site's owner, which holds for everyone on the site. Absent from an older API. */
+  plan?: Plan;
   /** Uploaded as an archive and shown at an address of ours. Absent from an older API. */
   hosted?: boolean;
   /** The archive people see now; null until the first one has arrived. */
@@ -474,8 +479,33 @@ export type ProjectDTO = {
   ownerName: string;
 };
 /** `hosting`: this API can take a site as an archive. */
-export type ProjectsResponse = { projects: ProjectDTO[]; hosting?: boolean };
+/** `plan` is the caller's own. Absent from an older API, which has no limits. */
+export type ProjectsResponse = { projects: ProjectDTO[]; hosting?: boolean; plan?: Plan };
 export type ProjectResponse = { project: ProjectDTO };
+
+export type PlanInfo = {
+  name: Plan;
+  /** When Unlimited was opened; null on Free. */
+  since: string | null;
+  /** A request for Unlimited that waits for an answer. */
+  requestedAt: string | null;
+  /** The team of the active sites with its owner and open invites, each counted once: what the limit goes by. */
+  people: number;
+};
+export type PlanResponse = { plan: PlanInfo };
+export const RequestPlanSchema = z.object({ note: z.string().trim().max(500).optional() });
+/** The token from the link in the email that asks to approve. */
+export const PlanTokenSchema = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
+export type PlanRequestDTO = {
+  name: string;
+  email: string;
+  note: string;
+  requestedAt: string;
+  approvedAt: string | null;
+  sites: number;
+  people: number;
+  comments: number;
+};
 
 /** What the caller's own sites use, archived ones included. Sizes are in bytes. */
 export type UsageResponse = {
