@@ -4,7 +4,7 @@ import {
   BellIcon,
   ChevronsUpDownIcon,
   CodeIcon,
-  CreditCardIcon,
+  GaugeIcon,
   LayoutGridIcon,
   LogOutIcon,
   MessageSquareIcon,
@@ -41,7 +41,7 @@ import { useSites } from '@/lib/sites';
 import { cn } from '@/lib/utils';
 
 export type SiteTab = 'comments' | 'install' | 'notifications' | 'settings';
-export type Place = { page: 'sites' | 'archive' | 'billing' | 'settings' | 'missing' } | { page: 'site'; id: string; tab: SiteTab };
+export type Place = { page: 'sites' | 'archive' | 'plan' | 'settings' | 'missing' } | { page: 'site'; id: string; tab: SiteTab };
 
 /** The address of a section of a site. Comments are the site's own address, as links in mails and Slack have it. */
 export const sitePath = (id: string, tab: SiteTab = 'comments') => (tab === 'comments' ? `/projects/${id}` : `/projects/${id}/${tab}`);
@@ -128,7 +128,7 @@ function MainNav({ page }: { page: Exclude<Place['page'], 'site'> }) {
           badge={news > 0 ? { text: String(news), hint: 'with unread comments', unread: true } : undefined}
         />
         <Item to="/archive" icon={ArchiveIcon} label="Archive" active={page === 'archive'} />
-        <Item to="/billing" icon={CreditCardIcon} label="Billing" active={page === 'billing'} />
+        <Item to="/plan" icon={GaugeIcon} label="Plan" active={page === 'plan'} />
         <Item to="/settings" icon={SettingsIcon} label="Settings" active={page === 'settings'} />
       </SidebarMenu>
     </SidebarGroup>
@@ -230,9 +230,9 @@ function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
               <SettingsIcon />
               Settings
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => go('/billing')}>
-              <CreditCardIcon />
-              Billing
+            <DropdownMenuItem onClick={() => go('/plan')}>
+              <GaugeIcon />
+              Plan
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onSignOut}>

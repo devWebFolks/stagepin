@@ -93,7 +93,7 @@ function nameFrom(file: string): string {
 type ArchiveProps = { archive: PickedArchive | null; onArchive: (archive: PickedArchive | null) => void };
 
 function AboutStep({ archive, onArchive, onCreated }: ArchiveProps & { onCreated: (site: ProjectDTO, method: InstallMethod) => void }) {
-  const { hosting } = useSites();
+  const { hosting, free } = useSites();
   const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [method, setMethod] = useState<Method>('snippet');
@@ -168,7 +168,11 @@ function AboutStep({ archive, onArchive, onCreated }: ArchiveProps & { onCreated
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-3 text-sm font-medium">How to add Stagepin to the site</legend>
         <RadioGroup value={method} onValueChange={(v) => setMethod(v as Method)} className="gap-2">
-          {METHODS.map((m) => (m.value === 'archive' ? { ...m, soon: !hosting } : m)).map((m) => (
+          {METHODS.map((m) => {
+            // The other ways are part of Unlimited.
+            const paid = free && m.value !== 'snippet';
+            return { ...m, paid, soon: paid || (m.value === 'archive' && !hosting) };
+          }).map((m) => (
             <label
               key={m.value}
               className={cn(
@@ -185,7 +189,7 @@ function AboutStep({ archive, onArchive, onCreated }: ArchiveProps & { onCreated
                   {m.title}
                   {m.soon && (
                     <Badge variant="secondary" className="font-normal">
-                      Coming soon
+                      {m.paid ? 'Unlimited' : 'Coming soon'}
                     </Badge>
                   )}
                 </span>

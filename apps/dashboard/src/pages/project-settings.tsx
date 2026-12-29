@@ -8,6 +8,7 @@ import { NotificationsCard, TrackersCard } from './project-notifications';
 import { EXTENSION_TEXT, ExtensionSetup } from '@/components/extension-setup';
 import { INSTALL_TEXT } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
+import { SiteLimitDialog } from '@/components/plans';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,10 +26,11 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { errorText } from '@/lib/errors';
 import { formatDeletionDay } from '@/lib/format';
+import { useSites } from '@/lib/sites';
 
 type SectionProps = { project: ProjectDTO; onChange: (p: ProjectDTO) => void };
 
-/** The code first, as that is what people come for, then the way without it, then where it works. */
+/** The code first, as that is what people come for, then the way without it (not on Free), then where it works. */
 export function InstallSection({ project, onChange }: SectionProps) {
   if (project.hosted) return <HostedSite project={project} onChange={onChange} />;
   return (
@@ -44,17 +46,19 @@ export function InstallSection({ project, onChange }: SectionProps) {
           <InstallCode project={project} onChange={onChange} />
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Chrome extension</h2>
-          </CardTitle>
-          <CardDescription>{EXTENSION_TEXT}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ExtensionSetup site={project} onChange={onChange} quiet />
-        </CardContent>
-      </Card>
+      {project.plan !== 'free' && (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2>Chrome extension</h2>
+            </CardTitle>
+            <CardDescription>{EXTENSION_TEXT}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ExtensionSetup site={project} onChange={onChange} quiet />
+          </CardContent>
+        </Card>
+      )}
       <Card>
         <CardHeader>
           <CardTitle>
@@ -176,6 +180,8 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [limited, setLimited] = useState(false);
+  const { full } = useSites();
   const archived = project.archivedAt !== null;
 
   const setArchived = async (next: boolean) => {
@@ -206,7 +212,7 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
       </CardHeader>
       <CardContent className="flex flex-col items-start gap-3">
         {archived ? (
-          <Button variant="outline" disabled={saving} onClick={() => setArchived(false)}>
+          <Button variant="outline" disabled={saving} onClick={() => (full ? setLimited(true) : void setArchived(false))}>
             <ArchiveRestoreIcon data-icon="inline-start" />
             Restore site
           </Button>
@@ -218,6 +224,7 @@ function ArchiveCard({ project, onChange }: { project: ProjectDTO; onChange: (p:
         )}
         {error && <ErrorText>{error}</ErrorText>}
       </CardContent>
+      <SiteLimitDialog open={limited} onClose={() => setLimited(false)} />
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>

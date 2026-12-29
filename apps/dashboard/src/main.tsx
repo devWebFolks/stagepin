@@ -5,13 +5,14 @@ import { BRAND } from '@stagepin/shared/brand';
 import { NextPathSchema, type MeResponse } from '@stagepin/shared/schemas';
 import { api, onSessionLost, RequestError, setSession } from './api';
 import { currentPath, navigate, usePath } from './router';
+import { ApprovePlan } from './pages/ApprovePlan';
 import { AuthConfirm } from './pages/AuthConfirm';
 import { AuthCallback, takeSessionFromFragment } from './pages/AuthCallback';
 import { SignIn } from './pages/SignIn';
 import { NotFoundPage, PrivacyPage, TermsPage } from './pages/Legal';
 import { SettingsPage } from './pages/Account';
 import { ArchivePage } from './pages/Archive';
-import { BillingPage } from './pages/Billing';
+import { PlanPage } from './pages/Plan';
 import { SitesPage } from './pages/Sites';
 import { ProjectPage } from './pages/Project';
 import { WidgetAuth } from './pages/WidgetAuth';
@@ -39,8 +40,8 @@ type MeState =
   | { status: 'signed-in'; me: MeResponse };
 
 const SITE_PATH = /^\/projects\/([^/]+)(?:\/(comments|team|install|notifications|settings|links))?$/;
-const MAIN_PAGES = ['archive', 'billing', 'settings'] as const;
-const PAGE_TITLES = { sites: 'Sites', archive: 'Archive', billing: 'Billing', settings: 'Settings', missing: 'Page not found' };
+const MAIN_PAGES = ['archive', 'plan', 'settings'] as const;
+const PAGE_TITLES = { sites: 'Sites', archive: 'Archive', plan: 'Plan', settings: 'Settings', missing: 'Page not found' };
 /** Pages outside the app shell that have a title of their own. */
 const OWN_TITLES: Record<string, string> = { '/terms': 'Terms of service', '/privacy': 'Privacy policy' };
 /** Addresses that open the sites. The sign-in pages land there once signed in. */
@@ -51,6 +52,7 @@ function placeOf(path: string): Place {
   const site = path.match(SITE_PATH);
   if (site?.[1]) return { page: 'site', id: site[1], tab: !site[2] || site[2] === 'links' || site[2] === 'team' ? 'comments' : (site[2] as SiteTab) };
   if (SITES_PATHS.includes(path.replace(/\/$/, '') || '/')) return { page: 'sites' };
+  if (path === '/billing') return { page: 'plan' }; // its address before there were plans
   return { page: MAIN_PAGES.find((page) => path === `/${page}`) ?? 'missing' };
 }
 
@@ -85,7 +87,7 @@ function App() {
   // An open site puts its own name there.
   useEffect(() => {
     const own = OWN_TITLES[path];
-    const inApp = !own && path !== '/widget-auth' && path !== '/confirm-invite' && !path.startsWith('/invite/');
+    const inApp = !own && path !== '/widget-auth' && path !== '/approve-plan' && path !== '/confirm-invite' && !path.startsWith('/invite/');
     document.title = own
       ? `${own} · ${BRAND.name}`
       : me.status !== 'signed-in' || !inApp || place.page === 'site'
@@ -100,6 +102,8 @@ function App() {
 
   // The link in a sign-in email, whoever is signed in here now.
   if (path === '/auth/confirm') return <AuthConfirm />;
+  // The link in a request for Unlimited, signed in or not.
+  if (path === '/approve-plan') return <ApprovePlan />;
   if (me.status === 'loading' || path === '/auth/callback') return <AuthCallback loading={me.status === 'loading'} />;
 
   // The legal pages are open to everyone, signed in or not.
@@ -184,8 +188,8 @@ function App() {
                 <ProjectPage key={place.id} id={place.id} tab={place.tab} share={/\/(links|team)$/.test(path)} />
               ) : place.page === 'archive' ? (
                 <ArchivePage />
-              ) : place.page === 'billing' ? (
-                <BillingPage />
+              ) : place.page === 'plan' ? (
+                <PlanPage />
               ) : place.page === 'settings' ? (
                 <SettingsPage me={me.me} onSaved={(updated) => setMe({ status: 'signed-in', me: updated })} onSignOut={signOut} />
               ) : place.page === 'missing' ? (

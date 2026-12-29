@@ -293,7 +293,9 @@ export function FirstSteps(props: ProjectProps) {
 }
 
 function InstallSteps({ project, onChange }: ProjectProps) {
-  const [method, setMethod] = useState(() => readInstallMethod(project.id));
+  // The extension is not part of Free.
+  const free = project.plan === 'free';
+  const [method, setMethod] = useState(() => (free ? 'snippet' : readInstallMethod(project.id)));
   const hasAddress = project.allowedHosts.length > 0;
   const choose = (next: InstallMethod) => {
     setMethod(next);
@@ -314,22 +316,26 @@ function InstallSteps({ project, onChange }: ProjectProps) {
             <HostsField project={project} onChange={onChange} />
           </Step>
           <Step n={2} state={hasAddress ? 'current' : 'next'} title="Add Stagepin to the site" description={viaExtension ? EXTENSION_TEXT : INSTALL_TEXT}>
-            <Tabs value={method} onValueChange={(v) => choose(v as InstallMethod)} className="gap-4">
-              <TabsList>
-                <TabsTrigger value="snippet" className="px-3">
-                  Code snippet
-                </TabsTrigger>
-                <TabsTrigger value="extension" className="px-3">
-                  Chrome extension
-                </TabsTrigger>
-              </TabsList>
-              <TabsContent value="snippet">
-                <InstallCode project={project} onChange={onChange} />
-              </TabsContent>
-              <TabsContent value="extension">
-                <ExtensionSetup site={project} onChange={onChange} />
-              </TabsContent>
-            </Tabs>
+            {free ? (
+              <InstallCode project={project} onChange={onChange} />
+            ) : (
+              <Tabs value={method} onValueChange={(v) => choose(v as InstallMethod)} className="gap-4">
+                <TabsList>
+                  <TabsTrigger value="snippet" className="px-3">
+                    Code snippet
+                  </TabsTrigger>
+                  <TabsTrigger value="extension" className="px-3">
+                    Chrome extension
+                  </TabsTrigger>
+                </TabsList>
+                <TabsContent value="snippet">
+                  <InstallCode project={project} onChange={onChange} />
+                </TabsContent>
+                <TabsContent value="extension">
+                  <ExtensionSetup site={project} onChange={onChange} />
+                </TabsContent>
+              </Tabs>
+            )}
           </Step>
           <Step
             n={3}

@@ -5,6 +5,7 @@ import { ARCHIVE_KEPT_DAYS, AUTO_ARCHIVE_DAYS, type ProjectDTO } from '@stagepin
 import { api } from '../api';
 import { WebsiteInBox } from '@/components/illustrations';
 import { CardsSkeleton, EmptyPage, ErrorText, PageHeader } from '@/components/page';
+import { SiteLimitDialog } from '@/components/plans';
 import { RowAction } from '@/components/row-action';
 import { SITE_GRID, SiteCard } from '@/components/site-card';
 import {
@@ -23,7 +24,8 @@ import { useSites } from '@/lib/sites';
 
 /** Sites that are done: their comments can be read, and one click brings a site back. */
 export function ArchivePage() {
-  const { sites, error, reload } = useSites();
+  const { sites, full, error, reload } = useSites();
+  const [limited, setLimited] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<ProjectDTO | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export function ArchivePage() {
               menu={
                 site.role === 'owner' && (
                   <div className="flex items-center gap-1">
-                    <Button variant="outline" size="sm" disabled={restoring !== null} aria-label={`Restore ${site.name}`} onClick={() => restore(site)}>
+                    <Button variant="outline" size="sm" disabled={restoring !== null} aria-label={`Restore ${site.name}`} onClick={() => (full ? setLimited(true) : void restore(site))}>
                       <ArchiveRestoreIcon data-icon="inline-start" />
                       Restore
                     </Button>
@@ -76,6 +78,7 @@ export function ArchivePage() {
           ))}
         </div>
       )}
+      <SiteLimitDialog open={limited} onClose={() => setLimited(false)} />
       <DeleteSite site={toDelete} onDeleted={reload} onClose={() => setToDelete(null)} />
     </section>
   );

@@ -88,7 +88,7 @@ export function PrivacyPage() {
       </p>
       <h2>What we collect</h2>
       <ul>
-        <li>Account details: your email address, and the name and picture you add. From Google we take only your email address.</li>
+        <li>Account details: your email address, and the name and picture you add. From Google we take only your email address. If you ask for the Unlimited plan, also the note you write.</li>
         <li>Content: comments, replies, mentions, images and files you add, with the page address, browser, device, language and screen size.</li>
         <li>
           Screenshots: each new comment comes with a picture of what its author saw on the page, unless the site's owner turned

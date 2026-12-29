@@ -2,7 +2,7 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { API, DASHBOARD, dashboardSession, signInDashboard, STAGING, withoutHand } from './helpers';
 
 // The dashboard's own pages: the sites as cards and as a list, the sidebar, the archive,
-// billing and the person's settings. Uses an account of its own, with sites made through the API.
+// the plan and the person's settings. Uses an account of its own, with sites made through the API.
 // SHOTS=<dir> also saves screenshots for review.
 
 test.describe.configure({ mode: 'serial' });
@@ -14,7 +14,7 @@ let page: Page;
 let token = '';
 
 async function shot(name: string) {
-  if (process.env.SHOTS) await page.screenshot({ fullPage: name.startsWith('billing'), path: `${process.env.SHOTS}/${name}.png`, animations: 'disabled' });
+  if (process.env.SHOTS) await page.screenshot({ fullPage: name.startsWith('plan'), path: `${process.env.SHOTS}/${name}.png`, animations: 'disabled' });
 }
 const noSidewaysScroll = async () =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
@@ -446,18 +446,18 @@ test('an archived site can be deleted for good', async () => {
   expect((await call('GET', '/projects')).projects.map((p: { id: string }) => p.id)).not.toContain(project.id);
 });
 
-test('billing says what is true, settings hold the profile', async () => {
+test('the plan page counts what is used, settings hold the profile', async () => {
   const nav = page.getByRole('navigation', { name: 'Main' });
-  await nav.getByRole('link', { name: 'Billing' }).click();
-  await expect(page.getByText(/has no paid plans yet/)).toBeVisible();
+  await nav.getByRole('link', { name: 'Plan' }).click();
+  await expect(page.getByRole('heading', { name: 'Unlimited' })).toBeVisible();
   const row = (group: string, label: string) => page.getByRole('region', { name: group }).getByText(label, { exact: true }).locator('..');
   await expect(row('Sites', 'Active sites')).toContainText('5');
-  await expect(row('Files and storage', 'Storage for uploaded sites')).toContainText('0 KB');
-  await expect(row('Files and storage', 'Storage for files and screenshots')).toContainText(/\d (KB|MB)/);
-  await shot('billing');
+  await expect(row('Files', 'Uploaded sites')).toContainText('0 KB');
+  await expect(row('Files', 'Files and screenshots')).toContainText(/\d (KB|MB)/);
+  await shot('plan');
   await page.setViewportSize({ width: 320, height: 640 });
   await noSidewaysScroll();
-  await shot('billing-320');
+  await shot('plan-320');
   await page.setViewportSize({ width: 1440, height: 900 });
   await nav.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('button', { name: 'Save profile' })).toBeDisabled();
@@ -493,7 +493,7 @@ test('on a phone the menu opens over the page', async () => {
   await page.setViewportSize({ width: 375, height: 800 });
   await page.getByRole('button', { name: 'Toggle sidebar' }).click();
   const menu = page.getByRole('dialog', { name: 'Menu' });
-  await expect(menu.getByRole('link', { name: 'Billing' })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Plan' })).toBeVisible();
   await expect.poll(async () => (await menu.boundingBox())!.x).toBe(0);
   await shot('menu-375');
   await page.keyboard.press('Escape');

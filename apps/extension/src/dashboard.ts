@@ -26,7 +26,7 @@ async function sync(): Promise<void> {
   const { projects } = (await res.json()) as ProjectsResponse;
   await report(
     projects
-      .filter((p) => !p.archivedAt)
+      .filter((p) => !p.archivedAt && p.plan !== 'free') // the extension is part of Unlimited
       .map((p) => ({ id: p.id, name: p.name, projectKey: p.publicKey, addresses: p.allowedHosts, ...(p.origins ? { origins: p.origins } : {}) })),
   );
 }

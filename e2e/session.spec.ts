@@ -27,7 +27,7 @@ test('a mail scanner that opens the link does not use it up', async ({ browser, 
 });
 
 test('the token does not stay in the address bar', async ({ page }) => {
-  await page.goto(`${DASHBOARD}/auth/confirm#token=secret&next=%2Fbilling`);
+  await page.goto(`${DASHBOARD}/auth/confirm#token=secret&next=%2Fplan`);
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(page).toHaveURL(`${DASHBOARD}/auth/confirm`);
 });
@@ -40,7 +40,7 @@ test('without a connection people stay signed in and can try again', async ({ co
   await expect(page.getByRole('heading', { name: 'Stagepin did not open' })).toBeVisible();
   await page.unroute(`${API}/v1/auth/me*`);
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByRole('heading', { name: 'Billing', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Plan', exact: true })).toBeVisible();
   expect(await page.evaluate((key) => localStorage.getItem(key), SESSION_KEY)).toBe(session);
 });
 

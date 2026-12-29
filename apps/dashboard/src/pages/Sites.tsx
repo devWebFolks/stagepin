@@ -10,6 +10,7 @@ import { NewSiteDialog } from '@/components/new-site-dialog';
 import { AppLink } from '@/components/app-link';
 import { CardsSkeleton, EmptyState, ErrorText, PageHeader } from '@/components/page';
 import { ROW_LINK, SITE_GRID, SiteCard, SiteHost, SiteMarks, SiteStatus } from '@/components/site-card';
+import { SiteLimitDialog } from '@/components/plans';
 import { DrawnPage, SitePreview } from '@/components/site-preview';
 import {
   AlertDialog,
@@ -79,11 +80,13 @@ function readSearch(): { query: string; show: Show } {
 type SiteDialogState = { mode: 'rename'; site: ProjectDTO };
 
 export function SitesPage() {
-  const { sites, error, reload } = useSites();
+  const { sites, full, error, reload } = useSites();
   const [prefs, setPrefs] = useState(readPrefs);
   const [search, setSearch] = useState(readSearch);
   const [dialog, setDialog] = useState<SiteDialogState | null>(null);
   const [creating, setCreating] = useState(false);
+  /** As it was when the button was pressed: the site added in the popup takes the place itself. */
+  const [limited, setLimited] = useState(false);
   const [toArchive, setToArchive] = useState<ProjectDTO | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -104,6 +107,11 @@ export function SitesPage() {
     if (next.show !== 'all') params.set('show', next.show);
     const query = params.toString();
     history.replaceState(history.state, '', `${location.pathname}${query ? `?${query}` : ''}`);
+  };
+
+  const create = () => {
+    setLimited(full);
+    setCreating(true);
   };
 
   const archive = async (site: ProjectDTO) => {
@@ -138,7 +146,7 @@ export function SitesPage() {
         title="Sites"
         action={
           active.length > 0 && (
-            <Button size="lg" onClick={() => setCreating(true)}>
+            <Button size="lg" onClick={create}>
               <AddIcon />
               New site
             </Button>
@@ -149,7 +157,7 @@ export function SitesPage() {
       {sites === null ? (
         !error && <CardsSkeleton />
       ) : active.length === 0 ? (
-        <FirstSite onCreate={() => setCreating(true)} />
+        <FirstSite onCreate={create} />
       ) : (
         <>
           {several && (
@@ -224,7 +232,8 @@ export function SitesPage() {
       )}
 
       <SiteDialog state={dialog} onClose={() => setDialog(null)} />
-      <NewSiteDialog open={creating} onClose={() => setCreating(false)} />
+      <NewSiteDialog open={creating && !limited} onClose={() => setCreating(false)} />
+      <SiteLimitDialog open={creating && limited} onClose={() => setCreating(false)} />
 
       <AlertDialog open={toArchive !== null} onOpenChange={(open) => !open && setToArchive(null)}>
         <AlertDialogContent>
