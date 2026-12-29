@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -149,4 +150,37 @@ export async function upload(projectKey: string, token: string, bytes: Uint8Arra
     body: new Blob([bytes as Uint8Array<ArrayBuffer>]),
   });
   return { status: res.status, body: (await res.json()) as any };
+}
+
+export const AGENT_REDIRECT = 'http://localhost:4312/callback';
+export const AGENT_VERIFIER = 'v'.repeat(43);
+
+/** What an agent asks for, once registered. */
+export async function agentRequest(projectId: string, name = 'Test agent', redirectUris = [AGENT_REDIRECT]) {
+  const res = await call('POST', `/mcp/${projectId}/register`, { body: { client_name: name, redirect_uris: redirectUris } });
+  return {
+    clientId: res.body.client_id as string,
+    redirectUri: AGENT_REDIRECT,
+    codeChallenge: createHash('sha256').update(AGENT_VERIFIER).digest('base64url'),
+    state: 'their state',
+    resource: `${BASE}/v1/mcp/${projectId}`,
+  };
+}
+
+/** Trades a code for a token, as the agent does. */
+export async function agentToken(projectId: string, form: Record<string, string>): Promise<Res> {
+  const res = await fetch(`${BASE}/v1/mcp/${projectId}/token`, { method: 'POST', body: new URLSearchParams(form) });
+  return { status: res.status, body: await res.json(), headers: res.headers };
+}
+
+/** An agent this person lets in: registered, allowed, with its token. */
+export async function connectAgent(projectId: string, session: string, name?: string): Promise<string> {
+  const request = await agentRequest(projectId, name);
+  const allowed = await dash('POST', `/projects/${projectId}/agents/allow`, session, request);
+  if (allowed.status !== 200) throw new Error(`allow ${allowed.status}`);
+  const code = new URL(allowed.body.url).searchParams.get('code')!;
+  const res = await agentToken(projectId, {
+    grant_type: 'authorization_code', code, client_id: request.clientId, redirect_uri: request.redirectUri, code_verifier: AGENT_VERIFIER,
+  });
+  return res.body.access_token;
 }

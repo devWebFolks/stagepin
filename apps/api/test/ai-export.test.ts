@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { anchor, BASE, call, context, dash, PNG, signIn, STAGING, upload, widget } from './helpers';
+import { AGENT_VERIFIER, agentRequest, agentToken, anchor, BASE, call, connectAgent, context, dash, PNG, signIn, STAGING, upload, widget } from './helpers';
 
-// Open comments handed to an AI agent: as one text, or through MCP with a key of one site.
+// Open comments handed to an AI agent: as one text, or through MCP, once someone let the agent in.
 
 let owner: string;
 let stranger: string;
@@ -75,12 +75,12 @@ describe('the text to copy', () => {
 });
 
 const VERSION = '2026-07-28';
-type Options = { key?: string; headers?: Record<string, string>; modern?: boolean; id?: number | null };
+type Options = { site?: string; key?: string; headers?: Record<string, string>; modern?: boolean; id?: number | null };
 
 /** One MCP request, as a client of the newest version sends it, or an older one. */
-async function mcp(method: string, params: Record<string, unknown> = {}, { key, headers = {}, modern = true, id = 1 }: Options = {}) {
+async function mcp(method: string, params: Record<string, unknown> = {}, { site = project.id, key, headers = {}, modern = true, id = 1 }: Options = {}) {
   const meta = { 'io.modelcontextprotocol/protocolVersion': VERSION, 'io.modelcontextprotocol/clientCapabilities': {} };
-  const res = await fetch(`${BASE}/v1/mcp`, {
+  const res = await fetch(`${BASE}/v1/mcp${site && `/${site}`}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -95,19 +95,104 @@ async function mcp(method: string, params: Record<string, unknown> = {}, { key, 
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }
 
-describe('the agent key and MCP', () => {
+describe('an agent that signs in', () => {
+  const ask = (what: 'request' | 'allow', who: string | undefined, body: unknown, site = project.id) => dash('POST', `/projects/${site}/agents/${what}`, who, body);
+  const allow = async (request: Awaited<ReturnType<typeof agentRequest>>) => new URL((await ask('allow', owner, request)).body.url).searchParams;
+  const form = (request: { clientId: string; redirectUri: string }, code: string) => ({
+    grant_type: 'authorization_code',
+    code,
+    client_id: request.clientId,
+    redirect_uri: request.redirectUri,
+    code_verifier: AGENT_VERIFIER,
+  });
+
+  it('finds out where, from the address of the site alone', async () => {
+    const url = `${BASE}/v1/mcp/${project.id}`;
+    const res = await fetch(url, { method: 'POST', body: '{}' });
+    expect(res.status).toBe(401);
+    // Codex looks with a GET first.
+    const looked = await fetch(url);
+    expect([looked.status, looked.headers.get('WWW-Authenticate')]).toEqual([401, res.headers.get('WWW-Authenticate')]);
+    const metadata = /resource_metadata="([^"]+)"/.exec(res.headers.get('WWW-Authenticate')!)![1]!;
+    const resource = await (await fetch(metadata)).json();
+    expect(resource).toMatchObject({ resource: url, authorization_servers: [url] });
+    const server = await (await fetch(`${url}/.well-known/openid-configuration`)).json();
+    expect(server).toMatchObject({
+      issuer: url,
+      authorization_endpoint: `http://localhost:5173/connect-agent/${project.id}`,
+      token_endpoint: `${url}/token`,
+      code_challenge_methods_supported: ['S256'],
+    });
+  });
+
+  it('is named to the person, who can let it in or not', async () => {
+    const request = await agentRequest(project.id, 'Claude <b>Code</b>\n');
+    const { body } = await ask('request', owner, request);
+    expect(body).toMatchObject({ agent: 'Claude b Code b', site: 'AI\n# site', host: null });
+    // Claude Code adds what the person calls this server.
+    expect((await ask('request', owner, await agentRequest(project.id, 'Claude Code (stagepin-site)'))).body.agent).toBe('Claude Code');
+    const cancel = new URL(body.cancelUrl);
+    expect(Object.fromEntries(cancel.searchParams)).toEqual({ error: 'access_denied', state: 'their state', iss: `${BASE}/v1/mcp/${project.id}` });
+
+    const answer = await allow(request);
+    expect(answer.get('state')).toBe('their state');
+    const res = await agentToken(project.id, form(request, answer.get('code')!));
+    expect(res).toMatchObject({ status: 200, body: { token_type: 'Bearer' } });
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect((await mcp('tools/list', {}, { key: res.body.access_token })).status).toBe(200);
+  });
+
+  it('gets a token once for a code, and only with all that belongs to it', async () => {
+    const request = await agentRequest(project.id);
+    const other = await agentRequest(project.id, 'Another agent');
+    const good = form(request, '');
+    for (const wrong of [{ code_verifier: 'w'.repeat(43) }, { client_id: other.clientId }, { redirect_uri: 'http://localhost:1/callback' }]) {
+      const code = (await allow(request)).get('code')!;
+      expect(await agentToken(project.id, { ...good, code, ...wrong })).toMatchObject({ status: 400, body: { error: 'invalid_grant' } });
+      // One wrong try and the code is gone.
+      expect((await agentToken(project.id, { ...good, code })).status).toBe(400);
+    }
+    const code = (await allow(request)).get('code')!;
+    expect((await agentToken(project.id, { ...good, code })).status).toBe(200);
+    expect((await agentToken(project.id, { ...good, code })).body.error).toBe('invalid_grant');
+    expect((await agentToken(project.id, { ...good, grant_type: 'client_credentials' })).body.error).toBe('unsupported_grant_type');
+  });
+
+  it('cannot have the answer sent to a stranger', async () => {
+    const register = (uri: string) => call('POST', `/mcp/${project.id}/register`, { body: { client_name: 'Claude Code', redirect_uris: [uri] } });
+    for (const uri of ['https://evil.example/callback', 'https://claude.ai.evil.example/', 'https://claude.ai:8443/x', 'http://claude.ai/x', 'http://localhost@evil.example/', 'javascript:alert(1)', 'data:text/html,x', 'nonsense']) {
+      expect(await register(uri), uri).toMatchObject({ status: 400, body: { error: 'invalid_redirect_uri' } });
+    }
+    const request = await agentRequest(project.id, 'Claude', ['https://claude.ai/api/mcp/auth_callback']);
+    for (const redirectUri of ['https://evil.example/callback', 'https://chatgpt.com/elsewhere', 'javascript:alert(1)']) {
+      for (const what of ['request', 'allow'] as const) expect((await ask(what, owner, { ...request, redirectUri })).status).toBe(400);
+    }
+    expect((await ask('request', owner, { ...request, redirectUri: 'https://claude.ai/api/mcp/auth_callback' })).body.host).toBe('claude.ai');
+    // Any port on this computer will do.
+    expect((await ask('request', owner, { ...request, redirectUri: 'http://127.0.0.1:50123/callback' })).status).toBe(200);
+  });
+
+  it('needs a real registration, and a person on the team of that very site', async () => {
+    const request = await agentRequest(project.id);
+    for (const clientId of ['made-up', `${request.clientId}x`, member]) expect((await ask('allow', owner, { ...request, clientId })).status).toBe(400);
+    expect((await ask('allow', owner, { ...request, codeChallenge: 'short' })).status).toBe(400);
+    expect((await ask('allow', stranger, request)).status).toBe(403);
+    expect((await ask('allow', undefined, request)).status).toBe(401);
+    // Another page cannot press the button.
+    expect((await call('POST', `/projects/${project.id}/agents/allow`, { origin: STAGING, token: owner, body: request })).status).toBe(403);
+    // An agent that opened one site is not let into another.
+    expect((await ask('allow', owner, { ...request, resource: `${BASE}/v1/mcp/another` })).status).toBe(400);
+  });
+});
+
+describe('MCP', () => {
   let key: string;
-  const agentKey = (method: string, who: string | undefined) => dash(method, `/projects/${project.id}/agent-key`, who);
+  const agents = async (who: string) => (await dash('GET', `/projects/${project.id}/agents`, who)).body.agents as { id: string; name: string; lastUsedAt: string | null }[];
   const tool = async (name: string, args: Record<string, unknown> = {}, options: Options = {}) =>
     (await mcp('tools/call', { name, arguments: args }, { key, ...options })).body.result as { content: { text: string }[]; isError: boolean };
 
   beforeAll(async () => {
-    const [one, two] = await Promise.all([agentKey('POST', owner), agentKey('POST', owner)]);
-    expect(one.status).toBe(200);
-    key = one.body.key;
-    // Asking again shows the same key, for another computer.
-    expect(two.body.key).toBe(key);
-    expect((await agentKey('POST', stranger)).status).toBe(403);
+    key = await connectAgent(project.id, owner, 'Main agent');
   });
 
   it('answers clients of the newest version', async () => {
@@ -130,15 +215,17 @@ describe('the agent key and MCP', () => {
     expect(await mcp('nonsense', {}, { key })).toMatchObject({ status: 404, body: { error: { code: -32601 } } });
     expect(await mcp('tools/call', { name: 'constructor' }, { key })).toMatchObject({ body: { error: { code: -32602 } } });
     const meta = { 'io.modelcontextprotocol/protocolVersion': '1900-01-01' };
-    const res = await call('POST', '/mcp', { token: key, body: { jsonrpc: '2.0', id: 7, method: 'tools/list', params: { _meta: meta } } });
+    const res = await call('POST', `/mcp/${project.id}`, { token: key, body: { jsonrpc: '2.0', id: 7, method: 'tools/list', params: { _meta: meta } } });
     expect(res).toMatchObject({ status: 400, body: { id: 7, error: { code: -32022, data: { requested: '1900-01-01' } } } });
-    expect((await call('GET', '/mcp', { token: key })).status).toBe(405);
+    expect((await call('GET', `/mcp/${project.id}`, { token: key })).status).toBe(405);
   });
 
-  it('needs a key, and takes no other token and no web page', async () => {
+  it('needs its token, and takes no other and no web page', async () => {
     for (const wrong of [undefined, owner, member, `${key}x`]) expect((await mcp('tools/list', {}, wrong ? { key: wrong } : {})).status).toBe(401);
     expect((await mcp('tools/list', {}, { key, headers: { Origin: STAGING } })).status).toBe(403);
-    // The key opens nothing but MCP.
+    // It opens its own site and nothing but MCP. The address without a site is for keys made by hand.
+    expect((await mcp('tools/list', {}, { key, site: crypto.randomUUID() })).status).toBe(401);
+    expect((await mcp('tools/list', {}, { key, site: '' })).status).toBe(200);
     expect((await dash('GET', `/projects/${project.id}/comments`, key)).status).toBe(401);
     expect((await widget('GET', `/comments?projectKey=${project.publicKey}`, key)).status).toBe(401);
   });
@@ -159,19 +246,25 @@ describe('the agent key and MCP', () => {
     expect(row('Fix me')).toMatchObject({ status: 'open', inReview: expect.any(Object) });
     expect(row('Done')).toMatchObject({ status: 'resolved' });
     expect(await tool('mark_in_work', { numbers: [] })).toMatchObject({ isError: true });
-    expect((await agentKey('POST', owner)).body.lastUsedAt).toEqual(expect.any(String));
+    expect((await agents(owner)).find((a) => a.name === 'Main agent')!.lastUsedAt).toEqual(expect.any(String));
   });
 
-  it('stops when the key is removed, and when its owner leaves the team', async () => {
-    await agentKey('DELETE', owner);
+  it('stops when it is disconnected, and when its person leaves the team', async () => {
+    const { id } = (await agents(owner)).find((a) => a.name === 'Main agent')!;
+    expect((await dash('GET', `/projects/${project.id}/agents`, stranger)).status).toBe(403);
+    expect((await dash('DELETE', `/projects/${project.id}/agents/${id}`, stranger)).status).toBe(403);
+    expect((await mcp('tools/list', {}, { key })).status).toBe(200);
+    expect((await dash('DELETE', `/projects/${project.id}/agents/${id}`, owner)).status).toBe(204);
     expect((await mcp('tools/list', {}, { key })).status).toBe(401);
-    expect((await agentKey('POST', owner)).body.key).not.toBe(key);
+    expect((await agents(owner)).map((a) => a.id)).not.toContain(id);
 
     const link = (await dash('POST', `/projects/${project.id}/invites`, owner, { email: 'ai-stranger@example.com' })).body;
     const token = JSON.stringify(link).match(/invite\/([A-Za-z0-9_-]{43})/)?.[1];
     expect(token).toBeTruthy();
     expect((await dash('POST', `/invites/${token}/accept`, stranger)).status).toBe(200);
-    const theirs = (await agentKey('POST', stranger)).body.key as string;
+    const theirs = await connectAgent(project.id, stranger);
+    // Everyone sees only their own agents.
+    expect(await agents(stranger)).toHaveLength(1);
     expect((await mcp('tools/list', {}, { key: theirs })).status).toBe(200);
     const { members } = (await dash('GET', `/projects/${project.id}/team`, owner)).body;
     const { userId } = members.find((m: { email: string }) => m.email === 'ai-stranger@example.com');

@@ -1,13 +1,26 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { BRAND } from '@stagepin/shared/brand';
-import { ExportCommentsSchema, type AgentKeyResponse, type ExportCommentsResponse } from '@stagepin/shared/schemas';
-import { ensureAgentKey, removeAgentKey, requireAgent, type Agent } from '../agent-keys';
+import { AgentAccessSchema, ExportCommentsSchema, type AgentAllowedResponse, type AgentRequestDTO, type AgentsResponse, type ExportCommentsResponse } from '@stagepin/shared/schemas';
+import {
+  agentUrl,
+  allowAgent,
+  describeRequest,
+  disconnectAgent,
+  listAgents,
+  OAuthError,
+  registerAgent,
+  requireAgent,
+  resourceMetadata,
+  serverMetadata,
+  takeToken,
+  type Agent,
+} from '../agent-access';
 import { exportComments, type ExportSite } from '../ai-export';
 import { requireSession, requireSiteSession } from '../auth';
 import { listOpenThreads, listThreads, updateRootComments } from '../comments';
 import type { AppEnv, Env } from '../env';
-import { ApiFailure } from '../errors';
+import { ApiFailure, errorBody } from '../errors';
 import { parse, readJson, type Ctx } from '../http';
 import { requireProjectAccess } from '../projects';
 
@@ -28,20 +41,53 @@ agentRoutes.post('/projects/:id/comments/export', async (c) => {
   return c.json<ExportCommentsResponse>({ markdown: await exportComments(c.env, project, comments, 'paste'), count: comments.length });
 });
 
-// ---- The key ----
+// ---- Agents that signed in ----
 
-agentRoutes.post('/projects/:id/agent-key', async (c) => {
+agentRoutes.get('/projects/:id/agents', async (c) => {
   const projectId = param(c, 'id');
   const user = await requireSiteSession(c.env, c.req.header('Authorization'), projectId);
-  return c.json<AgentKeyResponse>(await ensureAgentKey(c.env, projectId, user.userId));
+  return c.json<AgentsResponse>({ agents: await listAgents(c.env, projectId, user.userId) });
 });
 
-agentRoutes.delete('/projects/:id/agent-key', async (c) => {
+agentRoutes.delete('/projects/:id/agents/:agentId', async (c) => {
   const projectId = param(c, 'id');
   const user = await requireSiteSession(c.env, c.req.header('Authorization'), projectId);
-  await removeAgentKey(c.env, projectId, user.userId);
+  await disconnectAgent(c.env, projectId, user.userId, param(c, 'agentId'));
   return c.body(null, 204);
 });
+
+// The page the agent opens in the browser: first what it asks for, then the answer.
+agentRoutes.post('/projects/:id/agents/request', async (c) => {
+  const user = await session(c);
+  return c.json<AgentRequestDTO>(await describeRequest(c.env, user, param(c, 'id'), parse(AgentAccessSchema, await readJson(c))));
+});
+
+agentRoutes.post('/projects/:id/agents/allow', async (c) => {
+  const user = await session(c);
+  return c.json<AgentAllowedResponse>({ url: await allowAgent(c.env, user, param(c, 'id'), parse(AgentAccessSchema, await readJson(c))) });
+});
+
+// ---- OAuth, as agents find it from the address of the site ----
+
+agentRoutes.get('/mcp/:id/.well-known/oauth-protected-resource', (c) => c.json(resourceMetadata(c.env, param(c, 'id'))));
+for (const name of ['openid-configuration', 'oauth-authorization-server']) {
+  agentRoutes.get(`/mcp/:id/.well-known/${name}`, (c) => c.json(serverMetadata(c.env, param(c, 'id'))));
+}
+agentRoutes.get('/mcp/:id/jwks', (c) => c.json({ keys: [] }));
+
+/** Answers in OAuth's own shape, which agents read. */
+async function oauth(c: Ctx, status: 200 | 201, run: () => Promise<Record<string, unknown>>) {
+  c.header('Cache-Control', 'no-store');
+  try {
+    return c.json(await run(), status);
+  } catch (err) {
+    if (!(err instanceof OAuthError)) throw err;
+    return c.json({ error: err.code, error_description: err.message }, 400);
+  }
+}
+
+agentRoutes.post('/mcp/:id/register', (c) => oauth(c, 201, async () => registerAgent(c.env, await c.req.json().catch(() => null))));
+agentRoutes.post('/mcp/:id/token', (c) => oauth(c, 200, async () => takeToken(c.env, param(c, 'id'), await c.req.parseBody())));
 
 // ---- MCP (Streamable HTTP, answers as plain JSON) ----
 // Written by hand: two tools and no state need no library in the function's bundle.
@@ -198,10 +244,23 @@ async function answer(c: Ctx, agent: Agent, method: string, params: Record<strin
   throw new McpError(-32601, `Method not found: ${method}`, modern ? 404 : 200);
 }
 
-agentRoutes.post('/mcp', async (c) => {
+/** Tells the agent where to sign in. */
+function askToSignIn(c: Ctx, projectId: string, message: string) {
+  const invalid = c.req.header('Authorization') ? 'error="invalid_token", ' : '';
+  c.header('WWW-Authenticate', `Bearer ${invalid}resource_metadata="${agentUrl(c.env, projectId)}/.well-known/oauth-protected-resource"`);
+  return c.json(errorBody('unauthorized', message), 401);
+}
+
+async function mcp(c: Ctx, projectId?: string) {
   // Agents are programs, not web pages: a browser on some site has no business here.
   if (c.req.header('Origin')) throw new ApiFailure('forbidden', 'Origin not allowed');
-  const agent = await requireAgent(c.env, c.req.header('Authorization'));
+  let agent: Agent;
+  try {
+    agent = await requireAgent(c.env, c.req.header('Authorization'), projectId);
+  } catch (err) {
+    if (!(err instanceof ApiFailure) || projectId === undefined) throw err;
+    return askToSignIn(c, projectId, err.message);
+  }
   let id: string | number | undefined;
   try {
     const parsed = MessageSchema.safeParse(await c.req.json().catch(() => undefined));
@@ -228,10 +287,17 @@ agentRoutes.post('/mcp', async (c) => {
     const error = { code: err.code, message: err.message, ...(err.data === undefined ? {} : { data: err.data }) };
     return c.json({ jsonrpc: '2.0', ...(id === undefined ? {} : { id }), error }, err.status);
   }
-});
+}
+
+agentRoutes.post('/mcp/:id', (c) => mcp(c, param(c, 'id')));
+// The one address of all sites, for agents that were given a key by hand.
+agentRoutes.post('/mcp', (c) => mcp(c));
 
 // There is no stream to listen to and no session to end.
-agentRoutes.on(['GET', 'DELETE'], '/mcp', (c) => {
+agentRoutes.on(['GET', 'DELETE'], ['/mcp', '/mcp/:id'], (c) => {
+  // Some agents look with a GET whether they have to sign in.
+  const projectId = c.req.param('id');
+  if (projectId && !c.req.header('Authorization')) return askToSignIn(c, projectId, 'Sign in to connect the agent.');
   c.header('Allow', 'POST');
   return c.body(null, 405);
 });

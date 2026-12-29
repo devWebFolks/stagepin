@@ -1,6 +1,6 @@
 import { beforeAll, expect, it } from 'vitest';
 import type { UsageResponse } from '@stagepin/shared/schemas';
-import { anchor, call, dash, PNG, signIn, STAGING, upload, widget } from './helpers';
+import { anchor, call, connectAgent, dash, PNG, signIn, STAGING, upload, widget } from './helpers';
 
 // What the Billing page shows: everything on the caller's own sites, and nothing of anyone else's.
 
@@ -53,7 +53,7 @@ it('counts what is on the sites, and each person once', async () => {
   await guest();
   expect((await widget('PATCH', '/guest/me', await guest(), { projectKey: one.publicKey, displayName: 'Gina', email: 'usage-gina@example.com' })).status).toBe(200);
 
-  expect((await dash('POST', `/projects/${one.id}/agent-key`, owner)).status).toBeLessThan(300);
+  expect(await connectAgent(one.id, owner)).toBeTruthy();
   await dash('PATCH', `/projects/${two.id}`, owner, { archived: true });
 
   expect(await usage(owner)).toEqual({

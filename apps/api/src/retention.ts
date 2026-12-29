@@ -1,3 +1,4 @@
+import { dropIdleAgents } from './agent-access';
 import { BATCH, deleteComments, deleteUploads } from './deletion';
 import type { Env } from './env';
 import { dropStaleUploads } from './site-uploads';
@@ -41,5 +42,6 @@ export async function runRetention(env: Env, now = Date.now()): Promise<{ thread
   await env.DB.prepare('DELETE FROM login_tokens WHERE created_at < ?').bind(dayAgo).run();
   await env.DB.prepare('UPDATE guests SET ip_hash = NULL WHERE ip_hash IS NOT NULL AND created_at < ?').bind(dayAgo).run();
   await env.DB.prepare('DELETE FROM site_codes WHERE expires_at < ?').bind(new Date(now).toISOString()).run();
+  await dropIdleAgents(env, now);
   return { threads, orphans: orphans.length };
 }

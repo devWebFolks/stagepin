@@ -650,8 +650,22 @@ export type UpdateProjectCommentInput = z.infer<typeof UpdateProjectCommentSchem
 /** Dashboard: root comments to hand to an AI agent as one text. */
 export const ExportCommentsSchema = z.object({ ids: z.array(z.uuid()).min(1).max(500, 'Up to 500 comments fit in one text. Pick a page first.') });
 export type ExportCommentsResponse = { markdown: string; count: number };
-/** The caller's key that connects an AI agent to the site. */
-export type AgentKeyResponse = { key: string; lastUsedAt: string | null };
+/** An AI agent the caller let read the site's open comments. */
+export type AgentDTO = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
+export type AgentsResponse = { agents: AgentDTO[] };
+
+/** What an agent that signs in asks for, as it came in the address of the dashboard's page. */
+export const AgentAccessSchema = z.object({
+  clientId: z.string().min(1).max(8000),
+  redirectUri: z.string().min(1).max(500),
+  codeChallenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  state: z.string().max(2000).optional(),
+  resource: z.string().max(500).optional(),
+});
+export type AgentAccessInput = z.infer<typeof AgentAccessSchema>;
+/** `host` is the website the answer goes to; null when that is an app on this computer. */
+export type AgentRequestDTO = { agent: string; site: string; host: string | null; cancelUrl: string };
+export type AgentAllowedResponse = { url: string };
 
 export type ProjectCommentsResponse = { comments: ProjectCommentRow[] };
 
@@ -737,3 +751,6 @@ export type InvitePreviewResponse = {
   status: 'valid' | 'expired' | 'used' | 'revoked';
 };
 export type AcceptInviteResponse = { projectId: string };
+
+/** For the dashboard before agents signed in themselves. */
+export type AgentKeyResponse = { key: string | null; lastUsedAt: string | null };

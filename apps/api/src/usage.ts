@@ -35,7 +35,7 @@ export async function loadUsage(env: Env, workspaceId: string): Promise<UsageRes
        (SELECT COALESCE(SUM(u.size), 0) FROM uploads u JOIN p ON p.id = u.project_id)::float8 AS "commentBytes",
        (SELECT COALESCE(SUM(u.size), 0) FROM site_uploads u JOIN p ON p.id = u.project_id WHERE u.ready_at IS NOT NULL)::float8 AS "siteBytes",
        (SELECT COUNT(*) FROM project_notifications n JOIN p ON p.id = n.project_id WHERE n.kind = 'slack')::int AS "slackSites",
-       (SELECT COUNT(*) FROM agent_keys k JOIN p ON p.id = k.project_id)::int AS "agentKeys"`,
+       (SELECT COUNT(*) FROM agent_grants g JOIN p ON p.id = g.project_id)::int AS "agentKeys"`,
   )
     .bind(workspaceId, nowIso(), isoIn(-MONTH_MS))
     .first<UsageResponse>();
