@@ -1,15 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { BotIcon, ChevronDownIcon, CopyIcon, DownloadIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { BRAND } from '@stagepin/shared/brand';
-import type { AgentKeyResponse, ExportCommentsResponse, ProjectCommentRow, ProjectDTO } from '@stagepin/shared/schemas';
+import type { AgentDTO, AgentsResponse, ExportCommentsResponse, ProjectCommentRow, ProjectDTO } from '@stagepin/shared/schemas';
 import { api, API_URL } from '../api';
 import { CopyButton } from '@/components/copy-button';
 import { ErrorText } from '@/components/page';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { copyComing, saveText } from '@/lib/copy';
 import { errorText } from '@/lib/errors';
@@ -121,54 +120,53 @@ function Code({ text, name }: { text: string; name: string }) {
 
 type ConnectProps = { project: ProjectDTO; open: boolean; onOpenChange: (open: boolean) => void };
 
-/** Sets an agent up to take the comments of this site itself, over MCP, with a key of its own. */
+/** Sets an agent up to take the comments of this site itself, over MCP. It signs in through the browser. */
 function ConnectAgent({ project, open, onOpenChange }: ConnectProps) {
-  const path = `/projects/${project.id}/agent-key`;
-  const [agent, setAgent] = useState<AgentKeyResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [removing, setRemoving] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    let alive = true;
-    setError(null);
-    api<AgentKeyResponse>('POST', path)
-      .then((next) => alive && setAgent(next))
-      .catch((err) => alive && setError(errorText(err, 'Could not make a key for the agent')));
-    return () => {
-      alive = false;
-    };
-  }, [open, path]);
-
-  const disconnect = async () => {
-    setRemoving(true);
-    setError(null);
-    try {
-      await api<void>('DELETE', path);
-      setAgent(null);
-      onOpenChange(false);
-      toast.success('Agent disconnected. Its key no longer works.');
-    } catch (err) {
-      setError(errorText(err, 'Could not disconnect the agent'));
-    } finally {
-      setRemoving(false);
-    }
-  };
-
-  const target = `${API_URL}/v1/mcp`;
-  const header = `--header "Authorization: Bearer ${agent?.key}"`;
+  const url = `${API_URL}/v1/mcp/${project.id}`;
   const server = serverName(project);
-  // Claude Code adds a server itself. For the others add-mcp writes it into their settings in the home
-  // folder, beside what is there. Its version is fixed, because the command carries the key.
-  const addMcp = (id: string) => `npx -y add-mcp@2.8.0 ${target} -g -y -a ${id} -n ${server} ${header}`;
+  const ask = <Code name="agent-ask" text={`Fix the open ${BRAND.name} comments for ${project.name}`} />;
   const agents = [
-    { id: 'claude', name: 'Claude Code', run: "Run this once in the folder with the site's code:", ask: 'Then ask the agent:', command: `claude mcp add --transport http ${server} ${target} ${header}` },
-    ...[
-      { id: 'codex', name: 'Codex' },
-      { id: 'cursor', name: 'Cursor' },
-      { id: 'antigravity', name: 'Antigravity' },
-    ].map(({ id, name }) => ({ id, name, run: 'Run this once in the terminal:', ask: `Restart ${name}, then ask it:`, command: addMcp(id) })),
-  ];
+    {
+      id: 'claude',
+      name: 'Claude Code',
+      // `get` calls the server, whose answer says where to sign in. Without it `login` looks at the root of the domain.
+      steps: [
+        ["Run this in the folder with the site's code, then press Allow in the browser:", <Code name="agent-command" text={`claude mcp add --transport http ${server} ${url} && claude mcp get ${server} && claude mcp login ${server}`} />],
+        ['Ask the agent:', ask],
+      ],
+    },
+    {
+      id: 'codex',
+      name: 'Codex',
+      steps: [
+        ['Run this in the terminal, then press Allow in the browser:', <Code name="agent-command" text={`codex mcp add ${server} --url ${url}`} />],
+        ['Restart Codex, then ask it:', ask],
+      ],
+    },
+    {
+      id: 'cursor',
+      name: 'Cursor',
+      steps: [
+        [
+          'Add it to Cursor, press Connect there, then Allow in the browser:',
+          // An address that Cursor opens itself, see cursor.com/docs/mcp/install-links.
+          <Button variant="outline" className="self-start" nativeButton={false} render={<a href={`cursor://anysphere.cursor-deeplink/mcp/install?name=${server}&config=${encodeURIComponent(btoa(JSON.stringify({ url })))}`} />}>
+            Add to Cursor
+          </Button>,
+        ],
+        ['Ask the agent:', ask],
+      ],
+    },
+    {
+      id: 'antigravity',
+      name: 'Antigravity',
+      steps: [
+        ['Run this in the terminal:', <Code name="agent-command" text={`npx -y add-mcp@2.8.0 ${url} -g -y -a antigravity -n ${server}`} />],
+        ['Restart Antigravity. In Plugins, Installed press Authenticate, then Allow in the browser.', null],
+        ['Ask the agent:', ask],
+      ],
+    },
+  ] satisfies { id: string; name: string; steps: [string, ReactNode][] }[];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -176,36 +174,88 @@ function ConnectAgent({ project, open, onOpenChange }: ConnectProps) {
         <DialogHeader>
           <DialogTitle>Connect an AI agent</DialogTitle>
         </DialogHeader>
-        {error && <ErrorText>{error}</ErrorText>}
-        {!agent && !error && <Skeleton className="h-52 w-full" />}
-        {agent && (
-          <>
-            <Tabs defaultValue="claude" className="gap-3">
-              <TabsList className="max-w-full justify-start overflow-x-auto">
-                {agents.map(({ id, name }) => (
-                  <TabsTrigger key={id} value={id}>
-                    {name}
-                  </TabsTrigger>
+        <Tabs defaultValue="claude" className="gap-3">
+          <TabsList className="max-w-full justify-start overflow-x-auto">
+            {agents.map(({ id, name }) => (
+              <TabsTrigger key={id} value={id}>
+                {name}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {agents.map(({ id, steps }) => (
+            <TabsContent key={id} value={id}>
+              <ol className="flex flex-col gap-4">
+                {steps.map(([text, content], i) => (
+                  <li key={text} className="flex flex-col gap-2">
+                    <p className="text-sm">
+                      {i + 1}. {text}
+                    </p>
+                    {content}
+                  </li>
                 ))}
-              </TabsList>
-              {agents.map(({ id, run, ask, command }) => (
-                <TabsContent key={id} value={id} className="flex flex-col gap-2">
-                  <p className="text-sm">1. {run}</p>
-                  <Code name="agent-command" text={command} />
-                  <p className="mt-2 text-sm">2. {ask}</p>
-                  <Code name="agent-ask" text={`Fix the open ${BRAND.name} comments for ${project.name}`} />
-                </TabsContent>
-              ))}
-            </Tabs>
-            <DialogFooter className="items-center sm:justify-between">
-              <span className="text-sm text-muted-foreground">{agent.lastUsedAt ? `Last used ${formatRelative(agent.lastUsedAt)}` : 'Not used yet'}</span>
-              <Button type="button" variant="outline" disabled={removing} onClick={() => void disconnect()}>
-                {agent.lastUsedAt ? 'Disconnect' : 'Remove the key'}
-              </Button>
-            </DialogFooter>
-          </>
-        )}
+              </ol>
+            </TabsContent>
+          ))}
+        </Tabs>
+        {open && <ConnectedAgents project={project} />}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The agents this person let in, with the way to put each out. Nothing while there are none. */
+function ConnectedAgents({ project }: { project: ProjectDTO }) {
+  const path = `/projects/${project.id}/agents`;
+  const [agents, setAgents] = useState<AgentDTO[]>([]);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      api<AgentsResponse>('GET', path)
+        .then((d) => alive && (setAgents(d.agents), setError(null)))
+        .catch((err) => alive && setError(errorText(err, 'Could not load the connected agents')));
+    void load();
+    // Back from pressing Allow in another tab.
+    window.addEventListener('focus', load);
+    return () => {
+      alive = false;
+      window.removeEventListener('focus', load);
+    };
+  }, [path]);
+
+  const disconnect = async (agent: AgentDTO) => {
+    setRemoving(agent.id);
+    setError(null);
+    try {
+      await api<void>('DELETE', `${path}/${agent.id}`);
+      setAgents((now) => now.filter((a) => a.id !== agent.id));
+      toast.success(`${agent.name} disconnected`);
+    } catch (err) {
+      setError(errorText(err, 'Could not disconnect the agent'));
+    } finally {
+      setRemoving(null);
+    }
+  };
+
+  if (agents.length === 0 && !error) return null;
+  return (
+    <DialogFooter className="flex-col sm:flex-col">
+      {error && <ErrorText>{error}</ErrorText>}
+      <ul className="flex flex-col gap-3" aria-label="Connected agents">
+        {agents.map((agent) => (
+          <li key={agent.id} className="flex items-center gap-3">
+            <span className="flex min-w-0 flex-1 flex-col text-sm">
+              <span className="truncate font-medium">{agent.name}</span>
+              <span className="text-muted-foreground">{agent.lastUsedAt ? `Last used ${formatRelative(agent.lastUsedAt)}` : `Connected ${formatRelative(agent.createdAt)}, not used yet`}</span>
+            </span>
+            <Button type="button" variant="outline" size="sm" disabled={removing !== null} onClick={() => void disconnect(agent)} aria-label={`Disconnect ${agent.name}`}>
+              Disconnect
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </DialogFooter>
   );
 }

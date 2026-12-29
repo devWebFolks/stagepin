@@ -751,6 +751,3 @@ export type InvitePreviewResponse = {
   status: 'valid' | 'expired' | 'used' | 'revoked';
 };
 export type AcceptInviteResponse = { projectId: string };
-
-/** For the dashboard before agents signed in themselves. */
-export type AgentKeyResponse = { key: string | null; lastUsedAt: string | null };

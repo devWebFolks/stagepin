@@ -5,6 +5,7 @@ import { BRAND } from '@stagepin/shared/brand';
 import { NextPathSchema, type MeResponse } from '@stagepin/shared/schemas';
 import { api, onSessionLost, RequestError, setSession } from './api';
 import { currentPath, navigate, usePath } from './router';
+import { AllowAgent } from './pages/AllowAgent';
 import { ApprovePlan } from './pages/ApprovePlan';
 import { AuthConfirm } from './pages/AuthConfirm';
 import { AuthCallback, takeSessionFromFragment } from './pages/AuthCallback';
@@ -87,7 +88,7 @@ function App() {
   // An open site puts its own name there.
   useEffect(() => {
     const own = OWN_TITLES[path];
-    const inApp = !own && path !== '/widget-auth' && path !== '/approve-plan' && path !== '/confirm-invite' && !path.startsWith('/invite/');
+    const inApp = !own && path !== '/widget-auth' && path !== '/approve-plan' && path !== '/confirm-invite' && !path.startsWith('/invite/') && !path.startsWith('/connect-agent/');
     document.title = own
       ? `${own} · ${BRAND.name}`
       : me.status !== 'signed-in' || !inApp || place.page === 'site'
@@ -128,6 +129,22 @@ function App() {
         onSignOut={async () => {
           await api('POST', '/auth/logout').catch(() => {});
           setSession(null);
+          setMe({ status: 'signed-out' });
+        }}
+      />
+    );
+  }
+  const agentSite = path.match(/^\/connect-agent\/([A-Za-z0-9-]+)$/)?.[1];
+  if (agentSite) {
+    return (
+      <AllowAgent
+        key={me.status}
+        siteId={agentSite}
+        email={me.status === 'signed-in' ? me.me.user.email : null}
+        onSignOut={async () => {
+          await api('POST', '/auth/logout').catch(() => {});
+          setSession(null);
+          forgetPreviews();
           setMe({ status: 'signed-out' });
         }}
       />
