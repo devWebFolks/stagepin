@@ -18,6 +18,8 @@ export type Message =
   | { type: 'sites'; sites: Site[] | null }
   // From the dashboard page: it has put a new version into the extension's folder.
   | { type: 'restart' }
+  // From the dashboard page, which Chrome does not let link to its own pages.
+  | { type: 'open-extensions' }
   // From a site where comments are on.
   | { type: 'start' }
   | { type: 'load'; file: string }

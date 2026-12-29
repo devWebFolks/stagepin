@@ -347,12 +347,18 @@ test('a new site can go without code: the popup explains how to add the extensio
 });
 
 test('an old extension is offered an update, the newest one is not', async () => {
-  await page.getByRole('link', { name: 'Installation' }).click();
-  await expect(page.getByRole('link', { name: 'Download extension' })).toBeVisible();
   // As the extension does it, see apps/extension/src/dashboard.ts.
   const has = (version: string) => page.evaluate((v) => void (document.documentElement.dataset.stagepinExtension = v), version);
   const update = page.getByRole('region', { name: 'Update the extension' });
   await has('0.2.9');
+  // Only the settings speak of it: neither Installation nor the sites do.
+  await page.getByRole('link', { name: 'Installation' }).click();
+  await expect(page.getByText(/^The extension is in this browser/)).toBeVisible();
+  await expect(update).toHaveCount(0);
+  await page.getByRole('link', { name: 'All sites', exact: true }).click();
+  await expect(card('Harbor Studio')).toBeVisible();
+  await expect(update).toHaveCount(0);
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Settings' }).click();
   await expect(update).toContainText('You have 0.2.9.');
   expect(await withoutHand(page)).toEqual([]);
   await update.getByRole('button', { name: 'Update by hand' }).click();
@@ -363,7 +369,6 @@ test('an old extension is offered an update, the newest one is not', async () =>
   await page.setViewportSize({ width: 1440, height: 900 });
   const { version } = JSON.parse(readFileSync(new URL('../apps/extension/package.json', import.meta.url), 'utf8'));
   await has(version);
-  await expect(page.getByText(/^The extension is in this browser/)).toBeVisible();
   await expect(update).toHaveCount(0);
 });
 

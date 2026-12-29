@@ -3,7 +3,6 @@ import { CircleCheckIcon, DownloadIcon, ExternalLinkIcon, InfoIcon, PuzzleIcon }
 import type { ProjectDTO, ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { ExtensionsPage, Item, Name } from '@/components/extension-steps';
-import { ExtensionUpdate } from '@/components/extension-update';
 import { buttonVariants } from '@/components/ui/button';
 import { canUseExtension, EXTENSION_ZIP, useExtensionVersion } from '@/lib/extension';
 import { isInstalled, siteUrl } from '@/lib/install';
@@ -81,7 +80,6 @@ export function ExtensionSetup({ site, onChange, quiet = false }: Props) {
         <CircleCheckIcon className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
         {running ? 'The extension is in this browser.' : 'The extension is in this browser. Now turn it on for the site.'}
       </p>
-      <ExtensionUpdate />
       {host && (
         <ol className="flex flex-col gap-4" aria-label="Turn on comments on the site">
           <Item n={1}>

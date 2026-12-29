@@ -90,6 +90,9 @@ async function handle(message: Message, sender: Sender): Promise<unknown> {
       // Reads the folder again. The sites that are turned on stay, see onInstalled below.
       if (url.startsWith(`${__DASHBOARD_URL__}/`)) chrome.runtime.reload();
       return null;
+    case 'open-extensions':
+      if (url.startsWith(`${__DASHBOARD_URL__}/`)) await chrome.tabs.create({ url: 'chrome://extensions', ...(sender.tab ? { index: sender.tab.index + 1 } : {}) });
+      return null;
     case 'start': {
       const site = findEnabled((await readState()).enabled, url);
       if (site && sender.tab?.id !== undefined && !sender.frameId) {

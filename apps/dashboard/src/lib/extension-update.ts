@@ -103,6 +103,3 @@ export async function updateFolder(): Promise<boolean> {
   }
   return true;
 }
-
-/** Asks the extension to start again from its folder. False when it is too old to know how (before 0.3.2). */
-export const restartExtension = () => !document.documentElement.dispatchEvent(new Event('stagepin:restart-extension', { cancelable: true }));

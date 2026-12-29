@@ -5,7 +5,7 @@ import { BASE } from '../router';
 /** Built and published together with the dashboard (.github/workflows/pages.yml). */
 export const EXTENSION_ZIP = `${BASE}/${BRAND.slug}-extension.zip`;
 
-/** Chrome does not open its own pages from a link, so this one is copied. */
+/** Chrome does not open its own pages from a link on a site. The extension can, see askExtension. */
 export const EXTENSIONS_PAGE = 'chrome://extensions';
 
 /** Desktop Chrome, or a browser built on it (Edge, Brave, Arc): the only ones that take the extension. */
@@ -31,6 +31,13 @@ export function isOlder(a: string, b: string): boolean {
   }
   return false;
 }
+
+/** From this version on the extension does what the dashboard asks of it. */
+const LISTENS_SINCE = '0.3.2';
+export const listens = (version: string | null) => version !== null && !isOlder(version, LISTENS_SINCE);
+
+/** Asks the extension in this browser to start again from its folder, or to open Chrome's page of extensions. False when nothing there answers. */
+export const askExtension = (what: 'restart' | 'open-extensions') => !root.dispatchEvent(new CustomEvent('stagepin:extension', { cancelable: true, detail: what }));
 
 export type InstallMethod = 'snippet' | 'extension';
 

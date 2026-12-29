@@ -3,6 +3,7 @@ import { ImageUpIcon, Loader2Icon, LogOutIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { AVATAR_MAX_LENGTH, type MeResponse, type UpdateProfileInput } from '@stagepin/shared/schemas';
 import { api } from '../api';
+import { ExtensionUpdate } from '@/components/extension-update';
 import { ErrorText, PageHeader } from '@/components/page';
 import { PersonAvatar } from '@/components/person-avatar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -37,6 +38,7 @@ export function SettingsPage({ me, onSaved, onSignOut }: { me: MeResponse; onSav
   return (
     <section className="flex max-w-3xl flex-col gap-6">
       <PageHeader title="Settings" />
+      <ExtensionUpdate />
       <Profile me={me} onSaved={onSaved} />
       <Card>
         <CardHeader>

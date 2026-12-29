@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { CircleArrowUpIcon, DownloadIcon, Loader2Icon, RotateCwIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { ExtensionsPage, Item, Name } from '@/components/extension-steps';
+import { ExtensionsPage, ExtensionsPageLink, Item, Name } from '@/components/extension-steps';
 import { ErrorText } from '@/components/page';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { EXTENSION_ZIP, isOlder, useExtensionVersion } from '@/lib/extension';
-import { canUpdateFolder, restartExtension, UpdateError, updateFolder } from '@/lib/extension-update';
+import { askExtension, EXTENSION_ZIP, isOlder, useExtensionVersion } from '@/lib/extension';
+import { canUpdateFolder, UpdateError, updateFolder } from '@/lib/extension-update';
 import { cn } from '@/lib/utils';
 
 /** How long the extension may take to come back before people are asked to reload it themselves. */
@@ -13,25 +13,30 @@ const RESTART_MS = 6000;
 
 type State = 'idle' | 'updating' | 'restarting' | 'reload' | 'by-hand';
 
+const firstState = (): State => (canUpdateFolder() ? 'idle' : 'by-hand');
+
 const Reload = () => (
   <>
     <span>
-      Open this address in a new tab and click <RotateCwIcon className="mx-0.5 inline size-4 align-text-bottom" aria-hidden="true" /> <Name>Reload</Name> on the Stagepin card.
+      Open Chrome’s extensions and click <RotateCwIcon className="mx-0.5 inline size-4 align-text-bottom" aria-hidden="true" /> <Name>Reload</Name> on the Stagepin card.
     </span>
     <ExtensionsPage />
   </>
 );
 
-/** Shows once the extension in this browser is older than the one published with this dashboard. */
+/** On the Settings page, once the extension in this browser is older than the one published with this dashboard. */
 export function ExtensionUpdate() {
   const version = useExtensionVersion();
-  const [state, setState] = useState<State>(() => (canUpdateFolder() ? 'idle' : 'by-hand'));
+  const [state, setState] = useState<State>(firstState);
   const [error, setError] = useState<string | null>(null);
   const old = version !== null && isOlder(version, __EXTENSION_VERSION__);
 
   const wasOld = useRef(false);
   useEffect(() => {
-    if (wasOld.current && version && !old) toast.success(`Extension updated to ${version}`);
+    if (wasOld.current && version && !old) {
+      toast.success(`Extension updated to ${version}`);
+      setState(firstState); // for the next version
+    }
     wasOld.current = old;
   }, [version, old]);
   useEffect(() => {
@@ -47,7 +52,7 @@ export function ExtensionUpdate() {
     setError(null);
     try {
       if (!(await updateFolder())) return setState('idle');
-      setState(restartExtension() ? 'restarting' : 'reload');
+      setState(askExtension('restart') ? 'restarting' : 'reload');
     } catch (err) {
       setError(err instanceof UpdateError ? err.message : 'Could not replace the files. Try again, or update by hand.');
       setState('idle');
@@ -78,7 +83,7 @@ export function ExtensionUpdate() {
       </div>
       {state === 'idle' && (
         <p className="text-muted-foreground">
-          Chrome may ask for the folder you loaded the extension from. To find it, open chrome://extensions and click Details on the Stagepin card.
+          Chrome may ask for the folder you loaded the extension from. To find it, open <ExtensionsPageLink /> and click Details on the Stagepin card.
         </p>
       )}
       {error && <ErrorText>{error}</ErrorText>}
