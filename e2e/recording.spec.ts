@@ -8,7 +8,8 @@ import { commentMode, commentsButton, createReviewLink, DASHBOARD, DEV_EMAIL, jo
 
 test.use({
   channel: 'chromium',
-  launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--auto-accept-this-tab-capture'] },
+  // Not --use-fake-ui-for-media-stream: it would share a black screen instead of this tab.
+  launchOptions: { args: ['--use-fake-device-for-media-stream', '--auto-accept-this-tab-capture'] },
 });
 test.describe.configure({ mode: 'serial' });
 
@@ -44,7 +45,7 @@ test.beforeAll(async ({ browser }) => {
     const { projects } = (await res.json()) as { projects: { id: string; publicKey: string }[] };
     return projects.find((p) => p.publicKey === 'proj_dev0000000000001')!.id;
   });
-  guest = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  guest = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['microphone'] });
   page = await guest.newPage();
   await page.goto(link);
   await joinAsGuest(page, 'Olena', 'recording-olena@client.com');
@@ -117,7 +118,17 @@ test('a guest records over two pages, and the comment is where they began', asyn
   await bar().getByRole('button', { name: 'Done' }).click();
   await expect(card()).toBeVisible();
   await expect(card().getByText('Uploaded')).toBeVisible({ timeout: 15_000 });
-  expect(await card().locator('video').evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(600);
+  // The preview starts at the beginning, and the light page is in the picture.
+  const video = card().locator('video');
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime === 0 && !v.seeking && v.duration > 3 && v.duration < 20)).toBe(true);
+  const { width, light } = await video.evaluate((v: HTMLVideoElement) => {
+    const ctx = Object.assign(document.createElement('canvas'), { width: 100, height: 60 }).getContext('2d')!;
+    ctx.drawImage(v, 0, 0, 100, 60);
+    const { data } = ctx.getImageData(0, 0, 100, 60);
+    return { width: v.videoWidth, light: data.filter((x, i) => i % 4 === 0 && x > 200).length / 6000 };
+  });
+  expect(width).toBeGreaterThan(600);
+  expect(light).toBeGreaterThan(0.5);
   expect(await withoutHand(page)).toEqual([]);
   await shot(page, 'review-card');
 
@@ -140,8 +151,8 @@ test('a guest records over two pages, and the comment is where they began', asyn
   await expect(page.locator('iframe[name="stagepin-recording"]')).toHaveCount(0);
   await expect(page).toHaveURL(`${STAGING}/plain/`);
   await expect(thread().getByText('Preparing the video')).toBeVisible();
-  const video = [...vimeo.videos.values()].at(-1)!;
-  expect(video.received).toBe(video.size);
+  const kept = [...vimeo.videos.values()].at(-1)!;
+  expect(kept.received).toBe(kept.size);
   await shot(page, 'thread-preparing');
 });
 

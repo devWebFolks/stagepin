@@ -28,6 +28,7 @@ export type Recorder = {
 };
 
 const COUNT_MS = 800;
+const SETTLE_MS = 250;
 const UNDO_MS = 8000;
 const TIP_MS = 5000;
 /** From here on the time says how much is left. */
@@ -210,9 +211,10 @@ async function start(next: RecordContext) {
   if (track.readyState === 'ended') return cancel();
   say(null);
   window.addEventListener('keydown', onKey, true);
-  for (let left = 3; left > 0 && !canceled; left--) {
+  for (let left = 3; left >= 0 && !canceled; left--) {
     set({ phase: 'count', left, cancel });
-    await wait(COUNT_MS);
+    // With nothing left to count, the shared picture still has to catch up, or the video opens with the number.
+    await wait(left > 0 ? COUNT_MS : SETTLE_MS);
   }
   window.removeEventListener('keydown', onKey, true);
   if (canceled) return;
@@ -220,8 +222,6 @@ async function start(next: RecordContext) {
     before.take.trail.close();
     forget(before.take);
   }
-  set({ phase: 'off' }); // the number is out of the picture before the first frame
-  ctx.app.style.display = 'none';
   try {
     set({ phase: 'live', live: record(stream, mic) });
   } catch (err) {
@@ -332,7 +332,7 @@ function draw() {
   render(
     <>
       <style>{CSS}</style>
-      {state.phase === 'count' && (
+      {state.phase === 'count' && state.left > 0 && (
         <div class="rec-count" role="status">
           <b>{state.left}</b>
         </div>
@@ -396,10 +396,7 @@ function Bar({ live }: { live: Live }) {
 /** Browsers write a recording without its length; going to the far end makes them find it. */
 function findLength(video: HTMLVideoElement) {
   if (video.duration !== Infinity) return;
-  video.ontimeupdate = () => {
-    video.ontimeupdate = null;
-    video.currentTime = 0;
-  };
+  video.addEventListener('seeked', () => (video.currentTime = 0), { once: true });
   video.currentTime = 1e7;
 }
 
