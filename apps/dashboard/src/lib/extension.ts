@@ -3,7 +3,7 @@ import { BRAND } from '@stagepin/shared/brand';
 import { BASE } from '../router';
 
 /** Built and published together with the dashboard (.github/workflows/pages.yml). */
-export const EXTENSION_ZIP = `${BASE}/${BRAND.slug}-extension.zip`;
+export const EXTENSION_ZIP = `${BASE}/${BRAND.name}-extension.zip`;
 
 /** Chrome does not open its own pages from a link on a site. The extension can, see askExtension. */
 export const EXTENSIONS_PAGE = 'chrome://extensions';

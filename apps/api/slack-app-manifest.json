@@ -1,11 +1,11 @@
 {
   "display_information": {
-    "name": "Stagepin",
+    "name": "bitmorepop",
     "description": "New website comments, right in your Slack channel",
     "background_color": "#1F5FE0"
   },
   "features": {
-    "bot_user": { "display_name": "Stagepin", "always_online": false }
+    "bot_user": { "display_name": "bitmorepop", "always_online": false }
   },
   "oauth_config": {
     "redirect_urls": ["https://stagepin.olexlebid.de/slack/callback"],

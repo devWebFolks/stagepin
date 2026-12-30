@@ -253,7 +253,7 @@ async function boot(projectKey: string | undefined, invited: boolean = __EXTENSI
   // made before that, and asks for the button.
   const code = stripParam(BRAND.slug);
   // "Continue as <name>" only for a member who has signed in on this site in this browser
-  // before; anyone else (a fresh or private window) sees "Sign in to Stagepin".
+  // before; anyone else (a fresh or private window) sees the "Sign in" button.
   widget.knownMember = loadKnownMember();
 
   watchNavigation(() => {

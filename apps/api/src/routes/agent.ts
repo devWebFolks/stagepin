@@ -98,7 +98,7 @@ const MODERN = '2026-07-28';
 const LEGACY = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
 const META = 'io.modelcontextprotocol';
-const SERVER = { name: BRAND.slug, title: BRAND.name, version: '1.0.0' };
+const SERVER = { name: BRAND.name, title: BRAND.name, version: '1.0.0' };
 const CAPABILITIES = { tools: {} };
 const INSTRUCTIONS = `Feedback that reviewers left on a website with ${BRAND.name}. Call list_open_comments, work through the comments in the site's code, and report what you did.`;
 

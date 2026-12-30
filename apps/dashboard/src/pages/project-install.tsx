@@ -315,7 +315,7 @@ function InstallSteps({ project, onChange }: ProjectProps) {
           <Step n={1} state={hasAddress ? 'done' : 'current'} title="Add the URL address" description={hostsText(project)}>
             <HostsField project={project} onChange={onChange} />
           </Step>
-          <Step n={2} state={hasAddress ? 'current' : 'next'} title="Add Stagepin to the site" description={viaExtension ? EXTENSION_TEXT : INSTALL_TEXT}>
+          <Step n={2} state={hasAddress ? 'current' : 'next'} title="Add bitmorepop to the site" description={viaExtension ? EXTENSION_TEXT : INSTALL_TEXT}>
             {free ? (
               <InstallCode project={project} onChange={onChange} />
             ) : (

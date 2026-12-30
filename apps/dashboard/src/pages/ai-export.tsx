@@ -102,7 +102,7 @@ export function CopyForAi({ project, rows }: Props) {
  */
 function serverName(project: ProjectDTO) {
   const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 20).replace(/^-+|-+$/g, '');
-  return `${BRAND.slug}-${slug(project.name) || slug(project.id)}`;
+  return `${BRAND.name}-${slug(project.name) || slug(project.id)}`;
 }
 
 function Code({ text, name }: { text: string; name: string }) {

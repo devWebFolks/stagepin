@@ -1,3 +1,4 @@
+import { BRAND } from '@stagepin/shared/brand';
 import type { FileDTO } from '@stagepin/shared/attachments';
 import { contextBadge, screenKind } from '@stagepin/shared/context';
 import { isWebUrl } from '@stagepin/shared/links';
@@ -86,7 +87,7 @@ const filePath = (id: string, file: FileDTO) => `${id}/${file.path}`;
 function attachments(c: CommentDTO | CommentReplyDTO, links: Links): string[] {
   const images = Array.from({ length: c.imageCount ?? 0 }, (_, n) => ({ name: `Image ${n + 1}`, path: imagePath(c.id, n) }));
   const files = (c.files ?? []).map((file) => ({ name: code(file.name), path: filePath(c.id, file) }));
-  return [...images, ...files].map(({ name, path }) => `- Attached: ${name}, ${links.get(path) ?? 'open it in Stagepin'}`);
+  return [...images, ...files].map(({ name, path }) => `- Attached: ${name}, ${links.get(path) ?? `open it in ${BRAND.name}`}`);
 }
 
 function comment(c: CommentDTO, links: Links): string {

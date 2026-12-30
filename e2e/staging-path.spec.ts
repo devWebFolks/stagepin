@@ -63,7 +63,7 @@ test('a host with a path keeps the widget to that path and the pages under it', 
   await other.goto('/spa/?stagepin=signin');
   await other.waitForLoadState('networkidle');
   await expect(widgetRoot(other)).toHaveCount(0);
-  await expect(other.getByRole('button', { name: /Sign in to Stagepin|Continue as/ })).toHaveCount(0);
+  await expect(other.getByRole('button', { name: /Sign in to bitmorepop|Continue as/ })).toHaveCount(0);
 
   // Back to the whole host for the specs that follow.
   await changeHost(page, 'localhost/plain', 'localhost');

@@ -1,3 +1,4 @@
+import { BRAND } from '@stagepin/shared/brand';
 import { Hono } from 'hono';
 import { ATTACHMENTS_MAX_BYTES } from '@stagepin/shared/attachments';
 import {
@@ -293,7 +294,7 @@ widgetRoutes.get('/team', async (c) => {
 // an invite would turn a copied token into lasting access. Widgets cached from before still ask.
 widgetRoutes.post('/team/invites', async (c) => {
   await teamMember(c);
-  throw new ApiFailure('forbidden', 'To invite people, open this site in Stagepin and choose Share.');
+  throw new ApiFailure('forbidden', `To invite people, open this site in ${BRAND.name} and choose Share.`);
 });
 
 widgetRoutes.get('/comments', async (c) => {

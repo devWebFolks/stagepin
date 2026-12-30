@@ -140,7 +140,7 @@ export async function revokeReviewLink(context: BrowserContext, url: string): Pr
 export async function widgetSignIn(page: Page, path = '/plain/'): Promise<void> {
   await page.goto(`${path}?stagepin=signin`);
   const popup = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Sign in to Stagepin' }).click();
+  await page.getByRole('button', { name: 'Sign in to bitmorepop' }).click();
   await (await popup).waitForEvent('close');
   await expect(modeSwitch(page)).toBeVisible();
 }

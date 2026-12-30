@@ -18,7 +18,7 @@ const firstState = (): State => (canUpdateFolder() ? 'idle' : 'by-hand');
 const Reload = () => (
   <>
     <span>
-      Open Chrome’s extensions and click <RotateCwIcon className="mx-0.5 inline size-4 align-text-bottom" aria-hidden="true" /> <Name>Reload</Name> on the Stagepin card.
+      Open Chrome’s extensions and click <RotateCwIcon className="mx-0.5 inline size-4 align-text-bottom" aria-hidden="true" /> <Name>Reload</Name> on the bitmorepop card.
     </span>
     <ExtensionsPage />
   </>
@@ -83,7 +83,7 @@ export function ExtensionUpdate() {
       </div>
       {state === 'idle' && (
         <p className="text-muted-foreground">
-          Chrome may ask for the folder you loaded the extension from. To find it, open <ExtensionsPageLink /> and click Details on the Stagepin card.
+          Chrome may ask for the folder you loaded the extension from. To find it, open <ExtensionsPageLink /> and click Details on the bitmorepop card.
         </p>
       )}
       {error && <ErrorText>{error}</ErrorText>}

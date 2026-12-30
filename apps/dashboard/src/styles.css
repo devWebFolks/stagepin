@@ -95,7 +95,7 @@
     /* The same gradient with its light end held back, so that white text on it keeps 4.5:1. */
     --brand-fill: linear-gradient(67.6deg, #1f5fe0 10%, #2d72ea 88%, #438ff9 120%);
     /* The yellow of the logo: something new to look at. */
-    --spark: #f8cd46;
+    --spark: #ffd449;
     --sidebar: oklch(0.987 0.003 262);
     --sidebar-foreground: oklch(0.36 0.025 262);
     --sidebar-primary: #1f5fe0;

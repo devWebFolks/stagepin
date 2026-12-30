@@ -15,7 +15,7 @@ export type SiteCounts = { openComments: number; unread: number };
 type Sites = {
   /** Null until the first answer. Archived sites are in here too. */
   sites: ProjectDTO[] | null;
-  /** This Stagepin can take a site as an archive. */
+  /** This installation can take a site as an archive. */
   hosting: boolean;
   /** The person's own sites are on the Free plan. */
   free: boolean;

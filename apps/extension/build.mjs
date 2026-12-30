@@ -64,12 +64,12 @@ const dashboardPattern = `${dashboard.protocol}//${dashboard.hostname}${dashboar
 const icons = Object.fromEntries([16, 32, 48, 128].map((size) => [size, `icons/${size}.png`]));
 const manifest = {
   manifest_version: 3,
-  name: 'Stagepin',
+  name: 'bitmorepop',
   description: 'Pin comments to any site, without adding a script to it.',
   version,
   minimum_chrome_version: '120',
   icons,
-  action: { default_popup: 'popup.html', default_icon: icons, default_title: 'Stagepin' },
+  action: { default_popup: 'popup.html', default_icon: icons, default_title: 'bitmorepop' },
   background: { service_worker: 'background.js' },
   // activeTab: the address of the tab the icon was clicked on. Other tabs stay unknown.
   permissions: ['activeTab', 'scripting', 'storage'],
@@ -80,4 +80,4 @@ const manifest = {
   content_scripts: [{ matches: [dashboardPattern], js: ['dashboard.js'], run_at: 'document_idle' }],
 };
 writeFileSync(`${outdir}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
-console.log(`Stagepin extension ${version} in ${outdir}`);
+console.log(`bitmorepop extension ${version} in ${outdir}`);

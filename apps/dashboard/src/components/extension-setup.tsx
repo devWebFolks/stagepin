@@ -92,7 +92,7 @@ export function ExtensionSetup({ site, onChange, quiet = false }: Props) {
           <Item n={2}>
             <span>
               Click <PuzzleIcon className="mx-0.5 inline size-4 align-text-bottom" aria-hidden="true" /> <Name>Extensions</Name> in Chrome’s toolbar, then{' '}
-              <Name>Stagepin</Name>.
+              <Name>bitmorepop</Name>.
             </span>
           </Item>
           <Item n={3}>

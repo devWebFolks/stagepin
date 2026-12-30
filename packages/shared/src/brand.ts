@@ -1,7 +1,11 @@
-// Single source of truth for the product name. A rename should only touch this file
-// and the env-driven domains.
+// Single source of truth for the product name.
 export const BRAND = {
-  name: 'Stagepin',
+  name: 'bitmorepop',
+  /**
+   * The first name of the product. It stays: it is in links people already have (?stagepin=,
+   * #stagepin-12), in what browsers keep (sessions, drafts), and in the talk between the widget,
+   * the extension and the dashboard, which are not updated at the same moment.
+   */
   slug: 'stagepin',
 } as const;
 
@@ -18,5 +22,5 @@ export const CLIENT_BRAND = {
 export const LEGAL = {
   operator: 'WebFolks',
   contact: 'hi@webfolks.io',
-  updated: '29 December 2026',
+  updated: '30 December 2026',
 } as const;

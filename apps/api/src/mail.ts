@@ -10,7 +10,8 @@ type Mail = { to: string[]; subject: string; text: string; html?: string; brand?
  */
 async function viaResend(env: Env, { brand, replyTo, ...mail }: Mail): Promise<void> {
   if (!env.RESEND_API_KEY) throw new Error('RESEND_API_KEY is not configured');
-  const from = brand ? env.EMAIL_FROM.replace(/^[^<]*(?=<)/, `${brand} `) : env.EMAIL_FROM;
+  // EMAIL_FROM gives the address; the name in front of it is always the brand's.
+  const from = env.EMAIL_FROM.replace(/^[^<]*(?=<)/, `${brand ?? BRAND.name} `);
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },

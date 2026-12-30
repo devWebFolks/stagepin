@@ -28,7 +28,7 @@ describe('email HTML', () => {
     const mail = mentionMail({ projectName: 'Acme', authorName: 'Ann', body: 'Look', number: 3 }, { page: 'https://a.example/#x', dashboard: null });
     const html = textToHtml({ dashboardUrl, brand: 'WebFolks', ...mail });
     expect(html).toContain('>WebFolks</td>');
-    expect(html).not.toMatch(/Stagepin<|apple-touch-icon/);
+    expect(html).not.toMatch(/bitmorepop<|apple-touch-icon/);
     expect(html).toContain('You get this email because Ann mentioned you.</td>');
   });
 });

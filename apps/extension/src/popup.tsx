@@ -180,7 +180,7 @@ function Popup() {
       <header>
         <span class="logo">
           <img src="icons/48.png" alt="" />
-          {BRAND.name}
+          <img class="name" src="wordmark.svg" alt={BRAND.name} />
         </span>
         {view && view.kind !== 'signed-out' && (
           <button

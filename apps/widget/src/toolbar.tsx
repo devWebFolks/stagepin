@@ -110,7 +110,7 @@ export function Toolbar(props: Props) {
         ) : (
           <>
             <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">
-              <rect x="1.7" y="1.7" width="10.6" height="10.6" rx="1.6" transform="rotate(45 7 7)" fill="#f8cd46" />
+              <path d="M5.66 3.77L6.59 0.31A0.42 0.42 0 0 1 7.41 0.31L8.34 3.77L11.44 1.98A0.42 0.42 0 0 1 12.02 2.56L10.23 5.66L13.69 6.59A0.42 0.42 0 0 1 13.69 7.41L10.23 8.34L12.02 11.44A0.42 0.42 0 0 1 11.44 12.02L8.34 10.23L7.41 13.69A0.42 0.42 0 0 1 6.59 13.69L5.66 10.23L2.56 12.02A0.42 0.42 0 0 1 1.98 11.44L3.77 8.34L0.31 7.41A0.42 0.42 0 0 1 0.31 6.59L3.77 5.66L1.98 2.56A0.42 0.42 0 0 1 2.56 1.98Z" fill="#ffd449" />
             </svg>
             <span>Turn on comments</span>
             {props.unread && <i class="new-dot" />}

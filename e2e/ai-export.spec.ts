@@ -102,7 +102,7 @@ test('an agent signs in through the browser, reads the comments and marks one as
     return dialog.getByRole('tabpanel', { name: agent });
   };
   const command = async (agent: string) => (await (await panel(agent)).getByTestId('agent-command').textContent())!;
-  const name = 'stagepin-plain-fixture';
+  const name = 'bitmorepop-plain-fixture';
   const url = /(\S+) && claude mcp get/.exec(await command('Claude Code'))![1]!;
   expect(url).toMatch(new RegExp(`^${API}/v1/mcp/[0-9a-f-]{36}$`));
   expect(await command('Claude Code')).toBe(`claude mcp add --transport http ${name} ${url} && claude mcp get ${name} && claude mcp login ${name}`);

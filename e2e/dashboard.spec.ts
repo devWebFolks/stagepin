@@ -332,7 +332,7 @@ test('a new site can go without code: the popup explains how to add the extensio
 
   const setup = page.getByRole('dialog', { name: 'Turn on the extension' });
   await expect(setup.getByText('Step 2 of 2')).toBeVisible();
-  await expect(setup.getByRole('link', { name: 'Download extension' })).toHaveAttribute('href', /stagepin-extension\.zip$/);
+  await expect(setup.getByRole('link', { name: 'Download extension' })).toHaveAttribute('href', /bitmorepop-extension\.zip$/);
   await expect(setup.getByText('chrome://extensions')).toBeVisible();
   expect(await withoutHand(page)).toEqual([]);
   await shot('site-extension-add');
@@ -362,7 +362,7 @@ test('an old extension is offered an update, the newest one is not', async () =>
   await expect(update).toContainText('You have 0.2.9.');
   expect(await withoutHand(page)).toEqual([]);
   await update.getByRole('button', { name: 'Update by hand' }).click();
-  await expect(update.getByRole('link', { name: 'Download update' })).toHaveAttribute('href', /stagepin-extension\.zip$/);
+  await expect(update.getByRole('link', { name: 'Download update' })).toHaveAttribute('href', /bitmorepop-extension\.zip$/);
   await shot('extension-update');
   await page.setViewportSize({ width: 320, height: 900 });
   await noSidewaysScroll();

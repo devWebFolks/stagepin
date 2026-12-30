@@ -24,7 +24,7 @@ async function publishZip(context: BrowserContext) {
     files[relative(BUILT, path).split(sep).join('/')] = new Uint8Array(readFileSync(path));
   }
   const body = Buffer.from(zipSync(files));
-  await context.route('**/stagepin-extension.zip', (route) => route.fulfill({ body, contentType: 'application/zip' }));
+  await context.route('**/bitmorepop-extension.zip', (route) => route.fulfill({ body, contentType: 'application/zip' }));
 }
 const update = (page: Page) => page.getByRole('region', { name: 'Update the extension' });
 const button = (page: Page) => update(page).getByRole('button', { name: 'Update', exact: true });
@@ -94,7 +94,7 @@ test('without the picker the steps by hand are there at once', async ({ context,
   await page.addInitScript(() => void delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker);
   await page.goto(`${DASHBOARD}/settings`);
   await page.evaluate(() => void (document.documentElement.dataset.stagepinExtension = '0.3.0'));
-  await expect(update(page).getByRole('link', { name: 'Download update' })).toHaveAttribute('href', /stagepin-extension\.zip$/);
+  await expect(update(page).getByRole('link', { name: 'Download update' })).toHaveAttribute('href', /bitmorepop-extension\.zip$/);
   await expect(button(page)).toHaveCount(0);
 });
 

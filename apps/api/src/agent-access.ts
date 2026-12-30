@@ -119,7 +119,7 @@ export async function registerAgent(env: Env, input: unknown) {
   const uris = parsed.data.redirect_uris.filter((uri) => redirectTarget(uri)).slice(0, 5);
   if (uris.length === 0) throw new OAuthError('invalid_redirect_uri', 'Use a redirect to this computer (http://localhost or http://127.0.0.1)');
   // Letters, digits and simple punctuation: the name stands in a question people answer. Some agents
-  // add what they call this server, as in "Claude Code (stagepin-acme)".
+  // add what they call this server, as in "Claude Code (bitmorepop-acme)".
   const name = (parsed.data.client_name ?? '').replace(/\s*\([^)]*\)\s*$/, '').replace(/[^\p{L}\p{N} ().,_-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'An AI agent';
   const iat = Math.floor(Date.now() / 1000);
   const clientId = await signJwt({ kind: 'agent', name, uris, iat, exp: iat + 10 * 365 * 24 * 60 * 60 }, env.JWT_SECRET);

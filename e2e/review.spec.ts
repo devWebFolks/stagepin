@@ -144,7 +144,7 @@ test('a guest gives a name and an email, then comments; the pin survives reload 
   // The client sees the agency's brand, not the product's.
   const logo = join.getByRole('img', { name: 'WebFolks' });
   await expect.poll(() => logo.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
-  await expect(join).not.toContainText('Stagepin');
+  await expect(join).not.toContainText('bitmorepop');
   await page.keyboard.press('Escape');
   await expect(join).toHaveCount(0);
   await expect(modeSwitch(page)).toHaveAttribute('aria-checked', 'false');
@@ -240,7 +240,7 @@ test('a member signs in to the widget through the dashboard popup', async () => 
   const page = await member.newPage();
   await page.goto('/plain/?stagepin=signin');
   const popupPromise = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Sign in to Stagepin' }).click();
+  await page.getByRole('button', { name: 'Sign in to bitmorepop' }).click();
   const popup = await popupPromise;
   expect(popup.url()).toContain(`${DASHBOARD}/widget-auth`);
   await popup.waitForEvent('close');
@@ -267,7 +267,7 @@ test('a member sets a profile; the site greets them by name and shows their avat
   // Forget everything the widget stored, like a fresh or private window.
   await site.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('stagepin:')).forEach((k) => localStorage.removeItem(k)));
   await site.goto('/plain/?stagepin=signin');
-  const signIn = site.getByRole('button', { name: 'Sign in to Stagepin' });
+  const signIn = site.getByRole('button', { name: 'Sign in to bitmorepop' });
   await expect(signIn).toBeVisible();
   await expect(site.getByRole('toolbar', { name: 'Review' })).toHaveCount(0);
   let popupPromise = site.waitForEvent('popup');
@@ -364,7 +364,7 @@ test('on a host that is not a staging host the script changes nothing on the pag
   await page.waitForLoadState('networkidle');
 
   await expect(widgetRoot(page)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Sign in to Stagepin' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign in to bitmorepop' })).toHaveCount(0);
   // The only thing sent is the boot check, and the API never opens CORS for this host,
   // so the browser blocks it and the script stops there.
   expect([...apiPaths]).toEqual(['/v1/widget/boot']);

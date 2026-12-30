@@ -113,7 +113,7 @@ describe('mentions', () => {
     expect(mail.subject).toBe('Eve Bcc: x mentioned you in A B');
     expect(mail.text).toContain('comment #4');
     expect(mail.text).toContain('…');
-    expect(mail.text).not.toContain('Open in Stagepin');
+    expect(mail.text).not.toContain('Open in bitmorepop');
     // Without the text, for an email nobody has confirmed.
     const bare = mentionMail({ projectName: 'A', authorName: 'Eve', body: null, number: 4 }, { page: 'https://site.example/', dashboard: null });
     expect(bare.text).toContain('Eve mentioned you in comment #4.\n\nOpen it on the page:');

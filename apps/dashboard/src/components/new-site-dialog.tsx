@@ -166,7 +166,7 @@ function AboutStep({ archive, onArchive, onCreated }: ArchiveProps & { onCreated
         )}
       </div>
       <fieldset className="flex flex-col gap-3">
-        <legend className="mb-3 text-sm font-medium">How to add Stagepin to the site</legend>
+        <legend className="mb-3 text-sm font-medium">How to add bitmorepop to the site</legend>
         <RadioGroup value={method} onValueChange={(v) => setMethod(v as Method)} className="gap-2">
           {METHODS.map((m) => {
             // The other ways are part of Unlimited.

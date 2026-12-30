@@ -64,7 +64,10 @@ cpSync(join(root, 'apps/dashboard/dist'), site, { recursive: true });
 for (const name of ['review.js', 'review-capture.js', 'review-heic.js', 'review-share.js']) {
   cpSync(join(root, 'apps/widget/dist', name), join(site, name));
 }
-writeFileSync(join(site, 'stagepin-extension.zip'), zipSync(filesIn(join(root, 'apps/extension/dist')), { level: 9 }));
+const extension = zipSync(filesIn(join(root, 'apps/extension/dist')), { level: 9 });
+writeFileSync(join(site, 'bitmorepop-extension.zip'), extension);
+// Dashboards still open from before the rename ask for the old name.
+writeFileSync(join(site, 'stagepin-extension.zip'), extension);
 
 if (moved) {
   // GitHub Pages cannot answer with a redirect, so the page itself moves on. Links in mails,
@@ -78,7 +81,7 @@ if (moved) {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
-    <title>Stagepin</title>
+    <title>bitmorepop</title>
     <script>
       // Everything after the old base path is the same on the new address.
       var base = ${JSON.stringify(oldBase.replace(/\/$/, ''))};
@@ -90,7 +93,7 @@ if (moved) {
     </script>
   </head>
   <body>
-    <p>Stagepin has moved to <a href="${dashboardUrl}">${dashboardUrl}</a>.</p>
+    <p>bitmorepop has moved to <a href="${dashboardUrl}">${dashboardUrl}</a>.</p>
   </body>
 </html>
 `,

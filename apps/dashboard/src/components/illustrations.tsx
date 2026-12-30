@@ -2,6 +2,8 @@
 // shading on the right side, and the colours of the logo for what matters in the picture.
 
 const PIN = 'M0 36A36 36 0 1 1 36 72H6a6 6 0 0 1-6-6Z';
+/** The star of the logo, for the middle of the pin. */
+const STAR = 'M32.56 27.69L34.44 19.25A1.6 1.6 0 0 1 37.56 19.25L39.44 27.69L46.74 23.05A1.6 1.6 0 0 1 48.95 25.26L44.31 32.56L52.75 34.44A1.6 1.6 0 0 1 52.75 37.56L44.31 39.44L48.95 46.74A1.6 1.6 0 0 1 46.74 48.95L39.44 44.31L37.56 52.75A1.6 1.6 0 0 1 34.44 52.75L32.56 44.31L25.26 48.95A1.6 1.6 0 0 1 23.05 46.74L27.69 39.44L19.25 37.56A1.6 1.6 0 0 1 19.25 34.44L27.69 32.56L23.05 25.26A1.6 1.6 0 0 1 25.26 23.05Z';
 const SPARKLE = 'c1.5 6 3 7.5 9 9c-6 1.5-7.5 3-9 9c-1.5-6-3-7.5-9-9c6-1.5 7.5-3 9-9z';
 const CURSOR = 'M173 115l34 12.5-14.5 7-7 14.5z';
 
@@ -16,7 +18,7 @@ function BrandGradient({ id }: { id: string }) {
   );
 }
 
-/** A website in a browser window with a Stagepin pin on it. */
+/** A website in a browser window with a pin on it. */
 export function WebsiteWithPin({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 240 184" fill="none" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
@@ -36,7 +38,7 @@ export function WebsiteWithPin({ className }: { className?: string }) {
       <g transform="translate(138 12)">
         <path d={PIN} strokeWidth="14" className="stroke-card" />
         <path d={PIN} fill="url(#website-pin)" className="stroke-foreground" />
-        <rect x="25" y="25" width="22" height="22" rx="3" transform="rotate(45 36 36)" strokeWidth="4" className="fill-spark stroke-foreground" />
+        <path d={STAR} strokeWidth="3.5" className="fill-spark stroke-foreground" />
         <path d="M12 30A25 25 0 0 1 24 14" strokeWidth="4" className="stroke-card" />
       </g>
       <path d={CURSOR} strokeWidth="14" className="stroke-card" />

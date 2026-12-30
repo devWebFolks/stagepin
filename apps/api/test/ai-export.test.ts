@@ -130,7 +130,7 @@ describe('an agent that signs in', () => {
     const { body } = await ask('request', owner, request);
     expect(body).toMatchObject({ agent: 'Claude b Code b', site: 'AI\n# site', host: null });
     // Claude Code adds what the person calls this server.
-    expect((await ask('request', owner, await agentRequest(project.id, 'Claude Code (stagepin-site)'))).body.agent).toBe('Claude Code');
+    expect((await ask('request', owner, await agentRequest(project.id, 'Claude Code (bitmorepop-site)'))).body.agent).toBe('Claude Code');
     const cancel = new URL(body.cancelUrl);
     expect(Object.fromEntries(cancel.searchParams)).toEqual({ error: 'access_denied', state: 'their state', iss: `${BASE}/v1/mcp/${project.id}` });
 
@@ -205,7 +205,7 @@ describe('MCP', () => {
   it('answers older clients, which shake hands first', async () => {
     const old = { key, modern: false };
     const hello = await mcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'old', version: '1' } }, old);
-    expect(hello.body.result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'stagepin' } });
+    expect(hello.body.result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'bitmorepop' } });
     expect(await mcp('notifications/initialized', {}, { ...old, id: null })).toEqual({ status: 202, body: null });
     expect((await mcp('tools/list', {}, { ...old, headers: { 'MCP-Protocol-Version': '2025-06-18' } })).body.result.tools).toHaveLength(2);
   });

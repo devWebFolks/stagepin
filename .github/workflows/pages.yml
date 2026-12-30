@@ -1,4 +1,4 @@
-# Keeps the old address on GitHub Pages alive; Stagepin itself is on Vercel (vercel.json).
+# Keeps the old address on GitHub Pages alive; the product itself is on Vercel (vercel.json).
 # Pages still serves review.js to the sites that load it from here, and its pages send
 # people to the new address. Needs the repository variable STAGEPIN_API_URL (the Supabase
 # function URL).

@@ -37,7 +37,7 @@ test('without a connection people stay signed in and can try again', async ({ co
   const session = await dashboardSession(context);
   await page.route(`${API}/v1/auth/me*`, (route) => route.abort());
   await page.goto(`${DASHBOARD}/billing`);
-  await expect(page.getByRole('heading', { name: 'Stagepin did not open' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'bitmorepop did not open' })).toBeVisible();
   await page.unroute(`${API}/v1/auth/me*`);
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('heading', { name: 'Plan', exact: true })).toBeVisible();

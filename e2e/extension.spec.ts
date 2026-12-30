@@ -67,13 +67,13 @@ test('knows the sites of whoever signs in to the dashboard, and turns comments o
   await expect(view.getByRole('heading', { name: 'Plain fixture' })).toBeVisible();
   await click(view, 'Turn on comments');
   // No reload: the widget starts on the page that is open.
-  await expect(page.getByRole('button', { name: 'Sign in to Stagepin' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in to bitmorepop' })).toBeVisible();
   await dashboard.close();
 });
 
 test('signs in and comments in spite of the policy of the page, with a screenshot', async () => {
   const auth = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Sign in to Stagepin' }).click();
+  await page.getByRole('button', { name: 'Sign in to bitmorepop' }).click();
   await (await auth).waitForEvent('close');
   await expect(modeSwitch(page)).toBeVisible();
 
@@ -128,7 +128,7 @@ test('stays away from a page that has the head script', async () => {
   const other = await context.newPage();
   await other.goto(`${STAGING}/plain/`);
   const view = await popup(other);
-  await expect(view.getByRole('heading', { name: 'Stagepin is already here' })).toBeVisible();
+  await expect(view.getByRole('heading', { name: 'bitmorepop is already here' })).toBeVisible();
   await view.close();
   await expect(widgetRoot(other)).toHaveCount(1); // the session of this site is shared with the script
   await other.close();

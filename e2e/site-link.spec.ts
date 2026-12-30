@@ -99,7 +99,7 @@ test('a teammate who is not signed in is asked to sign in, and comes back ready 
 
 test('a code that no longer works leaves the button to sign in', async ({ page }) => {
   await page.goto(`/plain/?stagepin=${'x'.repeat(43)}`);
-  await expect(page.getByRole('button', { name: 'Sign in to Stagepin' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in to bitmorepop' })).toBeVisible();
   expect(page.url()).toBe(`${STAGING}/plain/`);
 });
 
@@ -107,7 +107,7 @@ test('a link that was turned off says so, under the agency name', async ({ page 
   await revokeReviewLink(member, direct);
   await page.goto(link);
   await expect(page.getByRole('heading', { name: 'This link no longer works' })).toBeVisible();
-  await expect(page.locator('body')).not.toContainText('Stagepin');
+  await expect(page.locator('body')).not.toContainText('bitmorepop');
   await shot(page, 'link-gone');
   await page.goto(`${STAGING}/plain/`);
   await expect(widgetRoot(page)).toHaveCount(0);

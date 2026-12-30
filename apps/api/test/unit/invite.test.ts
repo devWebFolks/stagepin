@@ -17,7 +17,7 @@ async function makeEnv(): Promise<Env> {
     DB: createDb(pgliteExecutor(pg)),
     ENVIRONMENT: 'production',
     RESEND_API_KEY: 'test',
-    EMAIL_FROM: 'Stagepin <a@example.com>',
+    EMAIL_FROM: 'bitmorepop <a@example.com>',
     DASHBOARD_URL: 'https://dash.example/app/',
     JWT_SECRET: 'x'.repeat(40),
   } as unknown as Env;

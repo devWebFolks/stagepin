@@ -4,7 +4,7 @@ import { DASHBOARD, DEV_EMAIL, loginCodeFor, PROJECT_KEY, signInDashboard, STAGI
 // One page for signing in and up: an email, then the six-digit code from the email.
 test('a new account signs in with the emailed code', async ({ page }) => {
   await page.goto(`${DASHBOARD}/sign-up`);
-  await expect(page.getByRole('heading', { name: 'Sign in to Stagepin' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in to bitmorepop' })).toBeVisible();
   // The local API has a (fake) Google client and the test password configured.
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign in with it instead.' })).toBeVisible();
@@ -47,8 +47,8 @@ test('terms and privacy open from the sign-in page and need no account', async (
   await page.goBack();
   await page.getByRole('link', { name: 'Privacy policy' }).click();
   await expect(page.getByRole('heading', { name: 'Privacy policy', level: 1 })).toBeVisible();
-  await page.getByRole('link', { name: 'Back to Stagepin' }).click();
-  await expect(page.getByRole('heading', { name: 'Sign in to Stagepin' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back to bitmorepop' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in to bitmorepop' })).toBeVisible();
 });
 
 test('an unknown address shows Page not found inside the app', async ({ browser }) => {
@@ -71,8 +71,8 @@ test('the widget popup tells an account without access what to do, and can switc
   const [popup] = await Promise.all([page.waitForEvent('popup'), page.evaluate((u) => window.open(u, 'auth'), url)]);
   await expect(popup.getByRole('heading', { name: 'No access to this site' })).toBeVisible();
   await expect(popup.getByText('outsider@example.com')).toBeVisible();
-  await expect(popup).toHaveTitle('Stagepin');
+  await expect(popup).toHaveTitle('bitmorepop');
   await popup.getByRole('button', { name: 'Use another account' }).click();
-  await expect(popup.getByRole('heading', { name: 'Sign in to Stagepin' })).toBeVisible();
+  await expect(popup.getByRole('heading', { name: 'Sign in to bitmorepop' })).toBeVisible();
   await context.close();
 });

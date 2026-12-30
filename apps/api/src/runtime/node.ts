@@ -51,7 +51,7 @@ const env: Env = {
   PLAN_EMAIL: process.env.PLAN_EMAIL,
   JWT_SECRET: process.env.JWT_SECRET ?? 'dev-secret-dev-secret-dev-secret-0123456789',
   RESEND_API_KEY: process.env.RESEND_API_KEY ?? '',
-  EMAIL_FROM: 'Stagepin <login@example.com>',
+  EMAIL_FROM: 'bitmorepop <login@example.com>',
   CRON_SECRET: process.env.CRON_SECRET ?? 'dev-cron-secret',
   NOTICES_PER_DAY: Number(process.env.NOTICES_PER_DAY) || undefined,
   TEST_LOGIN_EMAIL: process.env.TEST_LOGIN_EMAIL,

@@ -1,3 +1,4 @@
+import { BRAND } from '@stagepin/shared/brand';
 import {
   ArchiveIcon,
   ArrowLeftIcon,
@@ -71,7 +72,7 @@ function HomeLink() {
   return (
     <AppLink
       to="/projects"
-      aria-label="Stagepin, all sites"
+      aria-label={`${BRAND.name}, all sites`}
       className="flex rounded-md text-base text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50 group-data-[collapsible=icon]:[&_span>span]:hidden"
       onClick={() => setOpenMobile(false)}
     >

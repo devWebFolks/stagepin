@@ -47,7 +47,9 @@ const forget = () => store('readwrite', (s) => s.delete(STORE)).catch(() => unde
 async function holdsExtension(folder: Folder): Promise<boolean> {
   try {
     const file = await (await folder.getFileHandle('manifest.json')).getFile();
-    return (JSON.parse(await file.text()) as { name?: string }).name === BRAND.name;
+    const name = (JSON.parse(await file.text()) as { name?: string }).name;
+    // The extension was called Stagepin before 0.4.0. Those copies must find their way here too.
+    return name === BRAND.name || name === 'Stagepin';
   } catch {
     return false;
   }

@@ -92,7 +92,7 @@ export function DrawnPage() {
       </g>
       <rect x="176" y="66" width="92" height="74" rx="8" className="fill-accent" />
       <rect x="52" y="127" width="44" height="15" rx="7.5" className="fill-primary/25" />
-      <image href={`${import.meta.env.BASE_URL}brand/stagepin.svg`} x="208" y="82" width="30" height="30" />
+      <image href={`${import.meta.env.BASE_URL}brand/bitmorepop.svg`} x="208" y="82" width="30" height="30" />
     </svg>
   );
 }

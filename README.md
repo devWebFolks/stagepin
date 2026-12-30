@@ -1,4 +1,6 @@
-# Stagepin
+# bitmorepop
+
+Called Stagepin until 30 December 2026. The repository, the packages, the `STAGEPIN_*` settings, the address and the `stagepin` in links keep the first name.
 
 Embeddable review widget: comments pinned to real HTML elements on a staging site.
 The full MVP spec is in `Stagepin — MVP spec for Claude Code.md`. Work proceeds milestone by milestone (spec section 9).
@@ -17,7 +19,7 @@ The full MVP spec is in `Stagepin — MVP spec for Claude Code.md`. Work proceed
 - M3 adds: candidate-search fallback in anchor resolution, detached and hidden states, `fixtures/webflow-cms` (switches `?order=`, `?remove=work`, `?redesign=1` stand in for a CMS republish), `fixtures/spa` with single-page navigation, focus traps in the panel and composer, mobile tap polish, a budget check for globals and host CSS, and the one-click screenshot spike (`docs/spike-one-click-screenshot.md`, flag `STAGEPIN_SCREENSHOT_SPIKE=1`).
 - `apps/widget` — `review.js` (Preact, closed Shadow DOM, ~19 KB gzip): renders nothing and calls no API without a session or one of our links; `?review=` → guest session; name prompt on the first comment; `?stagepin=signin` or `__stagepin.signIn()` → dashboard popup for members.
 - `apps/dashboard` — React + Vite: sign-in, projects, setup (hosts, snippet, install check), review links, `/widget-auth` popup.
-- `apps/extension` — Chrome extension (Manifest V3): runs the same widget on a site without the head script, for the team. Holds its own copy of the widget, built with `__EXTENSION__` on; takes the list of sites from the signed-in dashboard; asks Chrome for access to one site at a time. Load `apps/extension/dist` at `chrome://extensions` with Developer mode on; the dashboard also serves it as `stagepin-extension.zip`.
+- `apps/extension` — Chrome extension (Manifest V3): runs the same widget on a site without the head script, for the team. Holds its own copy of the widget, built with `__EXTENSION__` on; takes the list of sites from the signed-in dashboard; asks Chrome for access to one site at a time. Load `apps/extension/dist` at `chrome://extensions` with Developer mode on; the dashboard also serves it as `bitmorepop-extension.zip`.
 - `fixtures/plain`, `e2e/` (Playwright), `apps/api/test` (black-box authorization tests).
 
 ## Hosting

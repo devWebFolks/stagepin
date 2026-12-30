@@ -43,7 +43,7 @@ export type Env = {
   /** Test-only overrides of Google's endpoints (a fake Google in the API tests). */
   GOOGLE_AUTH_URL?: string;
   GOOGLE_TOKEN_URL?: string;
-  /** The Stagepin Slack app ("Connect Slack"). Both must be set, otherwise people paste a webhook. */
+  /** The product's Slack app ("Connect Slack"). Both must be set, otherwise people paste a webhook. */
   SLACK_CLIENT_ID?: string;
   /** Kept only in Supabase secrets, never in the repo. */
   SLACK_CLIENT_SECRET?: string;
