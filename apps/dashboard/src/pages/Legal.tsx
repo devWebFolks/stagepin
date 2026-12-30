@@ -110,10 +110,13 @@ export function PrivacyPage() {
         <li>Supabase: the database, the API and the storage of all files, uploaded sites included.</li>
         <li>Resend: delivery of our emails.</li>
         <li>Google: sign-in, only if you choose Continue with Google.</li>
+        <li>
+          Google Drive: screen and voice recordings left in comments, only if the site's owner connects their Drive. We see only the files {BRAND.name} has made there, use them only to show the recordings, and anyone who has a recording's link can watch it.
+        </li>
+        <li>Groq: the voice of a recording, to write down what was said. We do not keep the sound itself.</li>
         <li>Vercel: hosting of this dashboard, of the review script and of the sites uploaded to {BRAND.name}.</li>
         <li>GitHub Pages: our old address, which sends you to this one and still gives the review script to sites that load it from there.</li>
         <li>Slack: new comments with their author's name, and the email too for a guest, only if the site's team connects a channel.</li>
-        <li>Vimeo: screen and voice recordings left in comments, with their transcripts. They are kept in the Vimeo account of the site's owner, and only if they connect one.</li>
       </ul>
       <h2>How long we keep it</h2>
       <p>

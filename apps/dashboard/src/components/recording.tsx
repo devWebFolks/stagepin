@@ -29,7 +29,7 @@ export function Recording({ video }: { video: VideoDTO }) {
           ) : (
             <>
               <Loader2Icon className="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-              Vimeo is preparing the video, {clock(seconds)}
+              Preparing the video, {clock(seconds)}
             </>
           )}
         </div>

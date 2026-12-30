@@ -81,7 +81,7 @@ const shareOptions = {
   outfile: join(dirname(options.outfile), 'review-share.js'),
 };
 
-// Records the screen and plays recordings. Loaded in Comment mode where the team has connected Vimeo.
+// Records the screen and plays recordings. Loaded in Comment mode where the team has connected an account for videos.
 /** @type {esbuild.BuildOptions} */
 const recordOptions = {
   ...options,

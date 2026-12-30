@@ -34,10 +34,14 @@ export type VideoDTO = {
 /** 72 as "1:12". */
 export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
-/** The player started at a phrase; it plays at once, as the click asked for it. */
+/** The player started at a phrase. Vimeo's plays at once, as the click asked for it; Google Drive's only opens there. */
 export function playerAt(player: string, at?: number): string {
   if (at === undefined) return player;
   const url = new URL(player);
+  if (url.pathname.endsWith('/preview')) {
+    url.searchParams.set('t', String(Math.floor(at)));
+    return url.href;
+  }
   url.searchParams.set('autoplay', '1');
   url.hash = `t=${Math.floor(at)}s`;
   return url.href;

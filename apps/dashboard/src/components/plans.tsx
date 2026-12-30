@@ -45,7 +45,7 @@ const UNLIMITED_POINTS = [
   'Unlimited files and screenshots',
   'Chrome extension, no code on the site',
   'Sites uploaded as a .zip, hosted by us',
-  'Screen recordings, kept in your Vimeo',
+  'Screen recordings, kept in your Google Drive',
   'Everything in Free',
 ];
 

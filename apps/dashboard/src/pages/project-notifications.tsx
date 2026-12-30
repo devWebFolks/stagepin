@@ -1,13 +1,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { CircleCheckIcon, Loader2Icon, MailIcon, SendIcon, UnplugIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ProjectDTO, ProjectNotificationsResponse, AuthorizeResponse, SlackChannelDTO, VideoAccountDTO } from '@stagepin/shared/schemas';
+import type { ProjectDTO, ProjectNotificationsResponse, AuthorizeResponse, SlackChannelDTO } from '@stagepin/shared/schemas';
 import { api, load } from '../api';
-import { navigate } from '../router';
 import { ErrorText } from '@/components/page';
-import { REQUEST_PATH } from '@/components/plans';
 import { SlackIcon } from '@/components/slack-icon';
-import { VimeoIcon } from '@/components/vimeo-icon';
 import { AsanaIcon, JiraIcon, TrelloIcon } from '@/components/tracker-icons';
 import {
   AlertDialog,
@@ -34,13 +31,10 @@ import { rememberSite } from './OAuthCallback';
 const SLACK_APPS_URL = 'https://api.slack.com/apps';
 
 /** Services as rows of one list, with a line between them. */
-const ROWS = 'divide-y *:py-4 *:first:pt-0 *:last:pb-0';
+export const ROWS = 'divide-y *:py-4 *:first:pt-0 *:last:pb-0';
 
-/**
- * Services this site works with: where alerts about new comments go, and where screen recordings
- * are kept. Slack works, email is announced and joins later.
- */
-export function NotificationsCards({ project }: { project: ProjectDTO }) {
+/** Where alerts about new comments go. Slack works, email is announced and joins later. */
+export function NotificationsCard({ project }: { project: ProjectDTO }) {
   const path = `/projects/${project.id}/notifications`;
   const [state, setState] = useKept<ProjectNotificationsResponse>(path);
   const [error, setError] = useState<string | null>(null);
@@ -56,156 +50,29 @@ export function NotificationsCards({ project }: { project: ProjectDTO }) {
   }, [path]);
 
   return (
-    <>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>New comments</h2>
-          </CardTitle>
-          <CardDescription>Find out about new comments and replies on this site without opening it.</CardDescription>
-        </CardHeader>
-        <CardContent className={ROWS}>
-          {error && <ErrorText>{error}</ErrorText>}
-          {!state && !error && <Skeleton className="h-14 w-full" />}
-          {state && <SlackRow project={project} state={state} onChange={setState} />}
-          {/* Needs a bigger mail plan. The hourly summary to the owner does go out today. */}
-          <SoonRow icon={<MailIcon className="size-4 text-muted-foreground" />} title="Email notifications">
-            New comments and replies in the inbox of everyone on the team. For now, only the site's owner gets a summary of
-            comments left through a link.
-          </SoonRow>
-        </CardContent>
-      </Card>
-      {/* Without our app's keys on the server there is nothing to connect. */}
-      {state?.vimeo?.available && (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2>Screen recordings</h2>
-            </CardTitle>
-            <CardDescription>Comments can have a recording of the screen and voice, kept in your Vimeo account.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <VimeoRow project={project} vimeo={state.vimeo} onChange={setState} />
-          </CardContent>
-        </Card>
-      )}
-    </>
-  );
-}
-
-type VimeoRowProps = { project: ProjectDTO; vimeo: VideoAccountDTO; onChange: (s: ProjectNotificationsResponse) => void };
-
-/** One account for all sites of an owner, so only the owner connects it. */
-function VimeoRow({ project, vimeo, onChange }: VimeoRowProps) {
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState<'connect' | 'disconnect' | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const base = `/projects/${project.id}/notifications/vimeo`;
-  const isOwner = project.role === 'owner';
-  // Part of Unlimited, by the plan of the site's owner.
-  const locked = project.plan === 'free' && !vimeo.connected;
-  useBackButton(() => setBusy(null));
-
-  const connect = async () => {
-    setBusy('connect');
-    setError(null);
-    try {
-      const { url } = await api<AuthorizeResponse>('POST', `${base}/authorize`);
-      rememberSite('vimeo', project.id);
-      // The button stays busy while the browser leaves the page.
-      location.assign(url);
-    } catch (err) {
-      setError(errorText(err, 'Could not open Vimeo'));
-      setBusy(null);
-    }
-  };
-
-  const disconnect = async () => {
-    setConfirming(false);
-    setBusy('disconnect');
-    setError(null);
-    try {
-      onChange(await api<ProjectNotificationsResponse>('DELETE', base));
-      toast.success('Vimeo disconnected');
-    } catch (err) {
-      setError(errorText(err, 'Could not disconnect Vimeo'));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex size-9 items-center justify-center rounded-md bg-muted" aria-hidden="true">
-          <VimeoIcon className="size-4" />
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <div className="flex items-center gap-2 font-medium">
-            Vimeo
-            {vimeo.connected && (
-              <Badge variant="outline">
-                <CircleCheckIcon data-icon="inline-start" className="text-success" />
-                Connected
-              </Badge>
-            )}
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {locked ? (
-              'Part of the Unlimited plan.'
-            ) : vimeo.connected ? (
-              <span title={vimeo.connectedAt ? `Connected ${formatDateTime(vimeo.connectedAt)}` : undefined}>Videos go to {vimeo.account}</span>
-            ) : isOwner ? (
-              'Connect once for all your sites.'
-            ) : (
-              "The site's owner can connect it."
-            )}
-          </p>
-        </div>
-        {isOwner &&
-          (locked ? (
-            <Button variant="outline" onClick={() => navigate(REQUEST_PATH)}>
-              Request access
-            </Button>
-          ) : vimeo.connected ? (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" size="sm" disabled={busy !== null} onClick={connect}>
-                {busy === 'connect' && <Loader2Icon data-icon="inline-start" className="animate-spin" />}
-                Change account
-              </Button>
-              <Button variant="ghost" size="sm" disabled={busy !== null} onClick={() => setConfirming(true)}>
-                <UnplugIcon data-icon="inline-start" />
-                Disconnect
-              </Button>
-            </div>
-          ) : (
-            <Button variant="outline" disabled={busy !== null} onClick={connect}>
-              {busy === 'connect' && <Loader2Icon data-icon="inline-start" className="animate-spin" />}
-              Connect Vimeo
-            </Button>
-          ))}
-      </div>
-      {error && <ErrorText>{error}</ErrorText>}
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Disconnect Vimeo?</AlertDialogTitle>
-            <AlertDialogDescription>Nobody can record on any of your sites until you connect again. Videos already made stay in Vimeo and keep playing.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={disconnect}>
-              Disconnect
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>New comments</h2>
+        </CardTitle>
+        <CardDescription>Find out about new comments and replies on this site without opening it.</CardDescription>
+      </CardHeader>
+      <CardContent className={ROWS}>
+        {error && <ErrorText>{error}</ErrorText>}
+        {!state && !error && <Skeleton className="h-14 w-full" />}
+        {state && <SlackRow project={project} state={state} onChange={setState} />}
+        {/* Needs a bigger mail plan. The hourly summary to the owner does go out today. */}
+        <SoonRow icon={<MailIcon className="size-4 text-muted-foreground" />} title="Email notifications">
+          New comments and replies in the inbox of everyone on the team. For now, only the site's owner gets a summary of
+          comments left through a link.
+        </SoonRow>
+      </CardContent>
+    </Card>
   );
 }
 
 /** Coming back from a service with the browser's Back button can restore the page as it was left. */
-function useBackButton(onBack: () => void) {
+export function useBackButton(onBack: () => void) {
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => e.persisted && onBack();
     window.addEventListener('pageshow', onShow);
@@ -216,7 +83,7 @@ function useBackButton(onBack: () => void) {
 type SoonRowProps = { icon: ReactNode; title: string; children: ReactNode };
 
 /** A service that is announced but does not work yet: nothing to click. */
-function SoonRow({ icon, title, children }: SoonRowProps) {
+export function SoonRow({ icon, title, children }: SoonRowProps) {
   return (
     <div className="flex items-center gap-3">
       <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted" aria-hidden="true">

@@ -175,7 +175,7 @@ function App() {
 
   // Back from a service's consent screen, with the answer in the address.
   if (path === '/slack/callback') return <OAuthCallback service="slack" />;
-  if (path === '/vimeo/callback') return <OAuthCallback service="vimeo" />;
+  if (path === '/drive/callback') return <OAuthCallback service="drive" />;
 
   const signOut = async () => {
     await api('POST', '/auth/logout').catch(() => {});

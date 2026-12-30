@@ -4,7 +4,8 @@ import { toast } from 'sonner';
 import { ARCHIVE_KEPT_DAYS, AUTO_ARCHIVE_DAYS, type ProjectDTO, type ProjectResponse } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { HostedSite, HostsField, hostsText, InstallCode } from './project-install';
-import { NotificationsCards, TrackersCard } from './project-notifications';
+import { NotificationsCard, TrackersCard } from './project-notifications';
+import { RecordingsCard } from './project-recordings';
 import { EXTENSION_TEXT, ExtensionSetup } from '@/components/extension-setup';
 import { INSTALL_TEXT } from '@/components/install-code';
 import { ErrorText } from '@/components/page';
@@ -77,7 +78,7 @@ export function InstallSection({ project, onChange }: SectionProps) {
 export function NotificationsSection({ project }: { project: ProjectDTO }) {
   return (
     <div className="flex max-w-3xl flex-col gap-4">
-      <NotificationsCards project={project} />
+      <NotificationsCard project={project} />
       <TrackersCard />
     </div>
   );
@@ -88,6 +89,7 @@ export function Settings({ project, onChange }: SectionProps) {
     <div className="flex max-w-3xl flex-col gap-4">
       <NameCard project={project} onChange={onChange} />
       <ScreenshotsCard project={project} onChange={onChange} />
+      <RecordingsCard project={project} />
       {project.role === 'owner' && <ArchiveCard project={project} onChange={onChange} />}
     </div>
   );

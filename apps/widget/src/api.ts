@@ -141,7 +141,8 @@ export class WidgetApi {
   }
 
   /** For the team's part of the Share dialog, which is a bundle of its own. */
-  ask = <T>(method: string, path: string, body?: unknown): Promise<T> => this.request(method, this.withKey(path), body);
+  ask = <T>(method: string, path: string, body?: unknown): Promise<T> =>
+    body instanceof Blob ? this.send(method, this.withKey(path), body, body.type).then((res) => res.json()) : this.request(method, this.withKey(path), body);
 
   private withKey(path: string): string {
     return `${path}?${new URLSearchParams({ projectKey: this.projectKey }).toString()}`;

@@ -2,18 +2,39 @@ import { useEffect, useRef } from 'react';
 import { Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { BRAND } from '@stagepin/shared/brand';
-import type { ProjectNotificationsResponse } from '@stagepin/shared/schemas';
+import type { ProjectNotificationsResponse, VideoAccountDTO } from '@stagepin/shared/schemas';
 import { api } from '../api';
 import { navigate } from '../router';
 import { errorText } from '@/lib/errors';
 import { keep } from '@/lib/kept';
 
-export type Service = 'slack' | 'vimeo';
-
-const SERVICES: Record<Service, { name: string; done: (state: ProjectNotificationsResponse) => string }> = {
-  slack: { name: 'Slack', done: ({ slack }) => `Slack connected. We said hello in ${slack.channel ?? 'the channel'}.` },
-  vimeo: { name: 'Vimeo', done: () => 'Vimeo connected. Comments on your sites can now have screen recordings.' },
+type Connection<T> = {
+  name: string;
+  /** Under the site: what the API keeps the connection in, where it takes the code, and the section to go back to. */
+  state: string;
+  oauth: string;
+  section: string;
+  done: (state: T) => string;
 };
+const connection = <T,>(of: Connection<T>) => of as Connection<unknown>;
+
+const SERVICES = {
+  slack: connection<ProjectNotificationsResponse>({
+    name: 'Slack',
+    state: 'notifications',
+    oauth: 'notifications/slack/oauth',
+    section: 'notifications',
+    done: ({ slack }) => `Slack connected. We said hello in ${slack.channel ?? 'the channel'}.`,
+  }),
+  drive: connection<VideoAccountDTO>({
+    name: 'Google Drive',
+    state: 'recordings',
+    oauth: 'recordings/drive/oauth',
+    section: 'settings',
+    done: () => 'Google Drive connected. Comments on your sites can now have screen recordings.',
+  }),
+};
+export type Service = keyof typeof SERVICES;
 
 /** The site being connected. The service returns to one fixed address, in the same tab it left from. */
 const siteKey = (service: Service) => `${BRAND.slug}:${service}-site`;
@@ -25,7 +46,7 @@ export function rememberSite(service: Service, projectId: string) {
 /** A service sends people here after they allow or cancel. Finishes and returns to the site. */
 export function OAuthCallback({ service }: { service: Service }) {
   const started = useRef(false);
-  const { name, done } = SERVICES[service];
+  const { name, state: kept, oauth, section, done } = SERVICES[service];
 
   useEffect(() => {
     // The code works once, and React runs effects twice in development.
@@ -38,13 +59,13 @@ export function OAuthCallback({ service }: { service: Service }) {
     sessionStorage.removeItem(siteKey(service));
     if (!site) return navigate('/', true);
 
-    const back = () => navigate(`/projects/${site}/notifications`, true);
+    const back = () => navigate(`/projects/${site}/${section}`, true);
     // Cancelled on the service's screen: nothing to report.
     if (!code || !state) return back();
-    api<ProjectNotificationsResponse>('POST', `/projects/${site}/notifications/${service}/oauth`, { code, state })
-      .then((state) => {
-        keep(`/projects/${site}/notifications`, state);
-        toast.success(done(state));
+    api<unknown>('POST', `/projects/${site}/${oauth}`, { code, state })
+      .then((next) => {
+        keep(`/projects/${site}/${kept}`, next);
+        toast.success(done(next));
       })
       .catch((err) => toast.error(errorText(err, `Could not connect ${name}. Try again.`), { duration: 10_000 }))
       .finally(back);

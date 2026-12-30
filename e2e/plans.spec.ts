@@ -53,11 +53,11 @@ test('a site on Free is added with the code only', async () => {
   await expect(page.getByRole('heading', { name: 'Code snippet' })).toBeVisible();
   await expect(page.getByText('Chrome extension')).toHaveCount(0);
 
-  // Vimeo is not connected on Free: the row leads to the request instead.
-  await page.getByRole('link', { name: 'Notifications' }).click();
+  // Nowhere to keep recordings on Free: the row leads to the request instead.
+  await page.getByRole('link', { name: 'Settings' }).last().click();
   await expect(page.getByText('Part of the Unlimited plan.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Connect Vimeo' })).toHaveCount(0);
-  await shot('free-vimeo');
+  await expect(page.getByRole('button', { name: 'Connect Google Drive' })).toHaveCount(0);
+  await shot('free-drive');
   await page.getByRole('button', { name: 'Request access' }).click();
   await expect(page.getByRole('dialog', { name: 'Request Unlimited' })).toBeVisible();
   await expect(page).toHaveURL(`${DASHBOARD}/plan`);
@@ -146,8 +146,8 @@ test('on Unlimited everything is open', async () => {
   await expect(page.getByText('First is back in Sites')).toBeVisible();
   await nav().getByRole('link', { name: 'Sites' }).click();
   await page.getByRole('article', { name: 'First' }).getByRole('link').first().click();
-  await page.getByRole('link', { name: 'Notifications' }).click();
-  await expect(page.getByRole('button', { name: 'Connect Vimeo' })).toBeVisible();
+  await page.getByRole('link', { name: 'Settings' }).last().click();
+  await expect(page.getByRole('button', { name: 'Connect Google Drive' })).toBeVisible();
   await page.getByRole('link', { name: 'All sites', exact: true }).click();
   await newSite();
   const dialog = page.getByRole('dialog', { name: 'Add a site' });

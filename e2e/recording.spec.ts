@@ -1,10 +1,11 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { FakeDrive } from './fake-drive';
 import { FakeVimeo } from './fake-vimeo';
 import { commentMode, commentsButton, createReviewLink, DASHBOARD, DEV_EMAIL, joinAsGuest, modeSwitch, signInDashboard, STAGING, withoutHand } from './helpers';
 
-// Screen recordings from start to end: the owner connects Vimeo in the dashboard, a guest
+// Screen recordings from start to end: the owner connects Google Drive in the dashboard, a guest
 // records over two pages, and the video with its words is in the thread and in the dashboard.
-// The browser shares the tab and gives a microphone by itself; Vimeo is a fake on port 8797.
+// The browser shares the tab and gives a microphone by itself; Google and Groq are a fake on port 8796.
 
 test.use({
   channel: 'chromium',
@@ -13,7 +14,11 @@ test.use({
 });
 test.describe.configure({ mode: 'serial' });
 
-const vimeo = new FakeVimeo();
+const drive = new FakeDrive();
+const SAID = [
+  { start: 1, end: 3, text: ' This button is hard to notice.', no_speech_prob: 0.01 },
+  { start: 4.5, end: 6, text: ' And the prices are too close.', no_speech_prob: 0.01 },
+];
 let owner: BrowserContext;
 let guest: BrowserContext;
 let dashboard: Page;
@@ -34,7 +39,7 @@ const startRecording = async () => {
 };
 
 test.beforeAll(async ({ browser }) => {
-  await vimeo.start();
+  await drive.start();
   owner = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await signInDashboard(owner, DEV_EMAIL);
   dashboard = await owner.newPage();
@@ -53,31 +58,36 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => {
   await owner.close();
   await guest.close();
-  await vimeo.stop();
+  await drive.stop();
 });
 
-test('without an account there is no Record button; the owner connects Vimeo next to Slack', async () => {
+test('without an account there is no Record button; the owner connects Google Drive in Settings', async () => {
   await expect(page.getByRole('button', { name: 'Responsive', exact: true })).toBeVisible();
   await expect(record()).toHaveCount(0);
 
-  await dashboard.goto(`${DASHBOARD}/projects/${site}/notifications`);
+  const settings = `${DASHBOARD}/projects/${site}/settings`;
+  const connect = dashboard.getByRole('button', { name: 'Connect Google Drive' });
+  await dashboard.goto(settings);
   await expect(dashboard.getByRole('heading', { name: 'Screen recordings' })).toBeVisible();
-  await shot(dashboard, 'vimeo-off');
-  await dashboard.getByRole('button', { name: 'Connect Vimeo' }).click();
+  await expect(dashboard.getByText('Videos go to your Vimeo account.')).toBeVisible();
+  await expect(dashboard.getByRole('button', { name: /Vimeo/ })).toHaveCount(0);
+  await shot(dashboard, 'drive-off');
+  await connect.click();
   await dashboard.getByRole('link', { name: 'Cancel' }).click();
-  await expect(dashboard).toHaveURL(`${DASHBOARD}/projects/${site}/notifications`);
+  await expect(dashboard).toHaveURL(settings);
 
-  // An account where everyone could watch the videos is refused, and the reason is on screen.
-  vimeo.onlyPublic = true;
-  await dashboard.getByRole('button', { name: 'Connect Vimeo' }).click();
+  // An account that cannot show the videos to reviewers is refused, and the reason is on screen.
+  drive.noSharing = true;
+  await connect.click();
   await dashboard.getByRole('link', { name: 'Allow' }).click();
-  await expect(dashboard.getByText('cannot keep videos private')).toBeVisible();
-  vimeo.onlyPublic = false;
+  await expect(dashboard.getByText('cannot share files by link')).toBeVisible();
+  drive.noSharing = false;
 
-  await dashboard.getByRole('button', { name: 'Connect Vimeo' }).click();
+  await connect.click();
   await dashboard.getByRole('link', { name: 'Allow' }).click();
-  await expect(dashboard.getByText('Videos go to WebFolks Video')).toBeVisible();
-  await shot(dashboard, 'vimeo-on');
+  await expect(dashboard).toHaveURL(settings);
+  await expect(dashboard.getByText('Videos go to videos@webfolks.test')).toBeVisible();
+  await shot(dashboard, 'drive-on');
 });
 
 test('a guest records over two pages, and the comment is where they began', async () => {
@@ -114,7 +124,8 @@ test('a guest records over two pages, and the comment is where they began', asyn
   await page.waitForTimeout(1500);
   await shot(page, 'recording-next-page');
 
-  vimeo.failUploads = 1; // a lost connection, which is tried again
+  drive.segments = SAID;
+  drive.failUploads = 1; // broken off half way, which is tried again
   await bar().getByRole('button', { name: 'Done' }).click();
   await expect(card()).toBeVisible();
   await expect(card().getByText('Uploaded')).toBeVisible({ timeout: 15_000 });
@@ -151,15 +162,17 @@ test('a guest records over two pages, and the comment is where they began', asyn
   await expect(page.locator('iframe[name="stagepin-recording"]')).toHaveCount(0);
   await expect(page).toHaveURL(`${STAGING}/plain/`);
   await expect(thread().getByText('Preparing the video')).toBeVisible();
-  const kept = [...vimeo.videos.values()].at(-1)!;
-  expect(kept.received).toBe(kept.size);
+  const kept = drive.videos.at(-1)!;
+  // All of it, from the first byte of a WebM or MP4 on, although a half was sent twice.
+  expect(kept.bytes.length).toBe(kept.size);
+  expect(kept.bytes.subarray(0, 12).toString('latin1')).toMatch(/^\x1aE\xdf\xa3|ftyp/);
+  expect(drive.sounds).toHaveLength(1);
+  expect(drive.sounds[0]!.type).toMatch(/^audio\/(webm|mp4)$/);
   await shot(page, 'thread-preparing');
 });
 
 test('the player and the words show up in the thread and in the dashboard', async () => {
-  const video = [...vimeo.videos.values()].at(-1)!;
-  video.ready = true;
-  video.words = 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nThis button is hard to notice.\n\n00:00:04.500 --> 00:00:06.000\nAnd the prices are too close.\n';
+  drive.videos.at(-1)!.ready = true;
   // Coming back to the tab asks for news: the first answer starts the check, the next one has the result.
   await page.reload();
   await page.waitForTimeout(500);
@@ -167,9 +180,9 @@ test('the player and the words show up in the thread and in the dashboard', asyn
   await commentsButton(page).click();
   await expect(page.getByText(/^Video 0:0\d$/)).toBeVisible();
   await page.getByRole('button', { name: /^Show comment \d+ on the page/ }).filter({ hasText: 'Video' }).click();
-  await expect(thread().locator('iframe')).toHaveAttribute('src', /\/player\/\d+\?h=abc123$/);
+  await expect(thread().locator('iframe')).toHaveAttribute('src', /\/file\/d\/\w+\/preview$/);
   await thread().getByRole('button', { name: '0:04 And the prices are too close.' }).click();
-  await expect(thread().locator('iframe')).toHaveAttribute('src', /autoplay=1#t=4s$/);
+  await expect(thread().locator('iframe')).toHaveAttribute('src', /\/preview\?t=4$/);
   // Once: under the video, not above it too.
   await expect(thread().getByText('This button is hard to notice.')).toHaveCount(1);
   await shot(page, 'thread-ready');
@@ -179,11 +192,11 @@ test('the player and the words show up in the thread and in the dashboard', asyn
   await dashboard.getByText('This button is hard to notice.').first().click();
   const sheet = dashboard.getByRole('dialog');
   await sheet.getByRole('button', { name: '0:01 This button is hard to notice.' }).click();
-  await expect(sheet.locator('iframe')).toHaveAttribute('src', /autoplay=1#t=1s$/);
+  await expect(sheet.locator('iframe')).toHaveAttribute('src', /\/preview\?t=1$/);
   await shot(dashboard, 'dashboard-sheet');
 });
 
-test('cancel and delete can be undone, and what is thrown away leaves Vimeo', async () => {
+test('cancel and delete can be undone, and what is thrown away leaves the Drive', async () => {
   await startRecording();
   await page.waitForTimeout(1000);
   await bar().getByRole('button', { name: 'Cancel' }).click();
@@ -193,8 +206,8 @@ test('cancel and delete can be undone, and what is thrown away leaves Vimeo', as
   await expect(card().getByText('Uploaded')).toBeVisible({ timeout: 15_000 });
   await card().getByRole('button', { name: 'Delete' }).click();
   await shot(page, 'deleted');
-  const id = [...vimeo.videos.keys()].at(-1)!;
-  await expect.poll(() => vimeo.deleted, { timeout: 15_000 }).toContain(`/videos/${id}`);
+  const { id } = drive.videos.at(-1)!;
+  await expect.poll(() => drive.deleted, { timeout: 15_000 }).toContain(id);
 
   // Esc while it counts down.
   await record().click();
@@ -228,12 +241,42 @@ test('a refused question leaves everything as it was', async () => {
   await expect(modeSwitch(page)).toBeVisible();
 });
 
-test('the owner disconnects Vimeo and Record is gone', async () => {
-  await dashboard.goto(`${DASHBOARD}/projects/${site}/notifications`);
+test('the owner disconnects Google Drive and Record is gone', async () => {
+  await dashboard.goto(`${DASHBOARD}/projects/${site}/settings`);
   await dashboard.getByRole('button', { name: 'Disconnect' }).click();
   await dashboard.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
-  await expect(dashboard.getByText('Vimeo disconnected')).toBeVisible();
+  await expect(dashboard.getByText('Google Drive disconnected')).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Responsive', exact: true })).toBeVisible();
   await expect(record()).toHaveCount(0);
+});
+
+// The dashboard does not offer Vimeo yet, the rest of it is there.
+test('the same recorder uploads to Vimeo', async () => {
+  const vimeo = new FakeVimeo();
+  await vimeo.start();
+  try {
+    await dashboard.evaluate(async (id) => {
+      const call = async (path: string, body?: unknown) => {
+        const headers = { Authorization: `Bearer ${localStorage.getItem('stagepin:dashboard-session')}`, 'Content-Type': 'application/json' };
+        const res = await fetch(`http://localhost:8787/v1/projects/${id}/recordings${path}`, { method: body === undefined ? 'DELETE' : 'POST', headers, body: body === undefined ? null : JSON.stringify(body) });
+        return res.json();
+      };
+      const { url } = await call('/vimeo/authorize', {});
+      await call('/vimeo/oauth', { code: 'good', state: new URL(url).searchParams.get('state') });
+    }, site);
+    await page.reload();
+    await commentMode(page);
+    vimeo.failUploads = 1;
+    await startRecording();
+    await page.waitForTimeout(1000);
+    await bar().getByRole('button', { name: 'Done' }).click();
+    await expect(card().getByText('Uploaded')).toBeVisible({ timeout: 15_000 });
+    const kept = [...vimeo.videos.values()].at(-1)!;
+    expect(kept.received).toBe(kept.size);
+    await card().getByRole('button', { name: 'Delete' }).click();
+    await expect.poll(() => vimeo.deleted, { timeout: 15_000 }).toContain(`/videos/${kept.id}`);
+  } finally {
+    await vimeo.stop();
+  }
 });

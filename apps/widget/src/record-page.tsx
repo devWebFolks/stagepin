@@ -34,10 +34,10 @@ const TIP_MS = 5000;
 /** From here on the time says how much is left. */
 const LAST_SECONDS = 30;
 
-// Vimeo takes both. avc3 allows the picture to change its size when the window does.
+// Google Drive and Vimeo take both. avc3 allows the picture to change its size when the window does.
 const TYPES = ['video/mp4;codecs=avc3.640028,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm', 'video/mp4'];
 
-type Take = { blob: Blob; url: string; seconds: number; voice: boolean; trail: Trail; context: Promise<Context | undefined>; note: string; upload?: Upload };
+type Take = { blob: Blob; url: string; seconds: number; voice: Blob | null; trail: Trail; context: Promise<Context | undefined>; note: string; upload?: Upload };
 type Live = { stream: MediaStream; mic: MediaStream | null; paused: boolean; level: number; time: () => number; toggle: () => void; end: () => Promise<Take> };
 type State =
   | { phase: 'off' }
@@ -101,6 +101,23 @@ function meter(mic: MediaStream): { read: () => number; close: () => void } {
   };
 }
 
+/** The voice alone, small enough for the API, which has it written down. Null when the browser cannot do that. */
+function recordVoice(mic: MediaStream): { recorder: MediaRecorder; done: Promise<Blob | null> } | null {
+  try {
+    const recorder = new MediaRecorder(new MediaStream(mic.getAudioTracks()), { audioBitsPerSecond: 24_000 });
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = ({ data }) => data.size > 0 && chunks.push(data);
+    const done = new Promise<Blob | null>((resolve) => {
+      recorder.onstop = () => resolve(chunks.length > 0 ? new Blob(chunks, { type: recorder.mimeType.split(';')[0] || 'audio/webm' }) : null);
+      recorder.onerror = () => resolve(null);
+    });
+    recorder.start(1000);
+    return { recorder, done };
+  } catch {
+    return null;
+  }
+}
+
 function record(stream: MediaStream, mic: MediaStream | null): Live {
   const mimeType = TYPES.find((type) => MediaRecorder.isTypeSupported(type));
   const recorder = new MediaRecorder(new MediaStream([...stream.getVideoTracks(), ...(mic?.getAudioTracks() ?? [])]), {
@@ -122,6 +139,8 @@ function record(stream: MediaStream, mic: MediaStream | null): Live {
   const time = () => banked + (paused ? 0 : (performance.now() - since) / 1000);
   const context = ctx.context();
   recorder.start(1000);
+  const voice = mic && recordVoice(mic);
+  const recorders = [recorder, ...(voice ? [voice.recorder] : [])];
   const trail = new Trail(ctx.host, layer!.frame, () => (paused ? null : time()), () => void finish('That page does not open while recording, so the recording ended there.'));
   let sound: ReturnType<typeof meter> | null = null;
   try {
@@ -139,20 +158,24 @@ function record(stream: MediaStream, mic: MediaStream | null): Live {
       if (paused) since = performance.now();
       else banked = time();
       live.paused = paused = !paused;
-      if (paused) recorder.pause();
-      else recorder.resume();
+      for (const r of recorders) {
+        if (r.state === 'inactive') continue;
+        if (paused) r.pause();
+        else r.resume();
+      }
       draw();
     },
     end: async () => {
       const seconds = Math.min(time(), RECORDING_MAX_SECONDS);
       clearInterval(tick);
       trail.stop();
-      if (recorder.state !== 'inactive') recorder.stop();
+      for (const r of recorders) if (r.state !== 'inactive') r.stop();
       await Promise.race([stopped, wait(3000)]);
+      const spoken = await Promise.race([voice?.done ?? null, wait(1000).then(() => null)]);
       sound?.close();
       silence(stream, mic);
       const blob = new Blob(chunks, { type: recorder.mimeType.split(';')[0] || 'video/webm' });
-      return { blob, url: URL.createObjectURL(blob), seconds, voice: mic !== null, trail, context, note: '' };
+      return { blob, url: URL.createObjectURL(blob), seconds, voice: spoken, trail, context, note: '' };
     },
   };
   const tick = setInterval(() => {
