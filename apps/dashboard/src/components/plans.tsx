@@ -16,7 +16,7 @@ import { errorText } from '@/lib/errors';
 import { formatDay } from '@/lib/format';
 
 /** The Plan page with the request in front. */
-const REQUEST_PATH = '/plan?request';
+export const REQUEST_PATH = '/plan?request';
 
 function Points({ items }: { items: ReactNode[] }) {
   return (
@@ -45,6 +45,7 @@ const UNLIMITED_POINTS = [
   'Unlimited files and screenshots',
   'Chrome extension, no code on the site',
   'Sites uploaded as a .zip, hosted by us',
+  'Screen recordings, kept in your Vimeo',
   'Everything in Free',
 ];
 

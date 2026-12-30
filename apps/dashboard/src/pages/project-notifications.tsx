@@ -3,7 +3,9 @@ import { CircleCheckIcon, Loader2Icon, MailIcon, SendIcon, UnplugIcon } from 'lu
 import { toast } from 'sonner';
 import type { ProjectDTO, ProjectNotificationsResponse, AuthorizeResponse, SlackChannelDTO, VideoAccountDTO } from '@stagepin/shared/schemas';
 import { api, load } from '../api';
+import { navigate } from '../router';
 import { ErrorText } from '@/components/page';
+import { REQUEST_PATH } from '@/components/plans';
 import { SlackIcon } from '@/components/slack-icon';
 import { VimeoIcon } from '@/components/vimeo-icon';
 import { AsanaIcon, JiraIcon, TrelloIcon } from '@/components/tracker-icons';
@@ -100,6 +102,8 @@ function VimeoRow({ project, vimeo, onChange }: VimeoRowProps) {
   const [error, setError] = useState<string | null>(null);
   const base = `/projects/${project.id}/notifications/vimeo`;
   const isOwner = project.role === 'owner';
+  // Part of Unlimited, by the plan of the site's owner.
+  const locked = project.plan === 'free' && !vimeo.connected;
   useBackButton(() => setBusy(null));
 
   const connect = async () => {
@@ -145,9 +149,12 @@ function VimeoRow({ project, vimeo, onChange }: VimeoRowProps) {
                 Connected
               </Badge>
             )}
+            {locked && <Badge variant="secondary">Unlimited</Badge>}
           </div>
           <p className="text-sm text-muted-foreground">
-            {vimeo.connected ? (
+            {locked ? (
+              'Part of the Unlimited plan.'
+            ) : vimeo.connected ? (
               <span title={vimeo.connectedAt ? `Connected ${formatDateTime(vimeo.connectedAt)}` : undefined}>Videos go to {vimeo.account}</span>
             ) : isOwner ? (
               'Connect once for all your sites.'
@@ -157,7 +164,11 @@ function VimeoRow({ project, vimeo, onChange }: VimeoRowProps) {
           </p>
         </div>
         {isOwner &&
-          (vimeo.connected ? (
+          (locked ? (
+            <Button variant="outline" onClick={() => navigate(REQUEST_PATH)}>
+              Request access
+            </Button>
+          ) : vimeo.connected ? (
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" disabled={busy !== null} onClick={connect}>
                 {busy === 'connect' && <Loader2Icon data-icon="inline-start" className="animate-spin" />}

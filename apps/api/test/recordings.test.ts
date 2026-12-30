@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FakeVimeo } from '../../../e2e/fake-vimeo';
 import { phrasesOf } from '../src/vimeo';
-import { anchor, dash, DASHBOARD, signIn, STAGING, widget } from './helpers';
+import { anchor, BASE, dash, DASHBOARD, signIn, STAGING, widget } from './helpers';
 
 // Recordings: connecting the team's Vimeo, a video from upload to comment, its words, and deleting it.
 
@@ -191,6 +191,19 @@ it("puts each team's recordings in that team's own account", async () => {
   expect(videoOf(ours.body.uploadUrl).account).toBe('/users/1');
   // One team's client cannot record on the other team's site.
   expect((await record(client)).status).toBeGreaterThanOrEqual(400);
+});
+
+it('is part of Unlimited: on Free nothing is connected or recorded', async () => {
+  const setPlan = (plan: 'free' | 'unlimited') => fetch(`${BASE}/test/plan`, { method: 'POST', body: JSON.stringify({ email: 'video-owner@example.com', plan }) });
+  const state = new URL((await authorize()).body.url).searchParams.get('state');
+  expect((await setPlan('free')).status).toBe(204);
+  expect((await authorize()).body.error.message).toBe('Screen recordings are part of the Unlimited plan');
+  expect((await dash('POST', `${base()}/oauth`, owner, { code: 'good', state })).status).toBe(400);
+  expect((await boot()).recording).toBe(false);
+  expect((await record(member)).status).toBe(400);
+  // The account itself stays, for when the plan is back.
+  expect((await setPlan('unlimited')).status).toBe(204);
+  expect((await boot()).recording).toBe(true);
 });
 
 it('disconnects: our access is given back and nobody can record', async () => {

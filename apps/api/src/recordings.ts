@@ -4,6 +4,7 @@ import type { Author } from './comments';
 import { decryptText, encryptText, isoIn, nowIso } from './crypto';
 import type { Env, Project } from './env';
 import { ApiFailure } from './errors';
+import { planOf } from './plans';
 import { captions, createVideo, deleteVideo, phrasesOf, revokeVimeo, still, videoState, vimeoEnabled, VimeoRefusal, type VimeoAccount } from './vimeo';
 
 // Recordings in comments: the workspace's video account, the way of a video from the browser to
@@ -55,8 +56,19 @@ export async function removeVideoAccount(env: Env, workspaceId: string): Promise
   if (account) await revokeVimeo(env, account.token);
 }
 
+/** Recordings are part of Unlimited, by the plan of the site's owner. */
+export async function requireRecordingPlan(env: Env, workspaceId: string): Promise<void> {
+  if ((await planOf(env, workspaceId)) === 'free') throw new ApiFailure('validation', 'Screen recordings are part of the Unlimited plan');
+}
+
 export async function canRecord(env: Env, workspaceId: string): Promise<boolean> {
-  return vimeoEnabled(env) && (await accountRow(env, workspaceId)) !== null;
+  if (!vimeoEnabled(env)) return false;
+  const row = await env.DB.prepare(
+    "SELECT 1 AS yes FROM video_accounts a JOIN workspaces w ON w.id = a.workspace_id WHERE a.workspace_id = ? AND w.plan <> 'free'",
+  )
+    .bind(workspaceId)
+    .first<{ yes: number }>();
+  return row !== null;
 }
 
 // ---- from the browser to the comment ----
@@ -80,7 +92,7 @@ export async function startRecording(
   if (recent && (recent.own >= PER_AUTHOR_HOUR || recent.site >= PER_SITE_HOUR)) {
     throw new ApiFailure('rate_limited', 'Too many recordings. Try again in an hour.');
   }
-  const account = vimeoEnabled(env) ? await openAccount(env, project.workspaceId) : null;
+  const account = (await canRecord(env, project.workspaceId)) ? await openAccount(env, project.workspaceId) : null;
   if (!account) throw new ApiFailure('validation', 'Recording is turned off for this site');
   let video;
   try {

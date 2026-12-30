@@ -44,7 +44,7 @@ import { finishUpload, mayUpload, newHostedOrigin, requireUploads, startUpload }
 import { sendSlackTest } from '../slack';
 import { exchangeSlackCode, slackAppEnabled, slackAuthorizeUrl, slackStateMatches } from '../slack-oauth';
 import { imageLinks, imagePart, imagePosition, sendImage, type ImageRef } from '../uploads';
-import { isPending, loadVideoAccount, mayBePending, refreshInBackground, removeVideoAccount, saveVideoAccount } from '../recordings';
+import { isPending, loadVideoAccount, mayBePending, refreshInBackground, removeVideoAccount, requireRecordingPlan, saveVideoAccount } from '../recordings';
 import { exchangeVimeoCode, tryAccount, vimeoAuthorizeUrl, vimeoEnabled, VimeoRefusal, vimeoStateMatches } from '../vimeo';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env, SessionUser } from '../env';
@@ -499,6 +499,7 @@ dashboardRoutes.post('/projects/:id/notifications/vimeo/authorize', async (c) =>
   const user = await session(c);
   const project = await requireOwnerProject(c.env, user, param(c, 'id'));
   if (!vimeoEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Vimeo is not set up yet');
+  await requireRecordingPlan(c.env, user.workspaceId);
   return c.json<AuthorizeResponse>({ url: await vimeoAuthorizeUrl(c.env, { projectId: project.id, userId: user.userId }) });
 });
 
@@ -506,6 +507,7 @@ dashboardRoutes.post('/projects/:id/notifications/vimeo/oauth', async (c) => {
   const user = await session(c);
   const project = await requireOwnerProject(c.env, user, param(c, 'id'));
   if (!vimeoEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Vimeo is not set up yet');
+  await requireRecordingPlan(c.env, user.workspaceId);
   const { code, state } = parse(ConnectOAuthSchema, await readJson(c));
   if (!(await vimeoStateMatches(c.env, state, { projectId: project.id, userId: user.userId }))) {
     throw new ApiFailure('validation', 'This Vimeo connection expired. Try again.');
