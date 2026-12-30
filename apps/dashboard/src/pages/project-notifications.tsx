@@ -149,7 +149,6 @@ function VimeoRow({ project, vimeo, onChange }: VimeoRowProps) {
                 Connected
               </Badge>
             )}
-            {locked && <Badge variant="secondary">Unlimited</Badge>}
           </div>
           <p className="text-sm text-muted-foreground">
             {locked ? (
