@@ -169,6 +169,30 @@ describe('a recording', () => {
   });
 });
 
+it("puts each team's recordings in that team's own account", async () => {
+  // Another team connects its own Vimeo; the first team's stays as it was.
+  const state = new URL((await authorize(stranger, other.id)).body.url).searchParams.get('state');
+  const res = await dash('POST', `${base(other.id)}/oauth`, stranger, { code: 'good-too', state });
+  expect(res.body.vimeo).toMatchObject({ connected: true, account: 'Another Team' });
+  expect((await dash('GET', `/projects/${project.id}/notifications`, owner)).body.vimeo.account).toBe('WebFolks Video');
+
+  // A client of the other team records through that team's link.
+  const link = (await dash('POST', `/projects/${other.id}/review-links`, stranger, { targetUrl: `${STAGING}/`, label: 'x' })).body;
+  const reviewToken = new URL(link.url).searchParams.get('review') ?? new URL(link.url).hash.split('=').pop();
+  const client = (await widget('POST', '/guest/session', undefined, { projectKey: other.publicKey, reviewToken })).body.token;
+  await widget('PATCH', '/guest/me', client, { projectKey: other.publicKey, displayName: 'Taras', email: 'video-taras@client.com' });
+  const theirs = await record(client, { projectKey: other.publicKey });
+  expect(theirs.status).toBe(201);
+  expect(videoOf(theirs.body.uploadUrl).account).toBe('/users/2');
+  const { comment } = (await post(client, { projectKey: other.publicKey, recordingId: theirs.body.id })).body;
+  expect(comment.video.seconds).toBe(42);
+
+  const ours = await record(member);
+  expect(videoOf(ours.body.uploadUrl).account).toBe('/users/1');
+  // One team's client cannot record on the other team's site.
+  expect((await record(client)).status).toBeGreaterThanOrEqual(400);
+});
+
 it('disconnects: our access is given back and nobody can record', async () => {
   expect((await dash('DELETE', base(), stranger)).status).toBe(403);
   const videos = vimeo.videos.size;

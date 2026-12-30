@@ -6,7 +6,13 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 const PORT = 8797;
 const ORIGIN = `http://localhost:${PORT}`;
 
-export type FakeVideo = { id: number; name: string; size: number; received: number; view: string; ready: boolean; words: string | null; stills: number[]; bytes: Buffer };
+/** Two accounts: which one a sign-in ends in goes by the code, and each token opens only its own videos. */
+const ACCOUNTS = [
+  { code: 'good', token: 'vimeo-token', uri: '/users/1', name: 'WebFolks Video' },
+  { code: 'good-too', token: 'vimeo-token-too', uri: '/users/2', name: 'Another Team' },
+];
+
+export type FakeVideo = { id: number; account: string; name: string; size: number; received: number; view: string; ready: boolean; words: string | null; stills: number[]; bytes: Buffer };
 
 export class FakeVimeo {
   videos = new Map<number, FakeVideo>();
@@ -55,8 +61,9 @@ export class FakeVimeo {
     }
     if (url.pathname === '/oauth/access_token') {
       const known = req.headers.authorization === `basic ${Buffer.from('test-vimeo-client:test-vimeo-secret').toString('base64')}`;
-      if (!known || json().code !== 'good') return { status: 400, body: { error: 'invalid_grant' } };
-      return { status: 200, body: { access_token: 'vimeo-token', scope: this.scope, user: { uri: '/users/1', name: 'WebFolks Video' } } };
+      const account = ACCOUNTS.find(({ code }) => code === json().code);
+      if (!known || !account) return { status: 400, body: { error: 'invalid_grant' } };
+      return { status: 200, body: { access_token: account.token, scope: this.scope, user: { uri: account.uri, name: account.name } } };
     }
 
     const upload = /^\/upload\/(\d+)$/.exec(url.pathname);
@@ -80,7 +87,8 @@ export class FakeVimeo {
     const track = /^\/track\/(\d+)$/.exec(url.pathname);
     if (track) return { status: 200, body: this.videos.get(Number(track[1]))?.words ?? '' };
 
-    if (req.headers.authorization !== 'bearer vimeo-token') return { status: 401, body: { error: 'no token' } };
+    const caller = ACCOUNTS.find(({ token }) => req.headers.authorization === `bearer ${token}`);
+    if (!caller) return { status: 401, body: { error: 'no token' } };
     if (url.pathname === '/tokens' && req.method === 'DELETE') {
       this.revoked++;
       return { status: 204 };
@@ -89,12 +97,12 @@ export class FakeVimeo {
       const input = json();
       const id = this.next++;
       const view = this.onlyPublic ? 'anybody' : input.privacy.view;
-      this.videos.set(id, { id, name: input.name, size: Number(input.upload.size), received: 0, view, ready: false, words: null, stills: [], bytes: Buffer.alloc(0) });
+      this.videos.set(id, { id, account: caller.uri, name: input.name, size: Number(input.upload.size), received: 0, view, ready: false, words: null, stills: [], bytes: Buffer.alloc(0) });
       return { status: 201, body: { uri: `/videos/${id}`, privacy: { view }, upload: { upload_link: `${ORIGIN}/upload/${id}` } } };
     }
     const one = /^\/videos\/(\d+)(\/\w+)?$/.exec(url.pathname);
     const video = one && this.videos.get(Number(one[1]));
-    if (!video) return { status: 404, body: { error: 'gone' } };
+    if (!video || video.account !== caller.uri) return { status: 404, body: { error: 'gone' } };
     if (one[2] === '/texttracks') return { status: 200, body: { data: video.words ? [{ link: `${ORIGIN}/track/${video.id}`, active: true }] : [] } };
     if (one[2] === '/pictures') {
       video.stills.push(json().time);
