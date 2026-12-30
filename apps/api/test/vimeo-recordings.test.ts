@@ -3,7 +3,8 @@ import { FakeVimeo } from '../../../e2e/fake-vimeo';
 import { phrasesOf } from '../src/vimeo';
 import { anchor, BASE, dash, DASHBOARD, signIn, STAGING, widget } from './helpers';
 
-// Recordings: connecting the team's Vimeo, a video from upload to comment, its words, and deleting it.
+// Recordings in Vimeo: connecting it, a video from upload to comment, its words, and deleting it.
+// The dashboard does not offer it yet. Google Drive: drive-recordings.test.ts.
 
 const vimeo = new FakeVimeo();
 let owner: string;
@@ -13,7 +14,8 @@ let other: { id: string; publicKey: string };
 let member: string;
 let guest: string;
 
-const base = (id = project.id) => `/projects/${id}/notifications/vimeo`;
+const base = (id = project.id) => `/projects/${id}/recordings/vimeo`;
+const account = async (session = owner, id = project.id) => (await dash('GET', `/projects/${id}/recordings`, session)).body;
 const authorize = async (session = owner, id = project.id) => dash('POST', `${base(id)}/authorize`, session);
 const connect = async () => {
   const state = new URL((await authorize()).body.url).searchParams.get('state');
@@ -58,7 +60,7 @@ afterAll(() => vimeo.stop());
 
 describe('connecting Vimeo', () => {
   it('is off until connected', async () => {
-    expect((await dash('GET', `/projects/${project.id}/notifications`, owner)).body.vimeo).toEqual({ available: true, connected: false, account: null, connectedAt: null });
+    expect(await account()).toEqual({ available: true, kind: null, account: null, connectedAt: null });
     expect((await boot()).recording).toBe(false);
     expect((await record(member)).body.error.message).toBe('Recording is turned off for this site');
   });
@@ -91,12 +93,12 @@ describe('connecting Vimeo', () => {
 
   it('connects once for all sites of the owner, and never shows the token', async () => {
     const res = await connect();
-    expect(res.body.vimeo).toMatchObject({ connected: true, account: 'WebFolks Video' });
+    expect(res.body).toMatchObject({ kind: 'vimeo', account: 'WebFolks Video' });
     expect(JSON.stringify(res.body)).not.toContain('vimeo-token');
     expect(vimeo.videos.size).toBe(0); // the test video is gone
     const second = (await dash('POST', '/projects', owner, { name: 'Second', allowedHosts: ['localhost'] })).body.project;
-    expect((await dash('GET', `/projects/${second.id}/notifications`, owner)).body.vimeo.connected).toBe(true);
-    expect((await dash('GET', `/projects/${other.id}/notifications`, stranger)).body.vimeo.connected).toBe(false);
+    expect((await account(owner, second.id)).kind).toBe('vimeo');
+    expect((await account(stranger, other.id)).kind).toBe(null);
     expect((await boot()).recording).toBe(true);
   });
 });
@@ -105,6 +107,7 @@ describe('a recording', () => {
   it('goes from a guest to a comment, whose text becomes what they said', async () => {
     const made = await record(guest);
     expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({ via: 'tus', sendVoice: false });
     const video = videoOf(made.body.uploadUrl);
     expect(video).toMatchObject({ view: 'unlisted', size: 5 });
     expect(video.name).toMatch(/^Filmed: Olena, \d{4}-/);
@@ -179,8 +182,8 @@ it("puts each team's recordings in that team's own account", async () => {
   // Another team connects its own Vimeo; the first team's stays as it was.
   const state = new URL((await authorize(stranger, other.id)).body.url).searchParams.get('state');
   const res = await dash('POST', `${base(other.id)}/oauth`, stranger, { code: 'good-too', state });
-  expect(res.body.vimeo).toMatchObject({ connected: true, account: 'Another Team' });
-  expect((await dash('GET', `/projects/${project.id}/notifications`, owner)).body.vimeo.account).toBe('WebFolks Video');
+  expect(res.body).toMatchObject({ kind: 'vimeo', account: 'Another Team' });
+  expect((await account()).account).toBe('WebFolks Video');
 
   // A client of the other team records through that team's link.
   const link = (await dash('POST', `/projects/${other.id}/review-links`, stranger, { targetUrl: `${STAGING}/`, label: 'x' })).body;
@@ -213,9 +216,9 @@ it('is part of Unlimited: on Free nothing is connected or recorded', async () =>
 });
 
 it('disconnects: our access is given back and nobody can record', async () => {
-  expect((await dash('DELETE', base(), stranger)).status).toBe(403);
+  expect((await dash('DELETE', `/projects/${project.id}/recordings`, stranger)).status).toBe(403);
   const videos = vimeo.videos.size;
-  expect((await dash('DELETE', base(), owner)).body.vimeo.connected).toBe(false);
+  expect((await dash('DELETE', `/projects/${project.id}/recordings`, owner)).body.kind).toBe(null);
   expect(vimeo.revoked).toBe(3); // with the two refused above
   expect(vimeo.videos.size).toBe(videos);
   expect((await boot()).recording).toBe(false);

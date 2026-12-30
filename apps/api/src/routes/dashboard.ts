@@ -17,6 +17,7 @@ import {
   UpdateProjectCommentSchema,
   UpdateProjectSchema,
   UpdateReviewLinkSchema,
+  VideoKindSchema,
   type CreateReviewLinkResponse,
   type InstallCheckResponse,
   type MemberTokenResponse,
@@ -32,6 +33,7 @@ import {
   type AuthorizeResponse,
   type StartUploadResponse,
   type UsageResponse,
+  type VideoAccountDTO,
   sitesIncludeHost,
   siteOrigins,
   sitesMatchUrl,
@@ -44,8 +46,7 @@ import { finishUpload, mayUpload, newHostedOrigin, requireUploads, startUpload }
 import { sendSlackTest } from '../slack';
 import { exchangeSlackCode, slackAppEnabled, slackAuthorizeUrl, slackStateMatches } from '../slack-oauth';
 import { imageLinks, imagePart, imagePosition, sendImage, type ImageRef } from '../uploads';
-import { isPending, loadVideoAccount, mayBePending, refreshInBackground, removeVideoAccount, requireRecordingPlan, saveVideoAccount } from '../recordings';
-import { exchangeVimeoCode, tryAccount, vimeoAuthorizeUrl, vimeoEnabled, VimeoRefusal, vimeoStateMatches } from '../vimeo';
+import { authorizeUrl, connectAccount, isPending, loadVideoAccount, mayBePending, refreshInBackground, removeVideoAccount, requireRecordingPlan, stateMatches, STORES } from '../recordings';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env, SessionUser } from '../env';
 import { ApiFailure } from '../errors';
@@ -494,39 +495,38 @@ dashboardRoutes.delete('/projects/:id/notifications/slack', async (c) => {
   return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
 });
 
-// The Vimeo account recordings go to. It belongs to the owner and serves all their sites, so only they change it.
-dashboardRoutes.post('/projects/:id/notifications/vimeo/authorize', async (c) => {
+dashboardRoutes.get('/projects/:id/recordings', async (c) => {
   const user = await session(c);
-  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
-  if (!vimeoEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Vimeo is not set up yet');
-  await requireRecordingPlan(c.env, user.workspaceId);
-  return c.json<AuthorizeResponse>({ url: await vimeoAuthorizeUrl(c.env, { projectId: project.id, userId: user.userId }) });
+  const project = await requireProjectAccess(c.env, user, param(c, 'id'));
+  return c.json<VideoAccountDTO>(await loadVideoAccount(c.env, (await siteOwner(c.env, project.id)).workspaceId));
 });
 
-dashboardRoutes.post('/projects/:id/notifications/vimeo/oauth', async (c) => {
+/** The account recordings go to belongs to the owner and serves all their sites, so only they connect it, and only on Unlimited. */
+async function connecting(c: Ctx) {
   const user = await session(c);
   const project = await requireOwnerProject(c.env, user, param(c, 'id'));
-  if (!vimeoEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Vimeo is not set up yet');
+  const kind = parse(VideoKindSchema, param(c, 'kind'));
+  if (!STORES[kind].enabled(c.env)) throw new ApiFailure('validation', `Connecting ${STORES[kind].name} is not set up yet`);
   await requireRecordingPlan(c.env, user.workspaceId);
+  return { user, who: { kind, projectId: project.id, userId: user.userId } };
+}
+
+dashboardRoutes.post('/projects/:id/recordings/:kind/authorize', async (c) => {
+  const { who } = await connecting(c);
+  return c.json<AuthorizeResponse>({ url: await authorizeUrl(c.env, who) });
+});
+
+dashboardRoutes.post('/projects/:id/recordings/:kind/oauth', async (c) => {
+  const { user, who } = await connecting(c);
   const { code, state } = parse(ConnectOAuthSchema, await readJson(c));
-  if (!(await vimeoStateMatches(c.env, state, { projectId: project.id, userId: user.userId }))) {
-    throw new ApiFailure('validation', 'This Vimeo connection expired. Try again.');
-  }
-  try {
-    const account = await exchangeVimeoCode(c.env, code);
-    // An account that cannot take a private video is found out here, not by a client after five minutes of talking.
-    await tryAccount(c.env, account.token);
-    await saveVideoAccount(c.env, user.workspaceId, user.userId, account);
-  } catch (error) {
-    console.error('[vimeo] connect failed', error);
-    throw new ApiFailure('validation', error instanceof VimeoRefusal ? error.message : 'Vimeo did not finish connecting. Try again.');
-  }
-  return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
+  if (!(await stateMatches(c.env, state, who))) throw new ApiFailure('validation', `This ${STORES[who.kind].name} connection expired. Try again.`);
+  await connectAccount(c.env, user.workspaceId, user.userId, who.kind, code);
+  return c.json<VideoAccountDTO>(await loadVideoAccount(c.env, user.workspaceId));
 });
 
-dashboardRoutes.delete('/projects/:id/notifications/vimeo', async (c) => {
+dashboardRoutes.delete('/projects/:id/recordings', async (c) => {
   const user = await session(c);
-  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  await requireOwnerProject(c.env, user, param(c, 'id'));
   await removeVideoAccount(c.env, user.workspaceId);
-  return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
+  return c.json<VideoAccountDTO>(await loadVideoAccount(c.env, user.workspaceId));
 });

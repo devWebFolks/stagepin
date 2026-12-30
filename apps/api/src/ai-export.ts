@@ -29,7 +29,7 @@ const RULES = [
 ];
 
 /** Only when there is a video among the comments. */
-const VIDEO_RULE = 'Some comments are screen recordings. You get what was said, with the time, the page and what the person pointed at while saying it: "this button" is the element listed under the phrase. Open the pictures of the video too.';
+const VIDEO_RULE = 'Some comments are screen recordings. You get what was said, with the time, the page and what the person pointed at while saying it: "this button" is the element listed under the phrase. Open the pictures of the video too, when there are any.';
 
 const REPORT = 'answer with one table: comment number, fixed / skipped / question, and one line on what you changed or need to know.';
 const LAST_RULE: Record<Reader, string> = {
@@ -169,7 +169,7 @@ export async function exportComments(env: Env, site: ExportSite, comments: Comme
     }
   }
   const { links } = await imageLinks(env, refs, 'projects.id = ?', [site.id], LINK_SECONDS);
-  // Someone may ask right after the comment was left: what Vimeo has by now goes in.
+  // Someone may ask right after the comment was left: what is ready by now goes in.
   if (comments.some((c) => isPending(c.video))) await refreshRecordings(env, site.id).catch((error) => console.error('[recordings]', error));
   const withVideo = comments.filter((c) => c.video).map((c) => c.id);
   const videos = withVideo.length > 0 ? await videoNotes(env, site.id, withVideo) : new Map<string, VideoNotes>();

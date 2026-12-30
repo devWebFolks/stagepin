@@ -58,6 +58,10 @@ const child = spawn(process.execPath, [outfile], {
     SLACK_AUTH_URL: 'http://localhost:8798/authorize',
     SLACK_TOKEN_URL: 'http://localhost:8798/token',
     SLACK_HOOKS_ORIGIN: 'http://localhost:8798',
+    // Fake Google Drive and Groq used by test/recordings.test.ts and e2e/recording.spec.ts (they start it on this port).
+    DRIVE_FAKE_URL: 'http://localhost:8796',
+    GROQ_API_KEY: 'test-groq-key',
+    GROQ_API_URL: 'http://localhost:8796/groq',
     // Fake Vimeo used by test/recordings.test.ts and e2e/recording.spec.ts (they start it on this port).
     VIMEO_CLIENT_ID: 'test-vimeo-client',
     VIMEO_CLIENT_SECRET: 'test-vimeo-secret',

@@ -1,8 +1,6 @@
 import type { ProjectNotificationsResponse } from '@stagepin/shared/schemas';
 import { decryptText, encryptText } from './crypto';
 import type { Env } from './env';
-import { loadVideoAccount } from './recordings';
-import { siteOwner } from './projects';
 import { slackAppEnabled } from './slack-oauth';
 
 /** Channel kinds a project can send alerts to. Email and others are added here later. */
@@ -36,7 +34,6 @@ export async function loadNotifications(env: Env, projectId: string): Promise<Pr
       team: config.team ?? null,
       oneClick: slackAppEnabled(env),
     },
-    vimeo: await loadVideoAccount(env, (await siteOwner(env, projectId)).workspaceId),
   };
 }
 

@@ -168,8 +168,18 @@ export const StartRecordingSchema = z.object({
   // A little over: the recorder stops on a timer.
   seconds: z.number().min(0).max(RECORDING_MAX_SECONDS + 10).transform(Math.round),
   voice: z.boolean(),
+  /** Absent from an older recorder. */
+  type: z.enum(['video/webm', 'video/mp4']).default('video/webm'),
 });
-export type StartRecordingResponse = { id: string; uploadUrl: string };
+/** How the browser sends the file: in Google's resumable PUTs, or with the tus protocol. */
+export type UploadWay = 'put' | 'tus';
+export type StartRecordingResponse = {
+  id: string;
+  uploadUrl: string;
+  via: UploadWay;
+  /** The sound is wanted by itself as well, for the transcript. */
+  sendVoice: boolean;
+};
 
 const MomentSchema = z.object({
   at: z.number().min(0).max(RECORDING_MAX_SECONDS + 10),
@@ -708,7 +718,7 @@ export const SlackWebhookUrlSchema = z
   .max(500)
   .regex(/^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]+$/, 'Paste a Slack Incoming Webhook URL (https://hooks.slack.com/services/…)');
 export const ConnectSlackSchema = z.object({ webhookUrl: SlackWebhookUrlSchema });
-/** What Slack or Vimeo sends back after "Connect": a one-time code and our own signed state. */
+/** What a service sends back after "Connect": a one-time code and our own signed state. */
 export const ConnectOAuthSchema = z.object({ code: z.string().min(1).max(500), state: z.string().min(1).max(2000) });
 /** Where the browser goes to allow it, and in Slack to pick a channel. */
 export type AuthorizeResponse = { url: string };
@@ -723,17 +733,20 @@ export type SlackChannelDTO = NotificationChannelDTO & {
   oneClick: boolean;
 };
 /** Dashboard: notification settings of a project. More channels (email, ...) are added here later. */
+export type ProjectNotificationsResponse = { slack: SlackChannelDTO };
+
+/** Where recordings can be kept. */
+export const VideoKindSchema = z.enum(['drive', 'vimeo']);
+export type VideoKind = z.infer<typeof VideoKindSchema>;
 /** The account recordings go to. One for all sites of the workspace, so only its owner changes it. */
 export type VideoAccountDTO = {
-  /** The server has the keys of our Vimeo app; without them there is nothing to connect. */
+  /** The server has the keys of our Google app; without them there is nothing to connect. */
   available: boolean;
-  connected: boolean;
+  /** Null while nothing is connected: then nobody can record. */
+  kind: VideoKind | null;
   account: string | null;
   connectedAt: string | null;
 };
-
-/** `vimeo` is absent from an older API. */
-export type ProjectNotificationsResponse = { slack: SlackChannelDTO; vimeo?: VideoAccountDTO };
 
 // ---- Team: project members and invite links ----
 

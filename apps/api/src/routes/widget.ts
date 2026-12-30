@@ -57,7 +57,7 @@ import {
   reviewStatement,
   type NewFile,
 } from '../comments';
-import { attachRecording, canRecord, discardRecording, isPending, placeholder, refreshInBackground, requireOwnRecording, startRecording } from '../recordings';
+import { attachRecording, canRecord, discardRecording, hearVoice, isPending, refreshInBackground, requireOwnRecording, startRecording, VOICE_MAX_BYTES } from '../recordings';
 import { nowIso, sha256Hex } from '../crypto';
 import { deleteComments } from '../deletion';
 import { imageLinks, imagePart, imagePosition, limitUploads, requireOwnUpload, sendImage, storeUpload, TOO_LARGE } from '../uploads';
@@ -328,7 +328,7 @@ widgetRoutes.get('/comments', async (c) => {
   return c.json<ListCommentsResponse>({ comments, unreadElsewhere });
 });
 
-/** The next answer has what Vimeo has finished since: an open widget asks every few seconds. */
+/** The next answer has what is finished since: an open widget asks every few seconds. */
 function keepVideosFresh(c: Ctx, projectId: string, comments: CommentDTO[]) {
   if (comments.some((comment) => isPending(comment.video))) refreshInBackground(c.env, projectId);
 }
@@ -365,7 +365,7 @@ widgetRoutes.post('/comments', async (c) => {
   if (total > ATTACHMENTS_MAX_BYTES) throw new ApiFailure('validation', `${TOO_LARGE} in one comment`);
   if (input.screenshotPath) await requireOwnUpload(c.env, project.id, author, input.screenshotPath);
   const { name, email: authorEmail } = await authorIdentity(c.env, principal);
-  const autoText = input.recordingId ? placeholder(await requireOwnRecording(c.env, project.id, author, input.recordingId)) : '';
+  const autoText = input.recordingId ? await requireOwnRecording(c.env, project.id, author, input.recordingId) : '';
   // Without a note the comment says what it is until the words of the video are known.
   const body = input.body || autoText;
   const mentions = await mentionedPeople(c.env, project, input.body, input.mentions ?? []);
@@ -535,7 +535,18 @@ widgetRoutes.post('/recordings', async (c) => {
   const project = await widgetProject(c, input.projectKey);
   const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
   const { name } = await authorIdentity(c.env, principal);
-  return c.json<StartRecordingResponse>(await startRecording(c.env, project, authorOf(principal), name, input), 201);
+  // The page that will send the file. widgetProject has checked that it is one of the site's.
+  const origin = c.req.header('Origin') ?? '';
+  return c.json<StartRecordingResponse>(await startRecording(c.env, project, authorOf(principal), name, input, origin), 201);
+});
+
+// The voice alone, to be written down.
+widgetRoutes.post('/recordings/:id/voice', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const author = authorOf(await authenticateWidget(c.env, c.req.header('Authorization'), project));
+  if (Number(c.req.header('Content-Length') ?? '0') > VOICE_MAX_BYTES) throw new ApiFailure('validation', 'The sound is too large');
+  await hearVoice(c.env, project.id, author, c.req.param('id'), c.req.header('Content-Type') ?? '', await c.req.arrayBuffer());
+  return c.json({ ok: true }, 202);
 });
 
 widgetRoutes.delete('/recordings/:id', async (c) => {

@@ -36,13 +36,19 @@ export type Env = {
   TEST_LOGIN_EMAIL?: string;
   /** Kept only in Supabase secrets, never in the repo. */
   TEST_LOGIN_PASSWORD?: string;
-  /** Google OAuth client ("Continue with Google"). Both must be set, otherwise it is off. */
+  /** Google OAuth client ("Continue with Google" and "Connect Google Drive"). Both must be set, otherwise they are off. */
   GOOGLE_CLIENT_ID?: string;
   /** Kept only in Supabase secrets, never in the repo. */
   GOOGLE_CLIENT_SECRET?: string;
   /** Test-only overrides of Google's endpoints (a fake Google in the API tests). */
   GOOGLE_AUTH_URL?: string;
   GOOGLE_TOKEN_URL?: string;
+  /** Test-only: a fake Google for everything about Drive, its sign-in included. */
+  DRIVE_FAKE_URL?: string;
+  /** Groq writes down what is said in recordings. Without a key they have no transcript. Kept only in Supabase secrets. */
+  GROQ_API_KEY?: string;
+  /** Test-only: a fake Groq. */
+  GROQ_API_URL?: string;
   /** The product's Slack app ("Connect Slack"). Both must be set, otherwise people paste a webhook. */
   SLACK_CLIENT_ID?: string;
   /** Kept only in Supabase secrets, never in the repo. */
@@ -51,7 +57,7 @@ export type Env = {
   SLACK_AUTH_URL?: string;
   SLACK_TOKEN_URL?: string;
   SLACK_HOOKS_ORIGIN?: string;
-  /** The product's Vimeo app ("Connect Vimeo"). Both must be set, otherwise nobody can record. */
+  /** The product's Vimeo app. Both must be set, otherwise nobody can connect Vimeo. */
   VIMEO_CLIENT_ID?: string;
   /** Kept only in Supabase secrets, never in the repo. */
   VIMEO_CLIENT_SECRET?: string;
