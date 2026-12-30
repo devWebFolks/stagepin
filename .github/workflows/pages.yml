@@ -1,7 +1,7 @@
 # Keeps the old address on GitHub Pages alive; the product itself is on Vercel (vercel.json).
 # Pages still serves review.js to the sites that load it from here, and its pages send
 # people to the new address. Needs the repository variable STAGEPIN_API_URL (the Supabase
-# function URL).
+# function URL). The landing page (apps/landing) is served from here as well.
 name: Pages
 
 on:
@@ -38,6 +38,10 @@ jobs:
           STAGEPIN_MOVED: '1'
           STAGEPIN_OLD_BASE: /${{ github.event.repository.name }}/
           STAGEPIN_STATIC_PAGES: '1'
+      # The marketing page, at /stagepin/bitmorepop/. A folder of its own, so the redirects of
+      # the old address are not touched.
+      - name: Add the landing page
+        run: cp -r apps/landing site/bitmorepop
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
