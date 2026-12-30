@@ -732,10 +732,13 @@ function renderBrief() {
     [el('b', { textContent: '# Website feedback: Crumb' })],
     [''],
   ];
+  let nth = 0;
   for (const comment of open) {
+    const said = el(comment.yours ? 'mark' : 'span', { className: comment.yours ? '' : 'said-line', textContent: `> ${comment.text}` });
+    if (!comment.yours) said.style.setProperty('--i', nth++);
     lines.push(
       [el('b', { textContent: `### #${comment.id}` })],
-      [el(comment.yours ? 'mark' : 'span', { textContent: `> ${comment.text}` })],
+      [said],
       [`- By: ${comment.by}`],
       [`- Element: ${comment.what}`],
       [`- Section: “${comment.section}”`],
@@ -747,6 +750,15 @@ function renderBrief() {
   lines.push([el('b', { textContent: '## How to work with these comments' })], ['Decide for each comment: fix it, skip it, or ask.'], ['Change only what the comment asks for.'], ['Do not mark anything as resolved: a person checks each fix.']);
   $('#brief').replaceChildren(...lines.flatMap((line) => [...line, '\n']));
 }
+
+// The copies in the video reach the edge of the file at this moment, and leave its lines alone before the loop starts over.
+const COPIED = [2.2, 4.1];
+const copyClip = $('.ai-clip video');
+copyClip.addEventListener('timeupdate', () => {
+  const now = copyClip.currentTime;
+  $('.brief').classList.toggle('got', !copyClip.paused && now > COPIED[0] && now < COPIED[1]);
+});
+copyClip.addEventListener('pause', () => $('.brief').classList.remove('got'));
 
 $('#copy-brief').addEventListener('click', async (event) => {
   const button = event.currentTarget;
