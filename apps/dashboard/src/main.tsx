@@ -20,7 +20,7 @@ import { WidgetAuth } from './pages/WidgetAuth';
 import { ConfirmInvite } from './pages/ConfirmInvite';
 import { InvitePage } from './pages/Invite';
 import { OpenLink } from './pages/OpenLink';
-import { SlackCallback } from './pages/SlackCallback';
+import { OAuthCallback } from './pages/OAuthCallback';
 import { AuthShell } from '@/components/auth-parts';
 import { AppSidebar, type Place, type SiteTab } from '@/components/app-sidebar';
 import { Logo } from '@/components/logo';
@@ -173,8 +173,9 @@ function App() {
     return <SignIn {...(next.success ? { next: next.data } : {})} ended={me.ended ?? false} />;
   }
 
-  // Back from Slack's consent screen, with the answer in the address.
-  if (path === '/slack/callback') return <SlackCallback />;
+  // Back from a service's consent screen, with the answer in the address.
+  if (path === '/slack/callback') return <OAuthCallback service="slack" />;
+  if (path === '/vimeo/callback') return <OAuthCallback service="vimeo" />;
 
   const signOut = async () => {
     await api('POST', '/auth/logout').catch(() => {});

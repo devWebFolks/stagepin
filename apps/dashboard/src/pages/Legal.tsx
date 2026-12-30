@@ -94,6 +94,7 @@ export function PrivacyPage() {
           Screenshots: each new comment comes with a picture of what its author saw on the page, unless the site's owner turned
           this off.
         </li>
+        <li>Recordings: your screen and voice, only when you press Record in a comment and allow it in the browser.</li>
         <li>Uploaded sites: the files of a site you upload as a .zip. Anyone who has its address can open it.</li>
         <li>Guests: the name and email of people who comment through a share link. Only the site's team sees that email.</li>
         <li>Visits: when you last had a site open with the widget. Everyone on that site sees it next to your name.</li>
@@ -112,11 +113,12 @@ export function PrivacyPage() {
         <li>Vercel: hosting of this dashboard, of the review script and of the sites uploaded to {BRAND.name}.</li>
         <li>GitHub Pages: our old address, which sends you to this one and still gives the review script to sites that load it from there.</li>
         <li>Slack: new comments with their author's name, and the email too for a guest, only if the site's team connects a channel.</li>
+        <li>Vimeo: screen and voice recordings left in comments, with their transcripts. They are kept in the Vimeo account of the site's owner, and only if they connect one.</li>
       </ul>
       <h2>How long we keep it</h2>
       <p>
         Account data stays while your account exists. Resolved comments, with their replies, screenshots, images and files, are deleted
-        365 days after they were resolved. A site nobody uses for {AUTO_ARCHIVE_DAYS} days is archived, and an archived site is deleted
+        365 days after they were resolved, and so is a recording. A site nobody uses for {AUTO_ARCHIVE_DAYS} days is archived, and an archived site is deleted
         with all its comments and files, an uploaded site included, after {ARCHIVE_KEPT_DAYS} days, or at once when its owner deletes it there. Sign-in codes and links expire after 15 minutes and work only once.
       </p>
       <h2>Storage in your browser</h2>

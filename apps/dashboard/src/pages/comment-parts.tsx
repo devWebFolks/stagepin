@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { CircleCheckIcon, ContrastIcon, ImageIcon, LaptopIcon, PaperclipIcon, SmartphoneIcon, TabletIcon } from 'lucide-react';
+import { CircleCheckIcon, ContrastIcon, ImageIcon, LaptopIcon, PaperclipIcon, SmartphoneIcon, TabletIcon, VideoIcon } from 'lucide-react';
 import { imagesOf, SCREENSHOT } from '@stagepin/shared/attachments';
 import { pageLabel } from '@stagepin/shared/page';
+import { clock } from '@stagepin/shared/recordings';
 import type { ProjectCommentRow } from '@stagepin/shared/schemas';
 import { apiBlob } from '../api';
 import { PersonAvatar } from '@/components/person-avatar';
@@ -85,10 +86,16 @@ export function InWorkLine({ row: r, withAvatar = false }: { row: ProjectComment
   );
 }
 
-/** "2 files  1 reply": what else there is to open in the thread. */
-export function Extras({ row: { fileCount = 0, replies, newReplies = 0 } }: { row: ProjectCommentRow }) {
+/** "Video 0:42  2 files  1 reply": what else there is to open in the thread. */
+export function Extras({ row: { videoSeconds, fileCount = 0, replies, newReplies = 0 } }: { row: ProjectCommentRow }) {
   return (
     <>
+      {videoSeconds ? (
+        <span className="inline-flex flex-none items-center gap-1">
+          <VideoIcon className="size-3.5" aria-hidden="true" />
+          Video {clock(videoSeconds)}
+        </span>
+      ) : null}
       {fileCount > 0 && (
         <span className="inline-flex flex-none items-center gap-1">
           <PaperclipIcon className="size-3.5" aria-hidden="true" />

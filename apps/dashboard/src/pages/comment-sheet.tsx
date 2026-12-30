@@ -27,6 +27,7 @@ import { formatDateTime, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { PersonAvatar } from '@/components/person-avatar';
 import { Attachments } from '@/components/attachments';
+import { Recording } from '@/components/recording';
 import { FileList } from '@/components/file-list';
 
 type SheetProps = {
@@ -121,11 +122,13 @@ export function CommentSheet({ projectId, row, url, previous, next, busy, onOpen
                 email={row.authorEmail}
                 avatar={thread?.authorAvatar ?? row.authorAvatar}
                 at={row.createdAt}
-                body={thread?.body ?? row.body ?? ''}
+                // What was said stands under the video, with its times.
+                body={thread?.video && !thread.video.hasNote ? '' : (thread?.body ?? row.body ?? '')}
                 mentions={thread?.mentions}
               />
 
               {error && <ErrorText>{error}</ErrorText>}
+              {thread?.video && <Recording key={`${thread.id} video`} video={thread.video} />}
               {thread && (
                 <Attachments key={thread.id} base={`/projects/${projectId}/comments/${thread.id}`} number={row.number} list={imagesOf(thread)} />
               )}
@@ -261,17 +264,19 @@ function Message({
             {formatRelative(at)}
           </time>
         </p>
-        <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
-          {splitMentions(body, mentions.map((m) => m.name)).map((part, i) =>
-            part.name ? (
-              <span key={i} className="font-medium text-primary">
-                {part.text}
-              </span>
-            ) : (
-              part.text
-            ),
-          )}
-        </p>
+        {body && (
+          <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
+            {splitMentions(body, mentions.map((m) => m.name)).map((part, i) =>
+              part.name ? (
+                <span key={i} className="font-medium text-primary">
+                  {part.text}
+                </span>
+              ) : (
+                part.text
+              ),
+            )}
+          </p>
+        )}
         {children}
       </div>
     </article>
