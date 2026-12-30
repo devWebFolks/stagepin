@@ -135,7 +135,7 @@ html:not(.pinned) .window { width: min(100%, 900px); aspect-ratio: 16 / 10; }
 .sort-stage { position: relative; padding: clamp(72px, 9vw, 130px) var(--pad); }
 .titles h2, .titles .h2 { max-width: 11em; font-size: clamp(44px, 5.9vw, 104px); }
 .heap { position: relative; height: max(460px, 42vw); margin-top: 24px; overflow: hidden; }
-.vague { position: absolute; left: 0; top: 0; display: block; width: max-content; padding: 0.62em 0.95em 0.68em; border-radius: 1.5em 1.5em 1.5em 0.16em; background: var(--dull); font: 600 clamp(19px, 2.65vw, 48px) / 1.15 Inter; letter-spacing: -0.02em; white-space: nowrap; will-change: transform; user-select: none; -webkit-user-select: none; }
+.vague { position: absolute; left: 0; top: 0; display: block; width: max-content; padding: 0.62em 0.95em 0.68em; border-radius: 1.5em 1.5em 1.5em 0.16em; background: var(--dull); font: 600 clamp(19px, 2.65vw, 48px) / 1.15 Inter; letter-spacing: -0.02em; white-space: nowrap; opacity: 0; will-change: transform; user-select: none; -webkit-user-select: none; }
 .vague:nth-child(3n + 2) { background: #15151c; color: #fff; }
 .vague:nth-child(4n) { background: var(--yellow); color: var(--ink); }
 .titles .after { margin-top: clamp(56px, 9vw, 110px); }
