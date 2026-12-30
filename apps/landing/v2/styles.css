@@ -6,6 +6,7 @@
 
 :root {
   --yellow: #ffd449;
+  --amber: #ffc21f;
   --blue: #1f5fe0;
   --sky: #438ff9;
   --ink: #15151c;
@@ -93,6 +94,15 @@ h1 .s { display: none; }
 .popped .bubble-pin { background: var(--green); }
 .popped .bubble-pin b { opacity: 0; }
 .popped .bubble-pin svg { opacity: 1; }
+
+/* ---------- The star from the logo ---------- */
+
+/* Huge and tone on tone behind the yellow parts, small and bright beside the AI headline.
+   With every pop the script turns it by an eighth: the star looks the same then, so it can go on for ever. */
+.burst { position: absolute; left: calc(var(--x) - var(--size) / 2); top: calc(var(--y) - var(--size) / 2); width: var(--size); height: var(--size); fill: var(--amber); pointer-events: none; overflow: visible; rotate: calc(8deg + var(--turn, 0deg)); transition: scale 0.9s cubic-bezier(0.3, 1.5, 0.5, 1), rotate 1.1s cubic-bezier(0.2, 1.35, 0.4, 1); }
+.js .burst { scale: var(--rest, 0.9); }
+.js .burst.out { scale: 1; }
+.page .burst { --size: 104vw; --x: 78vw; --y: 14vw; --rest: 0.4; }
 
 /* ---------- The film ---------- */
 
@@ -189,7 +199,13 @@ code, pre { font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size
 
 /* ---------- AI ---------- */
 
-.ai { padding: clamp(84px, 9vw, 150px) var(--pad); background: var(--ink); color: #fff; }
+.ai { position: relative; padding: clamp(84px, 9vw, 150px) var(--pad); background: var(--ink); color: #fff; }
+.ai .burst { --size: 13vw; --x: 81.5vw; --y: 18.5vw; --rest: 0; fill: var(--yellow); }
+.stroke { position: relative; display: block; width: max-content; }
+.stroke svg { position: absolute; left: 0; bottom: -0.27em; width: 100%; height: 0.26em; overflow: visible; fill: none; stroke: var(--yellow); stroke-width: max(4px, 0.07em); stroke-linecap: round; }
+.stroke path { vector-effect: non-scaling-stroke; }
+.js .stroke svg { clip-path: inset(-100% 100% -100% -5%); transition: clip-path 0.7s var(--in-out) 0.35s; }
+.js .seen .stroke svg { clip-path: inset(-100% -5%); }
 .ai h2 { max-width: 9.4em; font-size: clamp(48px, 8.6vw, 156px); }
 .ai-body { display: grid; grid-template-columns: repeat(12, 1fr); column-gap: 24px; margin-top: clamp(44px, 5.5vw, 90px); }
 .ai-clip { grid-area: 1 / 1 / 2 / 9; }
@@ -220,7 +236,8 @@ code, pre { font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size
 
 /* ---------- Reviewers ---------- */
 
-.people { --ph: min(76svh, 760px); display: grid; grid-template-columns: 1fr calc(var(--ph) * 0.5) 1fr; grid-template-rows: auto 1fr; column-gap: clamp(22px, 3vw, 56px); padding: clamp(84px, 9vw, 140px) var(--pad); background: var(--yellow); overflow: clip; }
+.people { --ph: min(76svh, 760px); position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr calc(var(--ph) * 0.5) 1fr; grid-template-rows: auto 1fr; column-gap: clamp(22px, 3vw, 56px); padding: clamp(84px, 9vw, 140px) var(--pad); background: var(--yellow); overflow: clip; }
+.people .burst { --size: 104vw; --x: 50vw; --y: 30vw; z-index: -1; }
 .people h2 { display: contents; font-size: calc((100vw - 2 * var(--pad) - var(--ph) * 0.5 - 6vw) / 2 / 5.02); }
 .people h2 span { grid-row: 1; padding-top: 10svh; font-size: inherit; line-height: 0.94; text-wrap: nowrap; will-change: transform; }
 .people h2 .l { grid-column: 1; text-align: right; }
@@ -276,6 +293,7 @@ code, pre { font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size
 
 .final { --tw: min(56vw, 51svh, 760px); --cx: 50%; --cy: 60%; position: relative; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; min-height: 100svh; padding: clamp(48px, 7.5svh, 100px) var(--pad) 0; background: var(--dull); overflow: clip; }
 .final > * { position: relative; }
+.final .burst { --size: 112vw; --x: 50vw; --y: 34vw; --rest: 0.4; }
 .final .flood { position: absolute; }
 .final-text { z-index: 2; display: grid; justify-items: center; gap: clamp(20px, 3.4svh, 34px); text-align: center; }
 .final h2 { font-size: clamp(64px, min(12.5vw, 18.5svh), 230px); line-height: 0.88; }
@@ -394,6 +412,14 @@ body:not(.past):not(.commenting) #launch { transform: translateY(90px); visibili
   .people h2 span { display: block; padding: 0; text-align: left !important; }
   .people h2 br { display: none; }
   .people > p, .people > p.l { max-width: none; width: 100%; text-align: left; }
+}
+
+/* On upright screens the big star sits lower, behind the toaster and the phone. */
+@media (max-aspect-ratio: 1 / 1) {
+  .page .burst { --size: 190vw; --x: 64vw; --y: 66%; }
+  .people .burst { --size: 210vw; --y: 52%; }
+  .final .burst { --size: 200vw; --y: 58%; }
+  .ai .burst { --size: 17vw; --x: calc(100vw - var(--pad) - 9vw); --y: 13vw; }
 }
 
 /* ---------- People who prefer less motion get every end state at once ---------- */

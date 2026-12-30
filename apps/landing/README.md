@@ -16,6 +16,9 @@ Two versions live side by side until one is chosen.
 
 - It has `noindex` while it is a draft. When it is chosen, take that out and add `canonical` and `og:` links.
 - `pop.js` holds the toaster's motion as functions of time; `main.js` plays them.
+- The star from the logo (`.burst`) turns by an eighth when something pops: the toaster, the toaster on the phone,
+  the copies in the AI section. Tone on tone (`--amber`) on yellow, small and yellow on black.
+- `copy.mp4` (AI section) is a drawn, simplified scene. The page lights up the lines at the moments in `COPIED`.
 - The videos show the real widget and dashboard on a demo shop, filmed frame by frame. `film.mp4` has a keyframe
   every 8 frames, because the scroll seeks in it. A new cut must keep that and start with the same picture:
   the hero lands exactly on the toaster of the first frame.

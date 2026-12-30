@@ -143,6 +143,20 @@ function flood(node, x, y, amount) {
 }
 const spread = (t) => 1 - (1 - clamp(t / 0.85)) ** 3;
 
+// --- The star from the logo: jumps out and turns when something pops ---
+
+function star(place) {
+  const node = $('.burst', place);
+  let turns = 0;
+  const turn = () => node.style.setProperty('--turn', `${++turns * 45}deg`);
+  const out = (on) => {
+    if (node.classList.contains('out') === on) return;
+    node.classList.toggle('out', on);
+    if (on) turn();
+  };
+  return { out, turn };
+}
+
 // --- Hero: a dull page, someone points at the toaster, it pops ---
 
 const stage = $('#stage');
@@ -150,6 +164,7 @@ const page = $('#page');
 const show = $('#show');
 const hero = fillToaster($('#hero-toaster'));
 const heroSight = watch(page);
+const heroStar = star($('#flood'));
 let popAt = null; // when the toast jumped, in seconds of the clock; null before
 const clock = () => performance.now() / 1000;
 
@@ -158,12 +173,14 @@ function pick() {
 }
 function popHero() {
   page.classList.add('picked', 'popped');
+  heroStar.out(true);
   popAt = clock();
   wake();
 }
 
 if (calm.matches) {
   page.classList.add('picked', 'popped');
+  heroStar.out(true);
   popAt = clock() - 10;
 } else {
   // Starts once the pictures can be shown, so nothing pops in half loaded.
@@ -178,6 +195,7 @@ $('.hit', hero.node).addEventListener('click', () => {
   if (calm.matches) return;
   // Down for a moment, then up again.
   popAt = null;
+  heroStar.out(false);
   hero.node.animate([{ translate: '0 0' }, { translate: '0 1.2%' }, { translate: '0 0' }], { duration: 260, easing: 'ease-out' });
   setTimeout(popHero, 160);
 });
@@ -754,9 +772,12 @@ function renderBrief() {
 // The copies in the video reach the edge of the file at this moment, and leave its lines alone before the loop starts over.
 const COPIED = [2.2, 4.1];
 const copyClip = $('.ai-clip video');
+const aiStar = star($('.ai'));
 copyClip.addEventListener('timeupdate', () => {
   const now = copyClip.currentTime;
-  $('.brief').classList.toggle('got', !copyClip.paused && now > COPIED[0] && now < COPIED[1]);
+  const got = !copyClip.paused && now > COPIED[0] && now < COPIED[1];
+  if (got && !$('.brief').classList.contains('got')) aiStar.turn();
+  $('.brief').classList.toggle('got', got);
 });
 copyClip.addEventListener('pause', () => $('.brief').classList.remove('got'));
 
@@ -779,6 +800,11 @@ $('#copy-brief').addEventListener('click', async (event) => {
 const people = $('.people');
 const peopleSight = watch(people);
 const drama = $$('#t-people span');
+// The toaster on the phone turns blue at this moment.
+const PHONE_POP = 6.1;
+const phoneClip = $('.phone video');
+const phoneStar = star(people);
+phoneClip.addEventListener('timeupdate', () => phoneStar.out(phoneClip.currentTime > PHONE_POP));
 movers.add(() => {
   if (!peopleSight.on) return false;
   const r = people.getBoundingClientRect();
@@ -793,9 +819,11 @@ const final = $('#final');
 const last_ = fillToaster($('#final-toaster'));
 const finalSight = watch(final);
 const finalFlood = $('.flood', final);
+const finalStar = star(final);
 let finalAt = null;
 function popFinal() {
   final.classList.add('popped');
+  finalStar.out(true);
   finalAt = calm.matches ? clock() - 10 : clock();
   if (calm.matches) {
     finalFlood.style.clipPath = 'none';
@@ -816,6 +844,7 @@ movers.add(() => {
 $('.hit', last_.node).addEventListener('click', () => {
   if (calm.matches) return;
   finalAt = null;
+  finalStar.out(false);
   $('.toaster-spot').animate([{ translate: '0 0' }, { translate: '0 1.2%' }, { translate: '0 0' }], { duration: 260, easing: 'ease-out' });
   setTimeout(popFinal, 150);
 });
@@ -833,6 +862,7 @@ const entering = new IntersectionObserver((entries) => {
   for (const entry of entries) {
     if (!entry.isIntersecting) continue;
     entry.target.classList.add('seen');
+    if (entry.target.id === 't-ai') aiStar.out(true);
     entering.unobserve(entry.target);
   }
 }, { rootMargin: '0px 0px -12% 0px' });
