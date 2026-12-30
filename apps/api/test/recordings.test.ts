@@ -69,7 +69,13 @@ describe('connecting Vimeo', () => {
     expect(url.searchParams.get('scope')).toBe('public private upload edit delete');
     expect(url.searchParams.get('redirect_uri')).toBe(`${DASHBOARD}/vimeo/callback`);
     const theirs = new URL((await authorize(stranger, other.id)).body.url).searchParams.get('state');
-    for (const state of [theirs, 'a.b.c']) expect((await dash('POST', `${base()}/oauth`, owner, { code: 'good', state })).status).toBe(400);
+    // Short enough for any service that keeps it, and its end cannot be moved.
+    const mine = url.searchParams.get('state')!;
+    expect(mine.length).toBeLessThan(100);
+    const [until, signature] = mine.split('.');
+    const later = `${Number(until) + 60}.${signature}`;
+    const over = `${Number(until) - 3600}.${signature}`;
+    for (const state of [theirs, later, over, 'a.b.c']) expect((await dash('POST', `${base()}/oauth`, owner, { code: 'good', state })).status).toBe(400);
   });
 
   it('refuses an account that cannot upload or cannot hide videos, and says why', async () => {

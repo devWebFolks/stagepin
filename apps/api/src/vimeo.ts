@@ -1,5 +1,5 @@
 import type { Phrase } from '@stagepin/shared/recordings';
-import { signJwt, verifyJwt } from './crypto';
+import { passwordMatches, signJwt } from './crypto';
 import type { Env } from './env';
 
 /**
@@ -25,10 +25,18 @@ const redirectUri = (env: Env) => `${env.DASHBOARD_URL.replace(/\/$/, '')}/vimeo
 
 type State = { projectId: string; userId: string };
 
+/**
+ * When it ends and the signature, 54 characters. Who and where are signed but not sent along,
+ * since the way back knows them: a whole JWT is over 255 characters, too long for some services.
+ */
+async function stateUntil(exp: number, { projectId, userId }: State, secret: string): Promise<string> {
+  const jwt = await signJwt({ kind: 'vimeo_state', pid: projectId, uid: userId, exp }, secret);
+  return `${exp}.${jwt.split('.')[2]}`;
+}
+
 /** Vimeo's consent screen, with a signed state that ties the answer to this person and site. */
-export async function vimeoAuthorizeUrl(env: Env, { projectId, userId }: State): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
-  const state = await signJwt({ kind: 'vimeo_state', pid: projectId, uid: userId, iat: now, exp: now + STATE_TTL_S }, env.JWT_SECRET);
+export async function vimeoAuthorizeUrl(env: Env, who: State): Promise<string> {
+  const state = await stateUntil(Math.floor(Date.now() / 1000) + STATE_TTL_S, who, env.JWT_SECRET);
   const url = new URL(`${base(env)}/oauth/authorize`);
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('client_id', env.VIMEO_CLIENT_ID!);
@@ -38,9 +46,10 @@ export async function vimeoAuthorizeUrl(env: Env, { projectId, userId }: State):
   return url.toString();
 }
 
-export async function vimeoStateMatches(env: Env, token: string, { projectId, userId }: State): Promise<boolean> {
-  const state = await verifyJwt(token, env.JWT_SECRET);
-  return state?.kind === 'vimeo_state' && state.pid === projectId && state.uid === userId;
+export async function vimeoStateMatches(env: Env, state: string, who: State): Promise<boolean> {
+  const exp = Number(state.split('.')[0]);
+  if (!Number.isInteger(exp) || exp * 1000 <= Date.now()) return false;
+  return passwordMatches(state, await stateUntil(exp, who, env.JWT_SECRET));
 }
 
 export type VimeoAccount = { token: string; uri: string; name: string };
