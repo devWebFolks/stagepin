@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>bitmorepop: comments on your live site</title>
+    <meta name="description" content="Point at anything on your live site and say what to change. Everyone sees exactly what “it” is: the element, the screen and a screenshot come with every comment." />
+    <meta name="theme-color" content="#ffd449" />
+    <meta name="robots" content="noindex" />
+    <meta property="og:title" content="Can we make it pop?" />
+    <meta property="og:description" content="Comments on your live site, on the exact spot. Everyone sees what “it” is." />
+    <meta property="og:image" content="https://devwebfolks.github.io/stagepin/bitmorepop/v2/media/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="media/favicon.svg" />
+    <link rel="apple-touch-icon" href="media/apple-touch-icon-180.png" />
+    <link rel="preload" href="fonts/InterDisplay-ExtraBold.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="media/toaster-dull.webp" as="image" />
+    <link rel="stylesheet" href="styles.css" />
+    <script>document.documentElement.classList.add('js');</script>
+    <script src="main.js" type="module"></script>
+  </head>
+  <body>
+    <!-- Shapes used more than once. The star is the one from the logo. -->
+    <svg width="0" height="0" class="defs" aria-hidden="true">
+      <symbol id="star" viewBox="0 0 14 14"><path d="M5.66 3.77L6.59 0.31A0.42 0.42 0 0 1 7.41 0.31L8.34 3.77L11.44 1.98A0.42 0.42 0 0 1 12.02 2.56L10.23 5.66L13.69 6.59A0.42 0.42 0 0 1 13.69 7.41L10.23 8.34L12.02 11.44A0.42 0.42 0 0 1 11.44 12.02L8.34 10.23L7.41 13.69A0.42 0.42 0 0 1 6.59 13.69L5.66 10.23L2.56 12.02A0.42 0.42 0 0 1 1.98 11.44L3.77 8.34L0.31 7.41A0.42 0.42 0 0 1 0.31 6.59L3.77 5.66L1.98 2.56A0.42 0.42 0 0 1 2.56 1.98Z" /></symbol>
+      <symbol id="up" viewBox="0 0 16 16"><path d="M8 13V3.5M4 7.2l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+      <symbol id="close" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" /></symbol>
+      <symbol id="check" viewBox="0 0 16 16"><path d="M3.6 8.4l3 3 5.8-6.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+      <symbol id="pause" viewBox="0 0 16 16"><path d="M5.5 4v8M10.5 4v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></symbol>
+      <symbol id="play" viewBox="0 0 16 16"><path d="M5.5 3.8v8.4l6.6-4.2z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /></symbol>
+    </svg>
+
+    <a class="skip" href="#main">Skip to content</a>
+
+    <!-- The hero turns into the film: the whole page shrinks into the window the film plays in. -->
+    <div class="show" id="show">
+      <div class="stage" id="stage">
+        <div class="page" id="page">
+          <div class="toaster dull"><i class="shade"></i><img src="media/toaster-dull.webp" width="1500" height="902" alt="" /></div>
+          <div class="flood" id="flood">
+            <div class="toaster"><i class="shade"></i><img src="media/toaster.webp" width="1500" height="902" alt="" /></div>
+          </div>
+
+          <header class="top" data-leave>
+            <a class="brand" href="#main"><img src="media/bitmorepop-logo-color.svg" width="177" height="40" alt="bitmorepop" /></a>
+            <nav aria-label="Main">
+              <a class="wide" href="#how">How it works</a>
+              <a class="wide" href="#ai">For your AI</a>
+              <a class="wide" href="#questions">Questions</a>
+              <a href="https://stagepin.olexlebid.de/sign-in">Sign in</a>
+            </nav>
+          </header>
+
+          <main id="main" class="hero" tabindex="-1">
+            <h1 data-leave>Can we <br class="s" />make <br class="w" /><span class="it" id="it">it</span> <br class="s" />pop?</h1>
+            <div class="offer" data-leave>
+              <p>Point at anything on your live site and say what to change. Everyone sees exactly what “it” is.</p>
+              <div class="actions">
+                <a class="btn" href="https://stagepin.olexlebid.de/sign-up">Add it to your site</a>
+                <button type="button" class="text-btn" data-try>or comment on this page</button>
+              </div>
+            </div>
+          </main>
+
+          <div class="toaster live" id="hero-toaster">
+            <div class="slot"></div>
+            <span class="ring" aria-hidden="true"></span>
+            <span class="bubble-pin" aria-hidden="true"><b>N</b><svg><use href="#check" /></svg></span>
+            <button type="button" class="hit" data-name="Image “Toaster”" data-sel="main > img.toaster" aria-label="Pop the toaster"></button>
+          </div>
+        </div>
+
+        <section class="reel" id="how" aria-labelledby="t-how">
+          <div class="script">
+            <h2 id="t-how"><span class="word" data-word="Point.">Point.</span> <span class="word" data-word="Comment.">Comment.</span> <span class="word" data-word="Make it pop.">Make it pop.</span></h2>
+            <div class="lines">
+              <p>Turn on comments and point at anything. No screenshots, no arrows drawn in red.</p>
+              <p>Say it in your own words. The comment stays stuck to that exact spot.</p>
+              <p>Someone fixes it, ticks it off, and nobody had to ask which button you meant.</p>
+            </div>
+          </div>
+          <div class="window" id="window">
+            <video id="film" muted playsinline preload="none" poster="media/film.webp" aria-label="A reviewer turns on comments, points at the toaster on a shop’s website and writes “Can we make it pop?”. The page turns yellow, toast jumps out, and the comment is marked as resolved."></video>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- What people say falls into a heap, then sorts itself into the board. -->
+    <section class="sort" id="board" aria-labelledby="t-sort">
+      <div class="sort-stage" id="sort-stage">
+        <div class="titles">
+          <h2 id="t-sort">Feedback usually lands like this.</h2>
+          <p class="h2 after">Here it lands like this.</p>
+        </div>
+        <div class="heap" id="heap" aria-hidden="true"></div>
+        <div class="board" id="columns">
+          <div class="col" data-col="open"><h3>Open <span class="n"></span></h3><ul></ul></div>
+          <div class="col" data-col="work"><h3>In work <span class="n"></span></h3><ul></ul></div>
+          <div class="col" data-col="done"><h3>Resolved <span class="n"></span></h3><ul></ul></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- One comment, taken apart. -->
+    <section class="knows" aria-labelledby="t-knows">
+      <div class="knows-text">
+        <h2 id="t-knows">Every comment knows what “it”&nbsp;is.</h2>
+        <p class="lead">People write five words. The rest comes along by itself.</p>
+        <dl id="facts">
+          <div data-layer="3"><dt>The words</dt><dd>“Can we make it pop?”</dd></div>
+          <div data-layer="2"><dt>The element</dt><dd>Image “Toaster”, <code>img.hero-photo</code></dd></div>
+          <div data-layer="1"><dt>The place</dt><dd>Home page, section “Bread goes in. Morning comes out.”</dd></div>
+          <div data-layer="0"><dt>The screen</dt><dd>Mac, Chrome, 1440 × 900, with a screenshot</dd></div>
+        </dl>
+      </div>
+      <div class="sheets" id="sheets" role="img" aria-label="A web page drawn as four sheets lifted off each other: the screen, the page, the toaster and the comment.">
+        <svg class="wires" aria-hidden="true"></svg>
+        <div class="tilt">
+          <div class="sheet s0" data-layer="0"><b class="c"></b><i>1440 × 900</i></div>
+          <div class="sheet s1" data-layer="1"><b class="c"></b><img src="media/page.webp" width="1440" height="900" alt="" loading="lazy" /></div>
+          <div class="sheet s2" data-layer="2"><b class="c"></b><img src="media/toaster-dull.webp" width="1500" height="902" alt="" loading="lazy" /></div>
+          <div class="sheet s3" data-layer="3"><b class="c"></b><span class="bubble-pin on"><b>N</b></span><p><b>Nora Lind</b>Can we make it pop?</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="ai" id="ai" aria-labelledby="t-ai">
+      <h2 id="t-ai">Or let your AI make it pop.</h2>
+      <div class="ai-body">
+        <div class="ai-clip"><div class="clip" data-clip="ai" data-label="The list of comments in bitmorepop. One click on “Copy for AI” copies every open comment."></div></div>
+        <div class="brief" data-ui-soft>
+          <div class="brief-top"><span>feedback.md</span><button type="button" id="copy-brief" data-ui>Copy for AI</button></div>
+          <pre id="brief" tabindex="0" aria-label="The text your AI gets"></pre>
+        </div>
+        <div class="ai-text">
+          <p class="lead">Every open comment becomes a brief your coding agent can work through: the words, the element, the screen.</p>
+          <p>Paste it anywhere, or connect Claude Code, Codex, Cursor or Antigravity once. The agent reads the list and marks what it’s working on. Only a person can resolve.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="people" aria-labelledby="t-people">
+      <h2 id="t-people"><span class="l">All the <br />feedback.</span> <span class="r">None of <br />the drama.</span></h2>
+      <div class="phone"><div class="clip" data-clip="phone" data-label="On a phone, a reviewer taps the toaster on a shop’s website and asks “Can it be blue?”. A moment later it is."></div></div>
+      <p class="l">You send a link. That’s all your reviewers need: no account, no password, nothing to install.</p>
+      <p class="r">They give a name and an email once. Then they tap and type, on whatever screen they have.</p>
+    </section>
+
+    <section class="next" aria-labelledby="t-next">
+      <h2 id="t-next">What happens to “it” next.</h2>
+      <div class="next-body">
+        <div class="steps" id="steps">
+          <div class="step" data-clip="reply" data-label="A teammate opens the comment, mentions Nora and answers “Yes. We can.”">
+            <h3><button type="button" aria-expanded="true">You talk it over.</button></h3>
+            <div class="more"><p>Answers stay under the comment. @mention someone and they get an email.</p></div>
+          </div>
+          <div class="step" data-clip="files" data-label="A picture of toast is attached to a new comment.">
+            <h3><button type="button" aria-expanded="false">You show it.</button></h3>
+            <div class="more"><p>Drop in pictures and files, up to five per comment.</p></div>
+          </div>
+          <div class="step" data-clip="width" data-label="The page is dragged from phone width to desktop width. The pins stay on their elements.">
+            <h3><button type="button" aria-expanded="false">You squeeze it.</button></h3>
+            <div class="more"><p>Try the page at any width from 280 to 1600 px. Pins hold on to their element.</p></div>
+          </div>
+          <div class="step" data-clip="board" data-label="On the board, a comment is dragged from Open to In work and then to Resolved.">
+            <h3><button type="button" aria-expanded="false">You tick it off.</button></h3>
+            <div class="more"><p>Open, In work, Resolved. Everyone sees where each comment stands.</p></div>
+          </div>
+        </div>
+        <div class="screen" id="screen"></div>
+      </div>
+    </section>
+
+    <section class="line" aria-labelledby="t-line">
+      <h2 id="t-line">One line puts it on your site.</h2>
+      <p class="code" id="snippet"><code>&lt;script defer src="…/review.js" data-project="<b>your-site</b>"&gt;&lt;/script&gt;</code></p>
+      <ul>
+        <li>Webflow, WordPress or your own code: anywhere you can edit the <code>&lt;head&gt;</code>.</li>
+        <li>Your visitors see nothing. Comments only show up for people with your link.</li>
+        <li>New comments can go straight to the Slack channel you choose.</li>
+      </ul>
+    </section>
+
+    <section class="questions" id="questions" aria-labelledby="t-questions">
+      <h2 id="t-questions">Just one small question.</h2>
+      <div class="faq">
+        <details open><summary>Do reviewers need an account?</summary><p>No. They open your link, give their name and email, and comment.</p></details>
+        <details><summary>Will it slow my site down?</summary><p>The script is about 50 KB and loads after your page does, so it doesn’t hold anything up.</p></details>
+        <details><summary>What if the page changes after a comment?</summary><p>Comments hold on to the element. If it moves, the pin moves too. If it’s gone, the comment stays and tells you so.</p></details>
+        <details><summary>Will an AI change my site by itself?</summary><p>No. bitmorepop only hands over the comments. Your agent works in your code, the way you already use it, and you decide what is resolved.</p></details>
+        <details><summary>What is it not for?</summary><p>PDFs, Figma files and mobile apps. bitmorepop works on websites and web apps that open in a browser.</p></details>
+      </div>
+    </section>
+
+    <section class="final" id="final" aria-labelledby="t-final">
+      <div class="flood"></div>
+      <div class="final-text">
+        <h2 id="t-final">So, can we?</h2>
+        <a class="btn" href="https://stagepin.olexlebid.de/sign-up">Add it to your site</a>
+      </div>
+      <div class="toaster-spot">
+        <div class="toaster still"><i class="shade"></i><img src="media/toaster-dull.webp" width="1500" height="902" alt="" loading="lazy" /><img class="vivid" src="media/toaster.webp" width="1500" height="902" alt="" loading="lazy" /></div>
+        <div class="toaster still live" id="final-toaster" data-words="Yes.|We can."><div class="slot"></div>
+          <button type="button" class="hit" data-name="Image “Toaster”" data-sel="#final > img.toaster" aria-label="Press the toaster"></button>
+        </div>
+      </div>
+      <footer>
+        <p>© 2026 WebFolks</p>
+        <nav aria-label="Footer">
+          <a href="https://stagepin.olexlebid.de/privacy">Privacy</a>
+          <a href="https://stagepin.olexlebid.de/terms">Terms</a>
+          <a href="mailto:hi@webfolks.io">hi@webfolks.io</a>
+        </nav>
+      </footer>
+    </section>
+
+    <!-- Comment mode for this very page. Nothing is sent or stored. -->
+    <div id="layer" data-ui></div>
+    <div id="outline" hidden></div>
+    <button type="button" id="launch" role="switch" aria-checked="false" data-ui><i><svg aria-hidden="true"><use href="#star" /></svg></i><span class="off">Comment on this page</span><span class="on">Click anything. Esc to stop.</span></button>
+    <p id="live" class="unseen" role="status"></p>
+  </body>
+</html>
