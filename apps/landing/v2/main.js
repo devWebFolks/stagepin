@@ -464,10 +464,12 @@ const heap = $('#heap');
 const [titleA, titleB] = $('.titles').children;
 const sortSight = watch(sort);
 // Order of falling: long ones first, so that they lie at the bottom.
-const vague = comments.filter((comment) => !comment.yours).map((comment) => {
+// Until then they wait above the scene, one over the other, where nobody sees them.
+const startY = (i) => -260 - i * 150;
+const vague = comments.filter((comment) => !comment.yours).map((comment, i) => {
   const node = el('span', { className: 'vague', textContent: comment.text });
   heap.append(node);
-  return { comment, node, x: 0, y: 0, angle: 0, body: null };
+  return { comment, node, x: 0, y: startY(i), angle: 0, body: null };
 });
 let world = null;
 let engine = null;
@@ -525,7 +527,7 @@ async function dropHeap() {
     const w = item.node.offsetWidth;
     const h = item.node.offsetHeight;
     const W = heap.clientWidth;
-    item.body = Bodies.rectangle(clamp(W * (0.12 + ((i * 0.37) % 0.78)), w / 2 + 6, W - w / 2 - 6), -120 - i * 150, w, h, { chamfer: { radius: h * 0.44 }, restitution: 0.32, friction: 0.35, frictionAir: 0.012, density: 0.0012, angle: ((i % 5) - 2) * 0.22 });
+    item.body = Bodies.rectangle(clamp(W * (0.12 + ((i * 0.37) % 0.78)), w / 2 + 6, W - w / 2 - 6), startY(i), w, h, { chamfer: { radius: h * 0.44 }, restitution: 0.32, friction: 0.35, frictionAir: 0.012, density: 0.0012, angle: ((i % 5) - 2) * 0.22 });
     Composite.add(engine.world, item.body);
   });
   buildWalls();

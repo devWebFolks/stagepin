@@ -135,7 +135,7 @@ html:not(.pinned) .window { width: min(100%, 900px); aspect-ratio: 16 / 10; }
 .sort-stage { position: relative; padding: clamp(72px, 9vw, 130px) var(--pad); }
 .titles h2, .titles .h2 { max-width: 11em; font-size: clamp(44px, 5.9vw, 104px); }
 .heap { position: relative; height: max(460px, 42vw); margin-top: 24px; overflow: hidden; }
-.vague { position: absolute; left: 0; top: 0; display: block; width: max-content; padding: 0.62em 0.95em 0.68em; border-radius: 1.5em 1.5em 1.5em 0.16em; background: var(--dull); font: 600 clamp(19px, 2.65vw, 48px) / 1.15 Inter; letter-spacing: -0.02em; white-space: nowrap; will-change: transform; user-select: none; -webkit-user-select: none; }
+.vague { position: absolute; left: 0; top: 0; display: block; width: max-content; padding: 0.62em 0.95em 0.68em; border-radius: 1.5em 1.5em 1.5em 0.16em; background: var(--dull); font: 600 clamp(19px, 2.65vw, 48px) / 1.15 Inter; letter-spacing: -0.02em; white-space: nowrap; opacity: 0; will-change: transform; user-select: none; -webkit-user-select: none; }
 .vague:nth-child(3n + 2) { background: #15151c; color: #fff; }
 .vague:nth-child(4n) { background: var(--yellow); color: var(--ink); }
 .titles .after { margin-top: clamp(56px, 9vw, 110px); }
@@ -168,10 +168,10 @@ html:not(.pinned) .board { order: 3; }
 
 /* ---------- One comment, taken apart ---------- */
 
-.knows { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); align-items: center; gap: 3vw; padding: clamp(80px, 9vw, 150px) 0 clamp(80px, 9vw, 150px) var(--pad); background: var(--pale); overflow: clip; }
+.knows { display: grid; grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr); align-items: center; gap: 3vw; padding: clamp(36px, max(2.6vw, 130px - 6.4vw), 64px) 0 clamp(64px, 5vw, 110px) var(--pad); background: var(--pale); overflow: clip; }
 .knows h2 { font-size: clamp(44px, min(5.6vw, 10.4svh), 100px); text-wrap: wrap; }
 .knows .lead { margin-top: 22px; max-width: 24em; }
-.knows dl { margin-top: clamp(20px, min(3.4vw, 4.6svh), 52px); max-width: 560px; }
+.knows dl { margin-top: clamp(20px, min(3.4vw, 4.6svh), 52px); }
 .knows dl div { position: relative; display: grid; grid-template-columns: 8.4em 1fr; gap: 4px 16px; padding: 15px 0; border-top: 1.5px solid rgb(21 21 28 / 0.16); }
 .knows dt { font-weight: 600; }
 .knows dd { color: #34343f; }
@@ -185,7 +185,7 @@ code, pre { font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size
 .sheets.asked .sheet:not(.asked) { opacity: 0.22; }
 .knows dl div::before { content: ''; position: absolute; inset: -1.5px 0; background: rgb(255 255 255 / 0.55); opacity: 0; transition: opacity 0.2s; z-index: 0; }
 .knows dl div > * { position: relative; }
-.sheet { position: absolute; inset: 0; transform: translateZ(calc(var(--lift) * var(--open, 1) * 1vw)); transition: opacity 0.2s; }
+.sheet { position: absolute; inset: 0; transform: translateZ(calc(var(--lift) * var(--open, 1) * min(1vw, 19px))); transition: opacity 0.2s; }
 .s0 { --lift: -9; border: 2.5px solid var(--blue); border-radius: 12px; background: rgb(255 255 255 / 0.55); }
 .s0 i { position: absolute; left: 14px; bottom: 9px; font: 400 15px/1 'Geist Mono', monospace; color: var(--blue); }
 .s1 { --lift: 0; border-radius: 10px; overflow: hidden; box-shadow: 0 30px 60px rgb(20 40 100 / 0.22); }
@@ -356,11 +356,12 @@ body:not(.past):not(.commenting) #launch { transform: translateY(90px); visibili
 /* ---------- Tablets and phones ---------- */
 
 @media (max-width: 900px) {
-  .knows { grid-template-columns: 1fr; padding-right: var(--pad); }
+  .knows { grid-template-columns: 1fr; padding-top: 24px; padding-right: var(--pad); }
   .sheets { order: -1; height: 92vw; margin: 0 calc(var(--pad) * -1); }
   .tilt { left: 45%; width: 56vw; }
   .sheet { transform: translateZ(calc(var(--lift) * var(--open, 1) * 1.5vw)); }
   .wires { display: none; }
+  .knows dl { max-width: 560px; }
   .ai-clip { grid-area: 1 / 1 / 2 / 13; }
   .brief { grid-area: 2 / 1 / 3 / 13; margin: 12px 0 0; }
   .brief pre { height: 320px; }
