@@ -68,6 +68,8 @@ const env: Env = {
   GOOGLE_CLIENT_SECRET: Deno.env.get('STAGEPIN_GOOGLE_CLIENT_SECRET'),
   SLACK_CLIENT_ID: Deno.env.get('STAGEPIN_SLACK_CLIENT_ID'),
   SLACK_CLIENT_SECRET: Deno.env.get('STAGEPIN_SLACK_CLIENT_SECRET'),
+  VIMEO_CLIENT_ID: Deno.env.get('STAGEPIN_VIMEO_CLIENT_ID'),
+  VIMEO_CLIENT_SECRET: Deno.env.get('STAGEPIN_VIMEO_CLIENT_SECRET'),
   // Supabase's EdgeRuntime keeps the isolate alive until background promises settle.
   waitUntil: (promise) => (globalThis as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime?.waitUntil(promise),
 };

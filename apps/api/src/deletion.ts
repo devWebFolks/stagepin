@@ -1,4 +1,5 @@
 import type { Env } from './env';
+import { dropVideos } from './recordings';
 import { dropUploads } from './site-uploads';
 import { screenshotStore } from './storage';
 
@@ -34,6 +35,8 @@ export async function deleteArchivedProject(env: Env, id: string, cutoff: string
     .all<{ object_key: string }>();
   await deleteUploads(env, files.map((f) => f.object_key));
   await dropUploads(env, 'project_id = ?', [id]);
+  const { results: videos } = await env.DB.prepare('SELECT id FROM recordings WHERE project_id = ?').bind(id).all<{ id: string }>();
+  await dropVideos(env, videos.map((v) => v.id));
   // Comments, links, guests, members and the rest go with their site (ON DELETE CASCADE).
   const { results } = await env.DB.prepare('DELETE FROM projects WHERE id = ? AND archived_at <= ? RETURNING id')
     .bind(id, cutoff)
@@ -54,12 +57,14 @@ export async function deleteComments(env: Env, all: string[]): Promise<void> {
     )
       .bind(...ids, ...ids, ...ids, ...ids)
       .all<{ object_key: string }>();
+    const { results: videos } = await env.DB.prepare(`SELECT id FROM recordings WHERE comment_id IN (${marks})`).bind(...ids).all<{ id: string }>();
     // Replies, images and mentions go with their comment (ON DELETE CASCADE).
     await env.DB.prepare(`DELETE FROM comments WHERE id IN (${marks})`)
       .bind(...ids)
       .run();
     try {
       await deleteUploads(env, files.map((f) => f.object_key));
+      await dropVideos(env, videos.map((v) => v.id));
     } catch (error) {
       // The comment is gone either way. Files nobody uses are removed by the daily job.
       console.error('[delete] files left for the daily job', error);

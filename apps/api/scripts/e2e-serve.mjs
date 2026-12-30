@@ -58,6 +58,10 @@ const child = spawn(process.execPath, [outfile], {
     SLACK_AUTH_URL: 'http://localhost:8798/authorize',
     SLACK_TOKEN_URL: 'http://localhost:8798/token',
     SLACK_HOOKS_ORIGIN: 'http://localhost:8798',
+    // Fake Vimeo used by test/recordings.test.ts and e2e/recording.spec.ts (they start it on this port).
+    VIMEO_CLIENT_ID: 'test-vimeo-client',
+    VIMEO_CLIENT_SECRET: 'test-vimeo-secret',
+    VIMEO_API_URL: 'http://localhost:8797',
   },
 });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => child.kill(sig));

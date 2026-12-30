@@ -65,6 +65,9 @@ const env: Env = {
   SLACK_AUTH_URL: process.env.SLACK_AUTH_URL,
   SLACK_TOKEN_URL: process.env.SLACK_TOKEN_URL,
   SLACK_HOOKS_ORIGIN: process.env.SLACK_HOOKS_ORIGIN,
+  VIMEO_CLIENT_ID: process.env.VIMEO_CLIENT_ID,
+  VIMEO_CLIENT_SECRET: process.env.VIMEO_CLIENT_SECRET,
+  VIMEO_API_URL: process.env.VIMEO_API_URL,
 };
 
 /** Stands in for Supabase Storage: the files behind the links of the in-memory store, also to parts of them. */

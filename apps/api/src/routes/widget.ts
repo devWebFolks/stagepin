@@ -4,17 +4,20 @@ import { ATTACHMENTS_MAX_BYTES } from '@stagepin/shared/attachments';
 import {
   BootRequestSchema,
   CreateCommentSchema,
+  StartRecordingSchema,
   ImageLinksRequestSchema,
   UpdateCommentSchema,
   type CreateReplyResponse,
   type UpdateCommentResponse,
   type UploadResponse,
+  type StartRecordingResponse,
   GuestMeRequestSchema,
   GuestSessionRequestSchema,
   ListCommentsQuerySchema,
   MarkReadSchema,
   ProjectKeySchema,
   type BootResponse,
+  type CommentDTO,
   type CreateCommentResponse,
   type GuestMeResponse,
   type GuestSessionResponse,
@@ -54,6 +57,7 @@ import {
   reviewStatement,
   type NewFile,
 } from '../comments';
+import { attachRecording, canRecord, discardRecording, isPending, placeholder, refreshInBackground, requireOwnRecording, startRecording } from '../recordings';
 import { nowIso, sha256Hex } from '../crypto';
 import { deleteComments } from '../deletion';
 import { imageLinks, imagePart, imagePosition, limitUploads, requireOwnUpload, sendImage, storeUpload, TOO_LARGE } from '../uploads';
@@ -105,8 +109,9 @@ widgetRoutes.post('/widget/boot', async (c) => {
   // The extension is part of Unlimited. The code on the site works on every plan.
   if (extension && (await planOf(c.env, project.workspaceId)) === 'free') return c.json<BootResponse>({ enabled: false });
   // The dashboard shows this as "Installed"; the widget must start even if the write fails.
-  const [needsPreview] = await Promise.all([
+  const [needsPreview, recording] = await Promise.all([
     siteNeedsPreview(c, project.id).catch(() => false),
+    canRecord(c.env, project.workspaceId).catch(() => false),
     markWidgetSeen(c.env, project.id).catch((err) => console.error('[boot] last seen', err)),
   ]);
   if (needsPreview) {
@@ -118,6 +123,7 @@ widgetRoutes.post('/widget/boot', async (c) => {
     projectName: project.name,
     autoScreenshot: project.autoScreenshot,
     needsPreview: needsPreview && isHomePage(project.allowedHosts, pageUrl),
+    recording,
   });
 });
 
@@ -310,6 +316,7 @@ widgetRoutes.get('/comments', async (c) => {
       listPages(c.env, project.id),
       listAllComments(c.env, project.id, viewer),
     ]);
+    keepVideosFresh(c, project.id, comments);
     return c.json<ListPagesResponse>({ pages, comments });
   }
   const path = pagePathOf(query.path);
@@ -317,8 +324,14 @@ widgetRoutes.get('/comments', async (c) => {
     listPageComments(c.env, project.id, path, viewer),
     countUnreadElsewhere(c.env, project.id, path, viewer),
   ]);
+  keepVideosFresh(c, project.id, comments);
   return c.json<ListCommentsResponse>({ comments, unreadElsewhere });
 });
+
+/** The next answer has what Vimeo has finished since: an open widget asks every few seconds. */
+function keepVideosFresh(c: Ctx, projectId: string, comments: CommentDTO[]) {
+  if (comments.some((comment) => isPending(comment.video))) refreshInBackground(c.env, projectId);
+}
 
 // The caller has opened a thread, or marks everything as read.
 widgetRoutes.post('/comments/read', async (c) => {
@@ -352,6 +365,9 @@ widgetRoutes.post('/comments', async (c) => {
   if (total > ATTACHMENTS_MAX_BYTES) throw new ApiFailure('validation', `${TOO_LARGE} in one comment`);
   if (input.screenshotPath) await requireOwnUpload(c.env, project.id, author, input.screenshotPath);
   const { name, email: authorEmail } = await authorIdentity(c.env, principal);
+  const autoText = input.recordingId ? placeholder(await requireOwnRecording(c.env, project.id, author, input.recordingId)) : '';
+  // Without a note the comment says what it is until the words of the video are known.
+  const body = input.body || autoText;
   const mentions = await mentionedPeople(c.env, project, input.body, input.mentions ?? []);
   const ping = (number: number, pageUrl: string) =>
     notifyMentioned(c.env, { project, people: mentions, author, authorName: name, body: input.body, number, pageUrl });
@@ -401,7 +417,7 @@ widgetRoutes.post('/comments', async (c) => {
     pagePath: pagePathOf(pageUrl.pathname),
     author,
     authorName: name,
-    body: input.body,
+    body,
     anchor: input.anchor,
     context: input.context,
     screenshotPath: input.screenshotPath ?? null,
@@ -409,6 +425,7 @@ widgetRoutes.post('/comments', async (c) => {
     files,
     mentions,
   });
+  if (input.recordingId) comment.video = await attachRecording(c.env, input.recordingId, comment.id, input.body ? null : autoText, input.moments ?? []);
   ping(comment.number, pageUrl.toString());
   notifySlack(c.env, {
     projectId: project.id,
@@ -418,7 +435,7 @@ widgetRoutes.post('/comments', async (c) => {
     isGuest: principal.kind === 'guest',
     author: name,
     authorEmail,
-    body: input.body,
+    body,
     pageUrl: pageUrl.toString(),
     pagePath: pagePathOf(pageUrl.pathname),
   });
@@ -510,6 +527,22 @@ widgetRoutes.post('/uploads', async (c) => {
   if (declared > ATTACHMENTS_MAX_BYTES) throw new ApiFailure('validation', TOO_LARGE);
   const screenshotPath = await storeUpload(c.env, project.id, author, await c.req.arrayBuffer(), c.req.query('ext'));
   return c.json<UploadResponse>({ screenshotPath }, 201);
+});
+
+// A place in the team's video account. The browser sends the file there itself: it is too large for the API.
+widgetRoutes.post('/recordings', async (c) => {
+  const input = parse(StartRecordingSchema, await readJson(c));
+  const project = await widgetProject(c, input.projectKey);
+  const principal = await authenticateWidget(c.env, c.req.header('Authorization'), project);
+  const { name } = await authorIdentity(c.env, principal);
+  return c.json<StartRecordingResponse>(await startRecording(c.env, project, authorOf(principal), name, input), 201);
+});
+
+widgetRoutes.delete('/recordings/:id', async (c) => {
+  const project = await widgetProject(c, projectKeyQuery(c));
+  const author = authorOf(await authenticateWidget(c.env, c.req.header('Authorization'), project));
+  await discardRecording(c.env, project.id, author, c.req.param('id'));
+  return c.json({ ok: true });
 });
 
 // Links for the pictures of a thread, by the paths of the two routes below, which stay for

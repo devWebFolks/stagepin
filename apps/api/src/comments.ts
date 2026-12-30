@@ -15,6 +15,7 @@ import { browserLabel, deviceLabel, osLabel, screenKind } from '@stagepin/shared
 import type { Env, WidgetPrincipal } from './env';
 import type { Person } from './people';
 import { avatarPath } from './profile';
+import { VIDEO_COLUMN, videoDto } from './recordings';
 import { readUntil, readerIds } from './reads';
 
 export type CommentRow = {
@@ -36,6 +37,8 @@ export type CommentRow = {
   image_count: number;
   /** JSON list of FileDTO, or null. */
   files: string | null;
+  /** What the recording is, see recordings.ts, or null. */
+  video: string | null;
   /** JSON list of { id, name }, or null. */
   mentions: string | null;
   created_at: string;
@@ -91,6 +94,7 @@ const COLUMNS = `id, project_id, parent_id, number, page_url, page_path, author_
   (SELECT json_agg(json_build_object('id', cm.person_id, 'name', cm.name))::text FROM comment_mentions cm WHERE cm.comment_id = comments.id) AS mentions,
   (SELECT u.avatar_updated_at FROM users u WHERE u.id = comments.author_user_id) AS author_avatar_v,
   (SELECT ag.client_id FROM guests ag WHERE ag.id = comments.author_guest_id) AS author_client_id,
+  ${VIDEO_COLUMN},
   resolved_by, resolved_by_guest, review_by, review_at, ${RESOLVER}`;
 
 export function authorOf(principal: WidgetPrincipal): Author {
@@ -160,6 +164,7 @@ function toRoot(row: CommentRow, replies: CommentReplyDTO[], viewer: Author): Co
     anchor: AnchorSchema.parse(JSON.parse(row.anchor ?? 'null')),
     context: parseContext(row.context),
     hasScreenshot: row.screenshot_path !== null,
+    video: videoDto(row.video, row.body),
     imageCount: row.image_count,
     files: JSON.parse(row.files ?? '[]') as FileDTO[],
     mentions: mentionsOf(row, viewer),
@@ -416,6 +421,7 @@ export async function listProjectCommentRows(env: Env, projectId: string, userId
             c.resolved_at, c.resolved_by, c.resolved_by_guest, c.review_by, c.review_at, ${RESOLVER.replaceAll('comments.', 'c.')},
             c.screenshot_path IS NOT NULL AS has_screenshot,
             (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = c.id AND ci.file_name IS NULL) AS image_count,
+            (SELECT v.seconds FROM recordings v WHERE v.comment_id = c.id) AS video_seconds,
             (SELECT COUNT(*) FROM comment_images ci WHERE ci.comment_id = c.id AND ci.file_name IS NOT NULL) AS file_count, c.author_user_id, u.avatar_updated_at AS author_avatar_v,
             cl.email AS author_email,
             (SELECT COUNT(*) FROM comments r WHERE r.parent_id = c.id) AS replies,
@@ -445,6 +451,7 @@ export async function listProjectCommentRows(env: Env, projectId: string, userId
       has_screenshot: boolean;
       image_count: number;
       file_count: number;
+      video_seconds: number | null;
       author_user_id: string | null;
       author_avatar_v: string | null;
       author_email: string | null;
@@ -477,6 +484,7 @@ export async function listProjectCommentRows(env: Env, projectId: string, userId
       hasScreenshot: r.has_screenshot,
       imageCount: r.image_count,
       fileCount: r.file_count,
+      videoSeconds: r.video_seconds,
       createdAt: r.created_at,
       unread: r.is_new || r.new_replies > 0,
       newReplies: r.is_new ? 0 : r.new_replies,

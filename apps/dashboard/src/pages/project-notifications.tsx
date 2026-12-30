@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { CircleCheckIcon, Loader2Icon, MailIcon, SendIcon, UnplugIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import type { ProjectDTO, ProjectNotificationsResponse, SlackAuthorizeResponse, SlackChannelDTO } from '@stagepin/shared/schemas';
+import type { ProjectDTO, ProjectNotificationsResponse, AuthorizeResponse, SlackChannelDTO } from '@stagepin/shared/schemas';
 import { api, load } from '../api';
 import { ErrorText } from '@/components/page';
 import { SlackIcon } from '@/components/slack-icon';
@@ -144,7 +144,7 @@ function SlackRow({ project, state, onChange }: RowProps) {
     setBusy('connect');
     setError(null);
     try {
-      const { url } = await api<SlackAuthorizeResponse>('POST', `${base}/authorize`);
+      const { url } = await api<AuthorizeResponse>('POST', `${base}/authorize`);
       rememberSlackSite(project.id);
       // The button stays busy while the browser leaves the page.
       location.assign(url);

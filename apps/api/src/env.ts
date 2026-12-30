@@ -51,6 +51,12 @@ export type Env = {
   SLACK_AUTH_URL?: string;
   SLACK_TOKEN_URL?: string;
   SLACK_HOOKS_ORIGIN?: string;
+  /** The product's Vimeo app ("Connect Vimeo"). Both must be set, otherwise nobody can record. */
+  VIMEO_CLIENT_ID?: string;
+  /** Kept only in Supabase secrets, never in the repo. */
+  VIMEO_CLIENT_SECRET?: string;
+  /** Test-only: a fake Vimeo. */
+  VIMEO_API_URL?: string;
   /** Shared secret the database cron sends to run the daily retention job. */
   CRON_SECRET?: string;
   /** Keeps background work (Slack alerts) alive after the response is sent, where the runtime allows it. */

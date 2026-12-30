@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { findPreviewImage } from '../preview-image';
 import {
-  ConnectSlackOAuthSchema,
+  ConnectOAuthSchema,
   ConnectSlackSchema,
   CreateProjectSchema,
   CreateReviewLinkSchema,
@@ -29,7 +29,7 @@ import {
   type ProjectsResponse,
   type ReviewLinkDTO,
   type ReviewLinksResponse,
-  type SlackAuthorizeResponse,
+  type AuthorizeResponse,
   type StartUploadResponse,
   type UsageResponse,
   sitesIncludeHost,
@@ -44,6 +44,8 @@ import { finishUpload, mayUpload, newHostedOrigin, requireUploads, startUpload }
 import { sendSlackTest } from '../slack';
 import { exchangeSlackCode, slackAppEnabled, slackAuthorizeUrl, slackStateMatches } from '../slack-oauth';
 import { imageLinks, imagePart, imagePosition, sendImage, type ImageRef } from '../uploads';
+import { isPending, loadVideoAccount, mayBePending, refreshInBackground, removeVideoAccount, saveVideoAccount } from '../recordings';
+import { exchangeVimeoCode, tryAccount, vimeoAuthorizeUrl, vimeoEnabled, VimeoRefusal, vimeoStateMatches } from '../vimeo';
 import { decryptText, encryptText, nowIso, randomProjectKey, randomToken, sha256Hex } from '../crypto';
 import type { AppEnv, Env, SessionUser } from '../env';
 import { ApiFailure } from '../errors';
@@ -309,7 +311,9 @@ dashboardRoutes.post('/widget/member-token', async (c) => {
 dashboardRoutes.get('/projects/:id/comments', async (c) => {
   const user = await siteSession(c);
   const projectId = param(c, 'id');
-  return c.json<ProjectCommentsResponse>({ comments: await listProjectCommentRows(c.env, projectId, user.userId) });
+  const comments = await listProjectCommentRows(c.env, projectId, user.userId);
+  if (comments.some(mayBePending)) refreshInBackground(c.env, projectId);
+  return c.json<ProjectCommentsResponse>({ comments });
 });
 
 // The same change on several comments at once, for "Resolve 5" in the inbox.
@@ -360,6 +364,7 @@ dashboardRoutes.get('/projects/:id/comments/:commentId', async (c) => {
   const projectId = param(c, 'id');
   const comment = await loadThread(c.env, projectId, param(c, 'commentId'), { userId: user.userId });
   if (!comment) throw new ApiFailure('validation', 'Comment not found');
+  if (isPending(comment.video)) refreshInBackground(c.env, projectId);
   return c.json<ProjectThreadResponse>({ comment });
 });
 
@@ -443,7 +448,7 @@ dashboardRoutes.post('/projects/:id/notifications/slack/authorize', async (c) =>
   const user = await session(c);
   const project = await requireManagedProject(c.env, user, param(c, 'id'));
   if (!slackAppEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Slack is not set up yet');
-  return c.json<SlackAuthorizeResponse>({ url: await slackAuthorizeUrl(c.env, project.id, user.userId) });
+  return c.json<AuthorizeResponse>({ url: await slackAuthorizeUrl(c.env, project.id, user.userId) });
 });
 
 // Step 2: Slack sent the browser back to the dashboard with a one-time code. The state must
@@ -452,7 +457,7 @@ dashboardRoutes.post('/projects/:id/notifications/slack/oauth', async (c) => {
   const user = await session(c);
   const project = await requireManagedProject(c.env, user, param(c, 'id'));
   if (!slackAppEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Slack is not set up yet');
-  const { code, state } = parse(ConnectSlackOAuthSchema, await readJson(c));
+  const { code, state } = parse(ConnectOAuthSchema, await readJson(c));
   if (!(await slackStateMatches(c.env, state, project.id, user.userId))) {
     throw new ApiFailure('validation', 'This Slack connection expired. Try again.');
   }
@@ -486,5 +491,40 @@ dashboardRoutes.delete('/projects/:id/notifications/slack', async (c) => {
   const user = await session(c);
   const project = await requireManagedProject(c.env, user, param(c, 'id'));
   await removeNotification(c.env, project.id, 'slack');
+  return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
+});
+
+// The Vimeo account recordings go to. It belongs to the owner and serves all their sites, so only they change it.
+dashboardRoutes.post('/projects/:id/notifications/vimeo/authorize', async (c) => {
+  const user = await session(c);
+  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  if (!vimeoEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Vimeo is not set up yet');
+  return c.json<AuthorizeResponse>({ url: await vimeoAuthorizeUrl(c.env, { projectId: project.id, userId: user.userId }) });
+});
+
+dashboardRoutes.post('/projects/:id/notifications/vimeo/oauth', async (c) => {
+  const user = await session(c);
+  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  if (!vimeoEnabled(c.env)) throw new ApiFailure('validation', 'Connecting Vimeo is not set up yet');
+  const { code, state } = parse(ConnectOAuthSchema, await readJson(c));
+  if (!(await vimeoStateMatches(c.env, state, { projectId: project.id, userId: user.userId }))) {
+    throw new ApiFailure('validation', 'This Vimeo connection expired. Try again.');
+  }
+  try {
+    const account = await exchangeVimeoCode(c.env, code);
+    // An account that cannot take a private video is found out here, not by a client after five minutes of talking.
+    await tryAccount(c.env, account.token);
+    await saveVideoAccount(c.env, user.workspaceId, user.userId, account);
+  } catch (error) {
+    console.error('[vimeo] connect failed', error);
+    throw new ApiFailure('validation', error instanceof VimeoRefusal ? error.message : 'Vimeo did not finish connecting. Try again.');
+  }
+  return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
+});
+
+dashboardRoutes.delete('/projects/:id/notifications/vimeo', async (c) => {
+  const user = await session(c);
+  const project = await requireOwnerProject(c.env, user, param(c, 'id'));
+  await removeVideoAccount(c.env, user.workspaceId);
   return c.json<ProjectNotificationsResponse>(await loadNotifications(c.env, project.id));
 });

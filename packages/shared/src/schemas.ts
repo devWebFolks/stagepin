@@ -5,6 +5,7 @@ import type { Plan } from '@stagepin/shared/plans';
 import { extensionOf, isFileType, MAX_ATTACHMENTS, type FileDTO } from '@stagepin/shared/attachments';
 import { MAX_IMAGE_LINKS } from '@stagepin/shared/image-links';
 import { MAX_MENTIONS } from '@stagepin/shared/mentions';
+import { MAX_MOMENTS, RECORDING_MAX_BYTES, RECORDING_MAX_SECONDS, type VideoDTO } from '@stagepin/shared/recordings';
 import { SITE_INDEX_MAX_BYTES, SITE_PACK_MAX_BYTES } from '@stagepin/shared/site-pack';
 import { normalizeHost, splitSite, type SiteOrigins } from '@stagepin/shared/site';
 import type { Anchor } from './anchor/types';
@@ -115,6 +116,8 @@ export type BootResponse = {
   autoScreenshot?: boolean;
   /** The site has no picture yet: a signed-in widget takes a screenshot for the site card. */
   needsPreview?: boolean;
+  /** The team has connected an account for videos, so people can record their screen. Absent from an older API. */
+  recording?: boolean;
 };
 
 export const ListCommentsQuerySchema = z.object({
@@ -158,11 +161,31 @@ const NewFileSchema = z
     path: ['name'],
   });
 
+/** Asks for a place in the team's video account. The file itself goes straight there. */
+export const StartRecordingSchema = z.object({
+  projectKey: ProjectKeySchema,
+  size: z.number().int().min(1).max(RECORDING_MAX_BYTES, 'The recording is too large'),
+  // A little over: the recorder stops on a timer.
+  seconds: z.number().min(0).max(RECORDING_MAX_SECONDS + 10).transform(Math.round),
+  voice: z.boolean(),
+});
+export type StartRecordingResponse = { id: string; uploadUrl: string };
+
+const MomentSchema = z.object({
+  at: z.number().min(0).max(RECORDING_MAX_SECONDS + 10),
+  kind: z.enum(['page', 'click', 'point']),
+  path: z.string().max(2000),
+  tag: z.string().max(64).optional(),
+  text: z.string().max(120).optional(),
+  selector: z.string().max(2000).optional(),
+});
+
 export const CreateCommentSchema = z
   .object({
     projectKey: ProjectKeySchema,
     pageUrl: z.url().max(4000),
-    body: z.string().trim().min(1).max(5000),
+    /** May be empty only with a recording: what was said becomes the text. */
+    body: z.string().trim().max(5000),
     parentId: z.uuid().optional(),
     anchor: AnchorSchema.optional(),
     context: ContextSchema.optional(),
@@ -173,7 +196,12 @@ export const CreateCommentSchema = z
     files: z.array(NewFileSchema).max(MAX_ATTACHMENTS, `A comment can have up to ${MAX_ATTACHMENTS} files`).optional(),
     /** Ids from GET /people of those pinged with "@Name" in the body. */
     mentions: z.array(z.uuid()).max(MAX_MENTIONS, `A comment can mention up to ${MAX_MENTIONS} people`).optional(),
+    /** A recording this person has uploaded, and what was on screen in it. */
+    recordingId: z.uuid().optional(),
+    moments: z.array(MomentSchema).max(MAX_MOMENTS).optional(),
   })
+  .refine((v) => v.body.length > 0 || v.recordingId !== undefined, { message: 'Write a comment', path: ['body'] })
+  .refine((v) => v.recordingId === undefined || v.parentId === undefined, { message: 'A reply cannot have a recording', path: ['recordingId'] })
   .refine((v) => {
     const paths = [...(v.imagePaths ?? []), ...(v.files ?? []).map((f) => f.path), ...(v.screenshotPath ? [v.screenshotPath] : [])];
     return new Set(paths).size === paths.length;
@@ -242,6 +270,8 @@ export type CommentDTO = {
   anchor: Anchor;
   context: Context | null;
   hasScreenshot: boolean;
+  /** The recording it was left with. Absent from an older API. */
+  video?: VideoDTO | null;
   /** Images the reviewer added, without the automatic screenshot. Absent from an older API. */
   imageCount?: number;
   files?: FileDTO[];
@@ -623,6 +653,8 @@ export type ProjectCommentRow = {
   imageCount?: number;
   /** Other files the reviewer added. Absent from an older API. */
   fileCount?: number;
+  /** How long its recording is, when it has one. */
+  videoSeconds?: number | null;
   createdAt: string;
   /** As in CommentDTO. Absent from an older API. */
   unread?: boolean;
@@ -676,10 +708,10 @@ export const SlackWebhookUrlSchema = z
   .max(500)
   .regex(/^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]+$/, 'Paste a Slack Incoming Webhook URL (https://hooks.slack.com/services/…)');
 export const ConnectSlackSchema = z.object({ webhookUrl: SlackWebhookUrlSchema });
-/** What Slack sends back after "Connect Slack": a one-time code and our own signed state. */
-export const ConnectSlackOAuthSchema = z.object({ code: z.string().min(1).max(500), state: z.string().min(1).max(2000) });
-/** Where the browser goes to pick a Slack workspace and channel. */
-export type SlackAuthorizeResponse = { url: string };
+/** What Slack or Vimeo sends back after "Connect": a one-time code and our own signed state. */
+export const ConnectOAuthSchema = z.object({ code: z.string().min(1).max(500), state: z.string().min(1).max(2000) });
+/** Where the browser goes to allow it, and in Slack to pick a channel. */
+export type AuthorizeResponse = { url: string };
 /** One connected notification channel; the secret itself never leaves the API. */
 export type NotificationChannelDTO = { connected: boolean; hint: string | null; connectedAt: string | null };
 export type SlackChannelDTO = NotificationChannelDTO & {
@@ -691,7 +723,17 @@ export type SlackChannelDTO = NotificationChannelDTO & {
   oneClick: boolean;
 };
 /** Dashboard: notification settings of a project. More channels (email, ...) are added here later. */
-export type ProjectNotificationsResponse = { slack: SlackChannelDTO };
+/** The account recordings go to. One for all sites of the workspace, so only its owner changes it. */
+export type VideoAccountDTO = {
+  /** The server has the keys of our Vimeo app; without them there is nothing to connect. */
+  available: boolean;
+  connected: boolean;
+  account: string | null;
+  connectedAt: string | null;
+};
+
+/** `vimeo` is absent from an older API. */
+export type ProjectNotificationsResponse = { slack: SlackChannelDTO; vimeo?: VideoAccountDTO };
 
 // ---- Team: project members and invite links ----
 
