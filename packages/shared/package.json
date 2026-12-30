@@ -16,6 +16,7 @@
     "./live": "./src/live.ts",
     "./roles": "./src/roles.ts",
     "./plans": "./src/plans.ts",
+    "./recordings": "./src/recordings.ts",
     "./region": "./src/region.ts",
     "./open-file": "./src/open-file.ts",
     "./page": "./src/page.ts",

@@ -1,6 +1,7 @@
 import { dropIdleAgents } from './agent-access';
 import { BATCH, deleteComments, deleteUploads } from './deletion';
 import type { Env } from './env';
+import { dropUnusedVideos } from './recordings';
 import { dropStaleUploads } from './site-uploads';
 import { UNATTACHED } from './uploads';
 
@@ -36,6 +37,7 @@ export async function runRetention(env: Env, now = Date.now()): Promise<{ thread
     .all<{ object_key: string }>();
   await deleteUploads(env, orphans.map((o) => o.object_key));
   await dropStaleUploads(env, dayAgo);
+  await dropUnusedVideos(env, dayAgo);
   await env.DB.prepare('DELETE FROM comment_log WHERE created_at < ?').bind(dayAgo).run();
   await env.DB.prepare('DELETE FROM mail_log WHERE created_at < ?').bind(dayAgo).run();
   // Emails and addresses behind sign-in codes, only needed for the limits per hour.
