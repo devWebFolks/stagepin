@@ -19,7 +19,7 @@ createServer(async (req, res) => {
     const strict = url.pathname.startsWith('/strict/');
     if (strict) url.pathname = url.pathname.replace('/strict/', '/plain/');
     let file;
-    if (/^\/review(-capture|-heic|-share)?\.js$/.test(url.pathname)) {
+    if (/^\/review(-capture|-heic|-share|-record)?\.js$/.test(url.pathname)) {
       file = join(widgetDist, url.pathname.slice(1));
     } else {
       file = normalize(join(fixtures, decodeURIComponent(url.pathname)));

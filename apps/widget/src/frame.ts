@@ -7,6 +7,9 @@ import type { PlacementStatus } from './panel';
 
 export const FRAME_NAME = `${BRAND.slug}-responsive`;
 
+/** The page a recording goes on to, see record-trail.ts. The widget does not start in it. */
+export const RECORDING_FRAME = `${BRAND.slug}-recording`;
+
 /** True for the widget inside the frame. */
 export const inFrame = (() => {
   try {

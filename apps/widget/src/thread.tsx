@@ -1,6 +1,7 @@
 import { imagesOf, SCREENSHOT, type Attachment } from '@stagepin/shared/attachments';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { browserLabel, deviceLabel, osLabel, viewportLabel } from '@stagepin/shared/context';
+import type { VideoDTO } from '@stagepin/shared/recordings';
 import type { CommentDTO, CommentReplyDTO, InReviewDTO } from '@stagepin/shared/schemas';
 import { CloseIcon, ResolveIcon, WorkIcon } from './icons';
 import { Avatar } from './avatar';
@@ -11,6 +12,7 @@ import { ScreenMark, type CardActions, type PlacementStatus } from './panel';
 import { BAR_HEIGHT, errorMessage, exactTime, isSendShortcut, relativeTime, SEND_SHORTCUT, sendOnShortcut } from './util';
 import { FileList } from './file-list';
 import { useFiles } from './files';
+import { loadRecorder } from './record';
 import { looksLikeEmail, type GuestProfile } from './session';
 import { WriteField, type LoadPeople } from './write-field';
 
@@ -204,6 +206,15 @@ function EditableBody({ body, onSave, onCancel }: { body: string; onSave: (b: st
       </div>
     </form>
   );
+}
+
+/** A comment's recording; the player comes with record-page.tsx. */
+function Video({ video }: { video: VideoDTO }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    loadRecorder().then((r) => box.current && r.show(box.current, video), () => undefined);
+  }, [JSON.stringify(video)]);
+  return <div ref={box} />;
 }
 
 function Reply({ reply, isMember, actions }: { reply: CommentReplyDTO; isMember: boolean; actions: CardActions }) {
@@ -453,8 +464,10 @@ export function Thread({ comment: c, pin, status, leftEdge, isMember, needsProfi
                   }}
                 />
               ) : (
-                <BodyText text={c.body} mentions={c.mentions} />
+                // What was said stands under the video, with its times.
+                (!c.video || c.video.hasNote) && <BodyText text={c.body} mentions={c.mentions} />
               )}
+              {c.video && <Video video={c.video} />}
               {status === 'detached' && <span class="badge">Can't find this spot on the page</span>}
               {c.inReview && <InWorkLine mark={c.inReview} />}
               {c.status === 'resolved' && c.resolvedBy && (

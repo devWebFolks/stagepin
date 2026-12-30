@@ -19,6 +19,13 @@ export const CloseIcon = () => (
   </svg>
 );
 
+export const VideoIcon = ({ size = 16 }: { size?: number }) => (
+  <svg {...line} width={size} height={size}>
+    <rect x="1.5" y="4" width="8.8" height="8" rx="1.8" />
+    <path d="M10.3 7l4.2-2.3v6.6L10.3 9" />
+  </svg>
+);
+
 export const ResolveIcon = () => (
   <svg {...line}>
     <circle cx="8" cy="8" r="6.3" />

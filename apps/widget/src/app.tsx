@@ -23,6 +23,7 @@ import { Panel, type CardActions, type PlacementStatus } from './panel';
 import { useLinger } from './motion';
 import { finishHint, hintDone } from './onboarding';
 import { Pin } from './pin';
+import { isRecording, loadRecorder, posted } from './record';
 import { loadGuestProfile, loadSession, saveGuestProfile, type GuestProfile, type KnownMember, type Session } from './session';
 import { Stage } from './stage';
 import { readStored, writeStored } from './storage';
@@ -73,6 +74,7 @@ type Props = {
   onSignIn: () => Promise<void>;
   /** The project takes a screenshot with every comment; its owner can turn that off in the dashboard. */
   autoScreenshot: boolean;
+  canRecord: boolean;
 };
 
 function rectStyle(el: Element) {
@@ -152,7 +154,7 @@ function removeAny(list: CommentDTO[], id: string): CommentDTO[] {
   return list.filter((c) => c.id !== id).map((c) => (c.replies.some((r) => r.id === id) ? { ...c, replies: c.replies.filter((r) => r.id !== id) } : c));
 }
 
-export function App({ api, host, session: initialSession, initialComments, initialElsewhere, onSessionChange, onSignOut, onSignIn, autoScreenshot }: Props) {
+export function App({ api, host, session: initialSession, initialComments, initialElsewhere, onSessionChange, onSignOut, onSignIn, autoScreenshot, canRecord }: Props) {
   const [session, setSession] = useState(initialSession);
   const [comments, setComments] = useState(initialComments);
   const [all, setAll] = useState<CommentDTO[] | null>(null);
@@ -376,7 +378,7 @@ export function App({ api, host, session: initialSession, initialComments, initi
   useLayoutEffect(() => {
     if (mode !== 'comment') return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || isRecording(host)) return;
       if (closeOnEscape()) {
         e.preventDefault();
         e.stopPropagation();
@@ -406,7 +408,7 @@ export function App({ api, host, session: initialSession, initialComments, initi
   const layer = useRef<HTMLDivElement>(null);
   const onShortcut = useRef<(e: KeyboardEvent) => void>(() => undefined);
   onShortcut.current = (e) => {
-    if (e.key.toLowerCase() !== 'c' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || draft || dialog || removing) return;
+    if (e.key.toLowerCase() !== 'c' || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.defaultPrevented || draft || dialog || removing || isRecording(host)) return;
     const from = e.composedPath()[0];
     if (from instanceof HTMLElement && (from.isContentEditable || from.closest('input, textarea, select'))) return;
     // The widget's shadow root is closed, so its own fields never show up in the event's path.
@@ -572,6 +574,28 @@ export function App({ api, host, session: initialSession, initialComments, initi
     } catch {
       // Keep the list as it was; the next page load brings the change.
     }
+  };
+
+  // A recording is for a page as wide as the window, in a browser that can record a tab.
+  const recordable = canRecord && !responsive && !!navigator.mediaDevices?.getDisplayMedia;
+  useEffect(() => {
+    // Ahead of the click, which the browser's question has to follow at once.
+    if (commenting && recordable) loadRecorder().catch(() => undefined);
+  }, [commenting, recordable]);
+  const record = () => {
+    if (needsProfile) return setDialog('join');
+    setDraft(null);
+    setSelectedId(null);
+    setPanelOpen(false);
+    endHint();
+    loadRecorder().then(
+      (r) => r.start({ api, host, app: layer.current!.parentElement!, context: () => captureContext(0), onPosted: (c) => posted.show(c) }),
+      () => undefined, // blocked or offline: the next click tries again
+    );
+  };
+  posted.show = (comment) => {
+    update((list) => (list.some((c) => c.id === comment.id) ? replaceRoot(list, comment) : [...list, comment]));
+    openThread(comment);
   };
 
   const switchMode = (next: Mode) => {
@@ -899,6 +923,7 @@ export function App({ api, host, session: initialSession, initialComments, initi
           onMode={toggleMode}
           onPanel={() => setPanelOpen(!panelOpen)}
           onResponsive={toggleResponsive}
+          onRecord={recordable ? record : null}
           onDialog={setDialog}
           onSignOut={onSignOut}
         />

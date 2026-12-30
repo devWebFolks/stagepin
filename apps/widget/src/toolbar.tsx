@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
 import type { ViewerDTO } from '@stagepin/shared/schemas';
-import { line } from './icons';
+import { line, VideoIcon } from './icons';
 import { Avatar, ViewerAvatar, viewerName } from './avatar';
 import { Menu } from './menu';
 import { useMorph } from './morph';
@@ -31,6 +31,8 @@ type Props = {
   onMode: () => void;
   onPanel: () => void;
   onResponsive: () => void;
+  /** Null where recording is not possible. */
+  onRecord: (() => void) | null;
   onDialog: (name: DialogName) => void;
   onSignOut: () => void;
 };
@@ -84,6 +86,12 @@ export function Toolbar(props: Props) {
             <PhoneIcon />
             Responsive
           </button>
+          {props.onRecord && (
+            <button type="button" class="bar-btn wide-only" title="Record your screen and voice" onClick={props.onRecord}>
+              <VideoIcon />
+              Record
+            </button>
+          )}
         </div>
       )}
       <button

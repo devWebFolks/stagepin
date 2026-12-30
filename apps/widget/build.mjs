@@ -15,6 +15,7 @@ const screenshotSpike = process.env.STAGEPIN_SCREENSHOT_SPIKE === '1';
 const BUDGET_BYTES = 45 * 1024;
 // review-capture.js is loaded on demand, only when the automatic screenshot is on.
 const CAPTURE_BUDGET_BYTES = 30 * 1024;
+const RECORD_BUDGET_BYTES = 16 * 1024;
 const SHARE_BUDGET_BYTES = 12 * 1024;
 
 /** esbuild leaves the text of a template literal alone, so the stylesheet is minified here. */
@@ -80,14 +81,23 @@ const shareOptions = {
   outfile: join(dirname(options.outfile), 'review-share.js'),
 };
 
+// Records the screen and plays recordings. Loaded in Comment mode where the team has connected Vimeo.
+/** @type {esbuild.BuildOptions} */
+const recordOptions = {
+  ...options,
+  entryPoints: ['src/record-page.tsx'],
+  outfile: join(dirname(options.outfile), 'review-record.js'),
+};
+
 if (watch) {
   const ctx = await esbuild.context(options);
   const captureCtx = await esbuild.context(captureOptions);
   const shareCtx = await esbuild.context(shareOptions);
+  const recordCtx = await esbuild.context(recordOptions);
   await esbuild.build(heicOptions);
-  await Promise.all([ctx.watch(), captureCtx.watch(), shareCtx.watch()]);
+  await Promise.all([recordCtx.watch(), ctx.watch(), captureCtx.watch(), shareCtx.watch()]);
 } else {
-  await Promise.all([esbuild.build(options), esbuild.build(captureOptions), esbuild.build(heicOptions), esbuild.build(shareOptions)]);
+  await Promise.all([esbuild.build(options), esbuild.build(captureOptions), esbuild.build(heicOptions), esbuild.build(shareOptions), esbuild.build(recordOptions)]);
   // A second pass over the bundle every page loads: about 3% smaller than esbuild leaves it.
   const { code } = await minify(readFileSync(options.outfile, 'utf8'), { ecma: 2020, compress: { passes: 2 } });
   writeFileSync(options.outfile, code ?? '');
@@ -103,6 +113,12 @@ if (watch) {
   console.log(`review-share.js gzip: ${(shareGz / 1024).toFixed(1)} KB (budget 12 KB)`);
   if (shareGz > SHARE_BUDGET_BYTES) {
     console.error('review-share.js exceeds the 12 KB gzip budget');
+    process.exit(1);
+  }
+  const recordGz = gzipSync(readFileSync(recordOptions.outfile)).length;
+  console.log(`review-record.js gzip: ${(recordGz / 1024).toFixed(1)} KB (budget 16 KB)`);
+  if (recordGz > RECORD_BUDGET_BYTES) {
+    console.error('review-record.js exceeds the 16 KB gzip budget');
     process.exit(1);
   }
   const gz = gzipSync(readFileSync(options.outfile)).length;

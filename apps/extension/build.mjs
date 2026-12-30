@@ -29,6 +29,7 @@ await esbuild.build({
     'review-capture': here('../widget/src/capture-page.ts'),
     'review-heic': here('../widget/src/heic-page.ts'),
     'review-share': here('../widget/src/share-page.tsx'),
+    'review-record': here('../widget/src/record-page.tsx'),
   },
   outdir,
   bundle: true,

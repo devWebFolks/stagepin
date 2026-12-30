@@ -5,6 +5,7 @@ import type { CommentDTO, CommentReplyDTO } from '@stagepin/shared/schemas';
 import { statusOf, type CommentFilters } from '@stagepin/shared/comment-list';
 import { screenKind, viewportLabel } from '@stagepin/shared/context';
 import { pageLabel } from '@stagepin/shared/page';
+import { clock } from '@stagepin/shared/recordings';
 import { Avatar } from './avatar';
 import { useFocusTrap } from './focus';
 import { ListTools } from './list-tools';
@@ -153,9 +154,10 @@ export function Extras({ comment }: { comment: CommentDTO }) {
   const replies = comment.replies.length;
   const images = [comment, ...comment.replies].reduce((sum, c) => sum + (c.imageCount ?? 0), 0);
   const files = [comment, ...comment.replies].reduce((sum, c) => sum + (c.files?.length ?? 0), 0);
-  if (replies + images + files === 0) return null;
+  if (replies + images + files === 0 && !comment.video) return null;
   return (
     <span class="extras">
+      {comment.video && <span>Video {clock(comment.video.seconds)}</span>}
       {replies > 0 && (
         <span>
           {replies === 1 ? '1 reply' : `${replies} replies`}

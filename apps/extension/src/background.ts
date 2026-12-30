@@ -1,7 +1,7 @@
 // Service worker: keeps the list of sites, and puts the widget on the ones that are turned on.
 import { findEnabled, hostOf, patternFor, readState, type Enabled, type Message, type Pending, type Site } from './state';
 
-const WIDGET_FILES = new Set(['review.js', 'review-capture.js', 'review-heic.js', 'review-share.js']);
+const WIDGET_FILES = new Set(['review.js', 'review-capture.js', 'review-heic.js', 'review-share.js', 'review-record.js']);
 
 const scriptId = (host: string) => `site:${host}`;
 

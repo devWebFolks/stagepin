@@ -7,6 +7,7 @@ import { WidgetApi, WidgetApiError } from './api';
 import { captureContext, captureViewport, prepareScreenshot } from './auto-capture';
 import { App, SignInPrompt, storeMode, type Mode } from './app';
 import { clearSession, isQuiet, loadKnownMember, loadSession, saveKnownMember, saveSession, setQuiet, tokenKind, type KnownMember, type Session } from './session';
+import { RECORDING_FRAME } from './frame';
 import { openMemberSignIn, type MemberSignIn } from './signin';
 import { STYLES } from './styles';
 import { forgetViewers } from './viewers';
@@ -66,6 +67,8 @@ class Widget {
   autoScreenshot = true;
   /** The site card has no picture yet: take one screenshot once someone is signed in. */
   needsPreview = false;
+  /** The team has connected an account for videos. */
+  canRecord = false;
   /** Who the sign-in button greets: "Continue as <name>". */
   knownMember: KnownMember | null = null;
 
@@ -125,6 +128,7 @@ class Widget {
         initialComments={comments}
         initialElsewhere={unreadElsewhere}
         autoScreenshot={this.autoScreenshot}
+        canRecord={this.canRecord}
         onSessionChange={(next) => {
           this.session = next;
           saveSession(this.api.projectKey, next);
@@ -236,6 +240,7 @@ async function boot(projectKey: string | undefined, invited: boolean = __EXTENSI
   const widget = new Widget(api);
   widget.autoScreenshot = status.autoScreenshot !== false;
   widget.needsPreview = status.needsPreview === true;
+  widget.canRecord = status.recording === true;
   window.__stagepin = {
     version: VERSION,
     signIn: () => {
@@ -286,7 +291,8 @@ async function boot(projectKey: string | undefined, invited: boolean = __EXTENSI
 }
 
 function start() {
-  if (window.__stagepin) return; // embedded twice
+  // Embedded twice, or a page someone is recording: the widget around it goes on.
+  if (window.__stagepin || window.name === RECORDING_FRAME) return;
   window.__stagepin = { version: VERSION, signIn: () => {} };
   const projectKey = __EXTENSION__ ? window.__stagepinProject : findScript()?.dataset.project;
   const run = () => {

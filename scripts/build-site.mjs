@@ -61,7 +61,7 @@ run('apps/extension', 'node', 'build.mjs');
 run('apps/dashboard', 'pnpm', 'build');
 
 cpSync(join(root, 'apps/dashboard/dist'), site, { recursive: true });
-for (const name of ['review.js', 'review-capture.js', 'review-heic.js', 'review-share.js']) {
+for (const name of ['review.js', 'review-capture.js', 'review-heic.js', 'review-share.js', 'review-record.js']) {
   cpSync(join(root, 'apps/widget/dist', name), join(site, name));
 }
 const extension = zipSync(filesIn(join(root, 'apps/extension/dist')), { level: 9 });
