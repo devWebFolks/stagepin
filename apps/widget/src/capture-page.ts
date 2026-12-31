@@ -1,7 +1,9 @@
 // Separate bundle (review-capture.js), loaded when it is first needed, at the latest when Comment
 // mode is turned on: the automatic screenshot, adding and opening files, the browser and device a
-// comment is written on, what the pins need to know about the page (cover.ts, reveal.ts) and the emoji.
+// comment is written on, what the pins need to know about the page (cover.ts, reveal.ts), why a page
+// does not open in the responsive view and the emoji.
 // The screenshot draws the visible part of the page without a browser prompt, so it works on mobile too.
+import { frameBlock } from '@stagepin/shared/framing';
 import { openFile } from '@stagepin/shared/open-file';
 import { isCovered } from './cover';
 import { captureContext } from './context';
@@ -55,7 +57,10 @@ const captureViewport: CaptureViewport = async (exclude, mark, room = { left: 0,
   );
 };
 
-const tools = { captureViewport, captureContext, prepareScreenshot, prepareFile, openFile, isCovered, reveal, EMOJI };
+/** Asks a page of this site once more for its headers. Another site does not answer, and this rejects. */
+const whyBlocked = async (url: string) => frameBlock((await fetch(url, { method: 'HEAD', cache: 'no-store' })).headers, location.host);
+
+const tools = { captureViewport, captureContext, prepareScreenshot, prepareFile, openFile, isCovered, reveal, EMOJI, whyBlocked };
 export type PageTools = typeof tools;
 
 Object.assign(window, { __stagepinPage: tools });

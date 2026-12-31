@@ -206,7 +206,8 @@ select { cursor: pointer; }
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
   margin: 0; padding: 24px; background: var(--surface); color: var(--muted); font-size: 13px; text-align: center;
 }
-.stage-cover p { margin: 0; }
+.stage-cover p { max-width: 340px; margin: 0; overflow-wrap: anywhere; }
+.stage-cover code { color: var(--ink); }
 .stage-handle { position: absolute; top: 0; bottom: 0; left: 100%; width: 16px; cursor: ew-resize; touch-action: none; }
 .stage-handle::after { content: ''; position: absolute; top: calc(50% - 20px); left: 5px; width: 5px; height: 40px; border-radius: 3px; background: #9ca3af; }
 .stage-handle:hover::after, .stage-frame.dragging .stage-handle::after { background: var(--brand); }

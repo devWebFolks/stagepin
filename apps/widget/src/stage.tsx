@@ -1,6 +1,8 @@
+import type { FrameBlock } from '@stagepin/shared/framing';
 import { pagePathOf } from '@stagepin/shared/page';
 import type { RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { loadPageTools } from './auto-capture';
 import { CloseIcon, line } from './icons';
 import { clampWidth, FRAME_NAME, MAX_WIDTH, MIN_WIDTH, type FramedPage } from './frame';
 
@@ -40,6 +42,9 @@ type Props = {
 export function Stage({ frameRef, host, src, width, framed, left, bar, onWidth, onClose }: Props) {
   const first = useRef(src);
   const [state, setState] = useState<'loading' | 'shown' | 'blocked'>('loading');
+  const [why, setWhy] = useState<FrameBlock | null>(null);
+  /** The page the frame is opening: nothing can be read from the frame once it is refused. */
+  const target = useRef(src);
   const [silent, setSilent] = useState(false);
   const [dragging, setDragging] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -63,8 +68,25 @@ export function Stage({ frameRef, host, src, width, framed, left, bar, onWidth, 
   latest.current = framed;
   const onLoad = () => {
     clearTimeout(timer.current);
-    if (pathInside() === null) return setState('blocked');
+    setWhy(null);
+    if (pathInside() === null) {
+      setState('blocked');
+      const url = target.current;
+      loadPageTools()
+        .then((tools) => tools.whyBlocked(url))
+        .then((found) => url === target.current && setWhy(found))
+        .catch(() => {});
+      return;
+    }
     setState('shown');
+    frameRef.current!.contentDocument!.addEventListener(
+      'click',
+      (e) => {
+        const link = (e.target as Element).closest<HTMLAnchorElement>('a[href]');
+        if (link) target.current = link.href;
+      },
+      true,
+    );
     timer.current = setTimeout(() => setSilent(latest.current?.path !== pathInside()), ANSWER_MS);
   };
 
@@ -128,12 +150,18 @@ export function Stage({ frameRef, host, src, width, framed, left, bar, onWidth, 
           {state === 'blocked' && (
             <div class="stage-cover" role="alert">
               <p>This page cannot be shown in the responsive view.</p>
+              {why && (
+                <p>
+                  To allow it, change the site’s {why.header} header from <code>{why.from}</code> to <code>{why.to}</code>.
+                </p>
+              )}
               <button
                 type="button"
                 class="btn small"
                 onClick={() => {
                   if (!framed) return onClose();
                   setState('loading');
+                  target.current = framed.url;
                   frameRef.current?.contentWindow?.location.replace(framed.url);
                 }}
               >

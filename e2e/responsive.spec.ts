@@ -175,9 +175,21 @@ test('a page that refuses to be framed says so, with a way back', async () => {
   await browseMode(page);
   await inside().getByRole('link', { name: 'Pricing' }).first().click();
   await expect(view().getByRole('alert')).toContainText('cannot be shown');
+  await expect(view().getByRole('alert')).toContainText('X-Frame-Options header from DENY to SAMEORIGIN');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/framing-link.png` });
   await view().getByRole('button', { name: 'Back to the last page' }).click();
   await expect(inside().getByRole('heading', { level: 1 })).toBeVisible();
   await expect(view().getByRole('alert')).toHaveCount(0);
   await view().getByRole('button', { name: 'Close responsive view' }).click();
+  await expect(view()).toHaveCount(0);
+});
+
+test('a site that forbids all frames says which header to change, right on opening', async () => {
+  await page.goto('/plain/?no-frames');
+  await commentMode(page);
+  await toggle().click();
+  await expect(view().getByRole('alert')).toContainText("Content-Security-Policy header from frame-ancestors 'none' to frame-ancestors 'self'");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/framing-open.png` });
+  await view().getByRole('button', { name: 'Close', exact: true }).click();
   await expect(view()).toHaveCount(0);
 });

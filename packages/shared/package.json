@@ -11,6 +11,7 @@
     "./context": "./src/context.ts",
     "./emails": "./src/emails.ts",
     "./file-check": "./src/file-check.ts",
+    "./framing": "./src/framing.ts",
     "./image-links": "./src/image-links.ts",
     "./links": "./src/links.ts",
     "./live": "./src/live.ts",
