@@ -66,6 +66,9 @@ describe('an uploaded site', () => {
     expect(home.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(home.headers.get('X-Robots-Tag')).toContain('noindex');
     expect(home.headers.get('Content-Security-Policy')).toContain("frame-ancestors 'self'");
+    // Screen recordings need the voice; the camera stays off.
+    expect(home.headers.get('Permissions-Policy')).toContain('microphone=(self)');
+    expect(home.headers.get('Permissions-Policy')).toContain('camera=()');
     expect(await get('/empty.txt')).toMatchObject({ status: 200, text: '' });
   });
 

@@ -31,7 +31,8 @@ const COMMON: Record<string, string> = {
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   // The responsive view frames the site in itself; nobody else has to.
   'Content-Security-Policy': "frame-ancestors 'self'",
-  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  // The widget records voice together with the screen. The browser still asks the person first.
+  'Permissions-Policy': 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()',
 };
 
 const page = (status: number, title: string, text: string) =>
