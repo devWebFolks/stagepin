@@ -35,7 +35,8 @@ const begin = () => setup().getByRole('button', { name: 'Start recording' });
 const bar = () => page.getByRole('toolbar', { name: 'Recording' });
 const card = () => page.getByRole('dialog', { name: 'New video comment' });
 const thread = () => page.getByRole('dialog', { name: /^Comment \d+ thread$/ });
-const inside = () => page.frameLocator('iframe[name="stagepin-recording"]');
+// The newest one: the page before stays until the next one is there.
+const inside = () => page.locator('iframe[name="stagepin-recording"]').last().contentFrame();
 const startRecording = async () => {
   await record().click();
   await begin().click();
@@ -405,7 +406,10 @@ test('a site that forbids microphones says so before the recording', async () =>
   await expect(setup().getByText('This site does not allow microphones')).toBeVisible();
   await expect(setup().getByRole('switch', { name: 'Microphone' })).toBeDisabled();
   await shot(page, 'record-setup-forbidden');
+  // The panel listens to the keyboard once it has the focus.
+  await expect(begin()).toBeFocused();
   await page.keyboard.press('Escape');
+  await expect(setup()).toHaveCount(0);
   await page.evaluate(() => delete (document as { featurePolicy?: unknown }).featurePolicy);
 });
 
