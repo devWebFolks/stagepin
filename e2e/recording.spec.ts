@@ -10,7 +10,8 @@ import { commentMode, commentsButton, createReviewLink, DASHBOARD, DEV_EMAIL, jo
 test.use({
   channel: 'chromium',
   // Not --use-fake-ui-for-media-stream: it would share a black screen instead of this tab.
-  launchOptions: { args: ['--use-fake-device-for-media-stream', '--auto-accept-this-tab-capture'] },
+  // Muted, as tests usually are, the page would be recorded without its sound.
+  launchOptions: { args: ['--use-fake-device-for-media-stream', '--auto-accept-this-tab-capture'], ignoreDefaultArgs: ['--mute-audio'] },
 });
 test.describe.configure({ mode: 'serial' });
 
@@ -29,14 +30,31 @@ const shot = async (on: Page, name: string) => {
   if (process.env.SHOTS) await on.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
 };
 const record = () => page.getByRole('button', { name: 'Record', exact: true });
+const setup = () => page.getByRole('dialog', { name: 'New recording' });
+const begin = () => setup().getByRole('button', { name: 'Start recording' });
 const bar = () => page.getByRole('toolbar', { name: 'Recording' });
 const card = () => page.getByRole('dialog', { name: 'New video comment' });
 const thread = () => page.getByRole('dialog', { name: /^Comment \d+ thread$/ });
 const inside = () => page.frameLocator('iframe[name="stagepin-recording"]');
 const startRecording = async () => {
   await record().click();
+  await begin().click();
   await expect(bar()).toBeVisible({ timeout: 10_000 });
 };
+/** The length of the recording on the card, in seconds. */
+const length = () => card().locator('video').evaluate((v: HTMLVideoElement) => (Number.isFinite(v.duration) ? v.duration : 0));
+/** How loud the recording on the card is, between two moments in seconds. */
+const loudness = (from: number, to: number) =>
+  card()
+    .locator('video')
+    .evaluate(
+      async (v: HTMLVideoElement, [a, b]) => {
+        const sound = await new OfflineAudioContext(1, 1, 48_000).decodeAudioData(await (await fetch(v.src)).arrayBuffer());
+        const wave = sound.getChannelData(0).slice(a! * 48_000, b! * 48_000);
+        return Math.sqrt(wave.reduce((sum, x) => sum + x * x, 0) / wave.length);
+      },
+      [from, to],
+    );
 
 test.beforeAll(async ({ browser }) => {
   await drive.start();
@@ -96,7 +114,22 @@ test('a guest records over two pages, and the comment is where they began', asyn
   await expect(record()).toBeVisible();
   await shot(page, 'record-button');
 
+  // The microphone is on and hears them before anything is recorded; the page is not recorded unless they ask.
+  await record().click();
+  await expect(setup().getByRole('switch', { name: 'Microphone' })).toBeChecked();
+  await expect(setup().getByRole('switch', { name: 'Page sound' })).not.toBeChecked();
+  await expect(setup().getByText('Up to 5 minutes')).toBeVisible();
+  // The test microphone beeps once a second.
+  const loudest = () => setup().locator('.rec-mic i').nth(2).evaluate((bar: HTMLElement) => Number(/[\d.]+/.exec(bar.style.transform)![0]));
+  await expect.poll(loudest, { intervals: [50] }).toBeGreaterThan(0.4);
+  await expect(begin()).toBeFocused();
+  expect(await withoutHand(page)).toEqual([]);
+  await shot(page, 'record-setup');
+  await page.keyboard.press('Escape');
+  await expect(setup()).toHaveCount(0);
+
   await startRecording();
+  await expect(bar().getByText(/^4:5\d left$/)).toBeVisible();
   await expect(modeSwitch(page)).toBeHidden();
   // The keys of the widget are off, the page works.
   await page.keyboard.press('c');
@@ -211,6 +244,7 @@ test('cancel and delete can be undone, and what is thrown away leaves the Drive'
 
   // Esc while it counts down.
   await record().click();
+  await begin().click();
   await page.locator('.rec-count').waitFor();
   await shot(page, 'countdown');
   await page.keyboard.press('Escape');
@@ -218,14 +252,105 @@ test('cancel and delete can be undone, and what is thrown away leaves the Drive'
   await expect(record()).toBeVisible();
 });
 
+test('the microphone and the page sound are turned on and off before and during a recording', async () => {
+  // A page that hums.
+  await page.evaluate(() => {
+    const audio = new AudioContext();
+    const tone = audio.createOscillator();
+    tone.connect(audio.destination);
+    tone.start();
+    Object.assign(window, { hum: audio });
+  });
+  await record().click();
+  const mic = setup().getByRole('switch', { name: 'Microphone' });
+  const sound = setup().getByRole('switch', { name: 'Page sound' });
+  await expect(mic).toBeChecked();
+  await mic.click();
+  await sound.click();
+  await expect(mic).not.toBeChecked();
+  await expect(sound).toBeChecked();
+  await shot(page, 'record-setup-page-sound');
+  const sounds = drive.sounds.length;
+  await begin().click();
+  await expect(bar().getByText('Microphone is off')).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(2000);
+  await bar().getByRole('button', { name: 'Turn the page sound off' }).click();
+  await shot(page, 'recording-silent');
+  await page.waitForTimeout(2500);
+  await bar().getByRole('button', { name: 'Done' }).click();
+  await expect(card().getByText('Uploaded')).toBeVisible({ timeout: 15_000 });
+  // The page is heard until its sound was turned off, and nobody waits for the words of a silent recording.
+  expect(await loudness(0.5, 1.5)).toBeGreaterThan(0.05);
+  expect(await loudness(3, 4)).toBeLessThan(0.005);
+  expect(drive.sounds).toHaveLength(sounds);
+
+  // The same choice the next time. The microphone comes in half way, and there is something to write down.
+  await card().getByRole('button', { name: 'Record again' }).click();
+  await expect(mic).not.toBeChecked();
+  await expect(sound).toBeChecked();
+  await sound.click();
+  await begin().click();
+  await expect(bar()).toBeVisible({ timeout: 10_000 });
+  await expect(bar().getByRole('button', { name: /page sound/ })).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  await bar().getByRole('button', { name: 'Turn the microphone on' }).click();
+  await expect(bar().locator('.rec-mic')).toBeVisible();
+  await page.waitForTimeout(1500);
+  await bar().getByRole('button', { name: 'Turn the microphone off' }).click();
+  await expect(bar().getByText('Microphone is off')).toBeVisible();
+  await bar().getByRole('button', { name: 'Done' }).click();
+  await expect(card().getByText('Uploaded')).toBeVisible({ timeout: 15_000 });
+  await expect.poll(() => drive.sounds.length).toBe(sounds + 1);
+  // The picture from before the first sound is there too.
+  await expect.poll(length).toBeGreaterThan(2.8);
+  await card().getByRole('button', { name: 'Delete' }).click();
+
+  await record().click();
+  await mic.click();
+  await expect(mic).toBeChecked();
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => (window as unknown as { hum: AudioContext }).hum.close());
+});
+
+test('the last seconds stand out, and the recording ends by itself after five minutes', async () => {
+  await startRecording();
+  // The clock of the page jumps ahead.
+  await page.evaluate(() => {
+    const now = performance.now.bind(performance);
+    let ahead = 272_000;
+    performance.now = () => now() + ahead;
+    Object.assign(window, { jump: () => (ahead = 301_000), back: () => delete (performance as { now?: unknown }).now });
+  });
+  await expect(bar().locator('.rec-last')).toHaveText(/^0:2\d left$/);
+  await shot(page, 'recording-last-seconds');
+  await page.evaluate(() => (window as unknown as { jump: () => void }).jump());
+  await expect(card().getByText('A recording can be up to 5 minutes, so it ended there.')).toBeVisible();
+  await page.evaluate(() => (window as unknown as { back: () => void }).back());
+  await card().getByRole('button', { name: 'Delete' }).click();
+});
+
+test('a site that forbids microphones says so before the recording', async () => {
+  await page.evaluate(() => Object.defineProperty(document, 'featurePolicy', { configurable: true, value: { allowsFeature: (name: string) => name !== 'microphone' } }));
+  await record().click();
+  await expect(setup().getByText('This site does not allow microphones')).toBeVisible();
+  await expect(setup().getByRole('switch', { name: 'Microphone' })).toBeDisabled();
+  await shot(page, 'record-setup-forbidden');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => delete (document as { featurePolicy?: unknown }).featurePolicy);
+});
+
 test('without a microphone the video is recorded all the same, and the bar says so', async () => {
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError'));
   });
-  await startRecording();
-  await expect(bar().getByText('Microphone is off')).toBeVisible();
+  await record().click();
+  await expect(setup().getByText('Blocked. Allow it next to the address bar.')).toBeVisible();
+  await shot(page, 'record-setup-denied');
+  await begin().click();
+  await expect(bar().getByText('Microphone is off')).toBeVisible({ timeout: 10_000 });
   await page.waitForTimeout(1000);
   await bar().getByRole('button', { name: 'Done' }).click();
+  await expect.poll(length).toBeGreaterThan(0.8);
   await card().getByLabel('Note').fill('Look at the menu');
   await card().getByLabel('Note').press('Enter');
   await expect(thread().getByText('Look at the menu')).toBeVisible({ timeout: 15_000 });
@@ -237,6 +362,7 @@ test('a refused question leaves everything as it was', async () => {
   });
   await page.keyboard.press('Escape');
   await record().click();
+  await begin().click();
   await expect(page.getByText('Nothing was recorded. Press Record to try again.')).toBeVisible();
   await expect(modeSwitch(page)).toBeVisible();
 });

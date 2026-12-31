@@ -8,8 +8,10 @@ import { clock, playerAt, RECORDING_MAX_SECONDS, type VideoDTO } from '@stagepin
 import type { CommentDTO } from '@stagepin/shared/schemas';
 import type { WidgetApi } from './api';
 import { useFocusTrap } from './focus';
+import { canSharePage, Sound, type MicState } from './record-sound';
 import { Trail } from './record-trail';
 import { Upload } from './record-upload';
+import { readStored, writeStored } from './storage';
 import { currentPageUrl, errorMessage, pinHash } from './util';
 
 export type RecordContext = {
@@ -31,25 +33,33 @@ const COUNT_MS = 800;
 const SETTLE_MS = 250;
 const UNDO_MS = 8000;
 const TIP_MS = 5000;
-/** From here on the time says how much is left. */
+/** From here on the time left stands out. */
 const LAST_SECONDS = 30;
+const LIMIT = `${RECORDING_MAX_SECONDS / 60} minutes`;
+// What people chose the last time. The microphone is on unless they have turned it off.
+const MIC_KEY = 'stagepin:record-mic';
+const PAGE_KEY = 'stagepin:record-page';
 
 // Google Drive and Vimeo take both. avc3 allows the picture to change its size when the window does.
 const TYPES = ['video/mp4;codecs=avc3.640028,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm', 'video/mp4'];
 
 type Take = { blob: Blob; url: string; seconds: number; voice: Blob | null; trail: Trail; context: Promise<Context | undefined>; note: string; upload?: Upload };
-type Live = { stream: MediaStream; mic: MediaStream | null; paused: boolean; level: number; time: () => number; toggle: () => void; end: () => Promise<Take> };
+type Live = { sound: Sound; paused: boolean; time: () => number; toggle: () => void; end: () => Promise<Take> };
+type CardState = { phase: 'card'; take: Take; posting: boolean; remark: string | null; error: string | null };
 type State =
   | { phase: 'off' }
+  /** before: "Record again" was pressed. The recording there is stays until the new one starts. */
+  | { phase: 'setup'; sound: Sound; withPage: boolean; before: CardState | null }
   | { phase: 'asking' }
   | { phase: 'count'; left: number; cancel: () => void }
   | { phase: 'live'; live: Live }
-  | { phase: 'card'; take: Take; posting: boolean; remark: string | null; error: string | null };
+  | CardState;
 
 let ctx: RecordContext;
 let state: State = { phase: 'off' };
 let tip: { text: string; undo?: () => void } | null = null;
 let tipTimer: ReturnType<typeof setTimeout> | undefined;
+let ticker: ReturnType<typeof setInterval> | undefined;
 /** Deleted a moment ago: kept until the offer to undo is gone. */
 let deleted: Take | null = null;
 let layer: { frame: HTMLElement; ui: HTMLElement } | null = null;
@@ -60,14 +70,22 @@ const warn = (e: Event) => e.preventDefault();
 function set(next: State) {
   state = next;
   const { phase } = next;
-  const busy = phase === 'count' || phase === 'live' || phase === 'card';
+  const busy = phase !== 'off' && phase !== 'asking';
   ctx.host.toggleAttribute('recording', busy);
   // The bar stays in sight under the card.
   ctx.app.style.display = phase === 'count' || phase === 'live' ? 'none' : '';
   ctx.app.inert = busy;
   // Leaving the page would lose the recording: the browser asks first.
   window[phase === 'live' || phase === 'card' ? 'addEventListener' : 'removeEventListener']('beforeunload', warn);
+  // The time and the level of the voice move by themselves.
+  clearInterval(ticker);
+  if (phase === 'setup' || phase === 'live') ticker = setInterval(tick, 100);
   draw();
+}
+
+function tick() {
+  if (state.phase === 'live' && state.live.time() >= RECORDING_MAX_SECONDS) void finish(`A recording can be up to ${LIMIT}, so it ended there.`);
+  else draw();
 }
 
 function say(text: string | null, undo?: () => void) {
@@ -84,27 +102,10 @@ function forget(take = deleted) {
   if (take) URL.revokeObjectURL(take.url);
 }
 
-/** How loud the voice is, 0..1, so that people see that the microphone hears them. */
-function meter(mic: MediaStream): { read: () => number; close: () => void } {
-  const audio = new AudioContext();
-  const analyser = audio.createAnalyser();
-  analyser.fftSize = 512;
-  audio.createMediaStreamSource(mic).connect(analyser);
-  const wave = new Uint8Array(analyser.fftSize);
-  return {
-    read: () => {
-      analyser.getByteTimeDomainData(wave);
-      const power = wave.reduce((sum, v) => sum + ((v - 128) / 128) ** 2, 0) / wave.length;
-      return Math.min(1, Math.sqrt(power) * 5);
-    },
-    close: () => void audio.close().catch(() => undefined),
-  };
-}
-
 /** The voice alone, small enough for the API, which has it written down. Null when the browser cannot do that. */
-function recordVoice(mic: MediaStream): { recorder: MediaRecorder; done: Promise<Blob | null> } | null {
+function recordVoice(voice: MediaStream): { recorder: MediaRecorder; done: Promise<Blob | null> } | null {
   try {
-    const recorder = new MediaRecorder(new MediaStream(mic.getAudioTracks()), { audioBitsPerSecond: 24_000 });
+    const recorder = new MediaRecorder(voice, { audioBitsPerSecond: 24_000 });
     const chunks: Blob[] = [];
     recorder.ondataavailable = ({ data }) => data.size > 0 && chunks.push(data);
     const done = new Promise<Blob | null>((resolve) => {
@@ -118,9 +119,9 @@ function recordVoice(mic: MediaStream): { recorder: MediaRecorder; done: Promise
   }
 }
 
-function record(stream: MediaStream, mic: MediaStream | null): Live {
+function record(stream: MediaStream, sound: Sound): Live {
   const mimeType = TYPES.find((type) => MediaRecorder.isTypeSupported(type));
-  const recorder = new MediaRecorder(new MediaStream([...stream.getVideoTracks(), ...(mic?.getAudioTracks() ?? [])]), {
+  const recorder = new MediaRecorder(new MediaStream([...stream.getVideoTracks(), ...sound.tracks]), {
     ...(mimeType ? { mimeType } : {}),
     videoBitsPerSecond: 2_500_000,
     audioBitsPerSecond: 96_000,
@@ -139,20 +140,13 @@ function record(stream: MediaStream, mic: MediaStream | null): Live {
   const time = () => banked + (paused ? 0 : (performance.now() - since) / 1000);
   const context = ctx.context();
   recorder.start(1000);
-  const voice = mic && recordVoice(mic);
+  sound.begin();
+  const voice = recordVoice(sound.voice.stream);
   const recorders = [recorder, ...(voice ? [voice.recorder] : [])];
   const trail = new Trail(ctx.host, layer!.frame, () => (paused ? null : time()), () => void finish('That page does not open while recording, so the recording ended there.'));
-  let sound: ReturnType<typeof meter> | null = null;
-  try {
-    sound = mic && meter(mic);
-  } catch {
-    // The voice is recorded all the same.
-  }
   const live: Live = {
-    stream,
-    mic,
+    sound,
     paused: false,
-    level: 0,
     time,
     toggle: () => {
       if (paused) since = performance.now();
@@ -167,28 +161,23 @@ function record(stream: MediaStream, mic: MediaStream | null): Live {
     },
     end: async () => {
       const seconds = Math.min(time(), RECORDING_MAX_SECONDS);
-      clearInterval(tick);
       trail.stop();
       for (const r of recorders) if (r.state !== 'inactive') r.stop();
       await Promise.race([stopped, wait(3000)]);
       const spoken = await Promise.race([voice?.done ?? null, wait(1000).then(() => null)]);
-      sound?.close();
-      silence(stream, mic);
+      sound.close();
+      silence(stream);
       const blob = new Blob(chunks, { type: recorder.mimeType.split(';')[0] || 'video/webm' });
-      return { blob, url: URL.createObjectURL(blob), seconds, voice: spoken, trail, context, note: '' };
+      return { blob, url: URL.createObjectURL(blob), seconds, voice: sound.heard ? spoken : null, trail, context, note: '' };
     },
   };
-  const tick = setInterval(() => {
-    live.level = paused ? 0 : (sound?.read() ?? 0);
-    if (time() >= RECORDING_MAX_SECONDS) void finish(`A recording can be up to ${RECORDING_MAX_SECONDS / 60} minutes, so it ended there.`);
-    else draw();
-  }, 100);
   return live;
 }
 
-const silence = (...streams: (MediaStream | null)[]) => streams.forEach((s) => s?.getTracks().forEach((track) => track.stop()));
+const silence = (stream: MediaStream) => stream.getTracks().forEach((track) => track.stop());
 
-async function start(next: RecordContext) {
+/** Asks what should be heard. Whether the microphone works shows here, not after five minutes of talking. */
+function start(next: RecordContext) {
   if (state.phase !== 'off' && state.phase !== 'card') return;
   ctx = next;
   if (!layer) {
@@ -196,31 +185,39 @@ async function start(next: RecordContext) {
     ctx.app.parentNode!.append(frame, ui);
     layer = { frame, ui };
   }
-  // "Record again": the one there is stays until the new one starts.
   const before = state.phase === 'card' ? state : null;
+  say(null);
+  const sound = new Sound(draw);
+  set({ phase: 'setup', sound, withPage: canSharePage() && readStored('localStorage', PAGE_KEY) !== null, before });
+  if (readStored('localStorage', MIC_KEY) === null) void sound.micOn();
+}
+
+/** Back to what there was before the setup. */
+function giveUp(sound: Sound, before: CardState | null, why: string | null = null) {
+  sound.close();
+  set(before ?? { phase: 'off' });
+  say(why);
+}
+
+async function begin({ sound, withPage, before }: Extract<State, { phase: 'setup' }>) {
   set({ phase: 'asking' });
   say('Allow this tab to start recording');
   clearTimeout(tipTimer);
-  const giveUp = (why: string) => {
-    set(before ?? { phase: 'off' });
-    say(why);
-  };
-
   let stream: MediaStream;
   try {
-    const wish = { video: { frameRate: 30 }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude' };
+    const audio = withPage && { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+    const wish = { video: { frameRate: 30 }, audio, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude' };
     stream = await navigator.mediaDevices.getDisplayMedia(wish);
   } catch {
-    return giveUp('Nothing was recorded. Press Record to try again.');
+    return giveUp(sound, before, 'Nothing was recorded. Press Record to try again.');
   }
-  // Asked after the screen, which needs the click. Without a voice the video is still worth it.
-  const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null);
+  sound.addPage(stream);
 
   let canceled = false;
   const cancel = () => {
     canceled = true;
-    silence(stream, mic);
-    giveUp('Recording canceled');
+    silence(stream);
+    giveUp(sound, before, 'Recording canceled');
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
@@ -232,7 +229,8 @@ async function start(next: RecordContext) {
   // The browser's own "Stop sharing".
   track.onended = () => (state.phase === 'live' ? void finish() : canceled || cancel());
   if (track.readyState === 'ended') return cancel();
-  say(null);
+  // They wanted it, but the browser's own question has a switch for it too.
+  say(withPage && !sound.page ? 'The page sound was not shared' : null);
   window.addEventListener('keydown', onKey, true);
   for (let left = 3; left >= 0 && !canceled; left--) {
     set({ phase: 'count', left, cancel });
@@ -246,10 +244,11 @@ async function start(next: RecordContext) {
     forget(before.take);
   }
   try {
-    set({ phase: 'live', live: record(stream, mic) });
+    set({ phase: 'live', live: record(stream, sound) });
   } catch (err) {
     console.warn('[stagepin] recording failed', err);
-    silence(stream, mic);
+    silence(stream);
+    sound.close();
     set({ phase: 'off' });
     say('This browser could not record. Leave a comment instead.');
   }
@@ -320,9 +319,22 @@ const CSS = `
 .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #d92d20; animation: rec-pulse 1.4s infinite; }
 .paused .rec-dot { background: #9ca3af; animation: none; }
 @keyframes rec-pulse { 50% { opacity: 0.35; } }
+.rec-last { color: var(--danger); }
 .rec-mic { display: flex; align-items: center; gap: 2px; height: 16px; }
 .rec-mic i { width: 3px; height: 100%; border-radius: 2px; background: #16a34a; transform: scaleY(0.2); transition: transform 0.1s; }
-.rec-off { font-weight: 500; color: var(--warn); overflow: hidden; text-overflow: ellipsis; }
+.rec-off, .rec-off.bar-btn { color: var(--warn); }
+.rec-setup { position: fixed; bottom: calc(var(--bar) + 10px); width: 296px; max-width: calc(100vw - 16px); padding: 8px; border-radius: 12px; background: var(--surface); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.24); }
+.rec-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; font-weight: 500; text-align: left; }
+.rec-row:hover:not(:disabled) { background: #f3f4f6; }
+.rec-row:disabled { cursor: default; }
+.rec-row > svg, .rec-row .rec-mic { flex: none; }
+.rec-row > span:first-of-type { flex: 1; }
+.rec-row small { display: block; font-size: 12px; font-weight: 400; }
+[aria-checked="false"] > .track { background: #6b7280; }
+[aria-checked="false"] > .track > .thumb { right: 16px; }
+:disabled > .track { opacity: 0.4; }
+.rec-go { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding-right: 8px; font-size: 12px; color: var(--muted); }
+.rec-go .btn { flex: 1; min-height: 40px; font-size: 14px; font-weight: 600; }
 .rec-mid { display: flex; align-items: center; gap: 4px; }
 .bar-btn.rec-done, .bar-btn.rec-done:hover { background: #d92d20; color: #fff; padding: 0 16px; font-weight: 600; }
 .bar-btn.rec-done:hover { background: #b42318; }
@@ -355,6 +367,7 @@ function draw() {
   render(
     <>
       <style>{CSS}</style>
+      {state.phase === 'setup' && <Setup {...state} />}
       {state.phase === 'count' && state.left > 0 && (
         <div class="rec-count" role="status">
           <b>{state.left}</b>
@@ -377,26 +390,143 @@ function draw() {
   );
 }
 
+const MIC = 'M12 19v3M19 10v2a7 7 0 0 1-14 0v-2M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z';
+const SPEAKER = 'M11 5L6.5 8.5H3v7h3.5L11 19zM16 9a5 5 0 0 1 0 6M19.4 18.4a9 9 0 0 0 0-12.8';
+const Icon = ({ path, on }: { path: string; on: boolean }) => (
+  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d={path + (on ? '' : 'M3 3l18 18')} />
+  </svg>
+);
+const Level = ({ sound }: { sound: Sound }) => (
+  <span class="rec-mic" aria-hidden="true">
+    {[0.5, 0.8, 1, 0.8, 0.5].map((share, i) => (
+      <i key={i} style={{ transform: `scaleY(${Math.max(0.2, sound.level() * share)})` }} />
+    ))}
+  </span>
+);
+const Track = () => (
+  <span class="track" aria-hidden="true">
+    <span class="thumb" />
+  </span>
+);
+/** Why nobody is heard, and what to do about it. */
+const MIC_TROUBLE: Partial<Record<MicState, string>> = {
+  asking: 'Allow it in the browser',
+  denied: 'Blocked. Allow it next to the address bar.',
+  missing: 'No microphone found',
+  forbidden: 'This site does not allow microphones',
+};
+
+const isOn = (sound: Sound) => sound.mic === 'on' || sound.mic === 'asking';
+
+function Setup(setup: Extract<State, { phase: 'setup' }>) {
+  const { sound, withPage, before } = setup;
+  const ref = useRef<HTMLDivElement>(null);
+  const go = useRef<HTMLButtonElement>(null);
+  const close = () => giveUp(sound, before);
+  useFocusTrap(ref, { initial: false, onEscape: close });
+  useEffect(() => go.current?.focus({ preventScroll: true }), []);
+  // Above the button that has opened it.
+  const left = ctx.app.querySelector('.record')?.getBoundingClientRect().left ?? 8;
+  const trouble = MIC_TROUBLE[sound.mic];
+  return (
+    <>
+      <div class="menu-catch" onClick={close} />
+      <div ref={ref} class="rec-setup" role="dialog" aria-modal="true" aria-label="New recording" tabIndex={-1} style={{ left: `${Math.max(8, Math.min(left, innerWidth - 304))}px` }}>
+        <button
+          type="button"
+          class="rec-row"
+          role="switch"
+          aria-checked={isOn(sound)}
+          aria-label="Microphone"
+          aria-describedby="rec-trouble"
+          disabled={sound.mic === 'forbidden'}
+          onClick={() => {
+            const off = isOn(sound);
+            writeStored('localStorage', MIC_KEY, off ? 'off' : null);
+            if (off) sound.micOff(false);
+            else void sound.micOn();
+          }}
+        >
+          <Icon path={MIC} on={isOn(sound)} />
+          <span>
+            Microphone
+            <small id="rec-trouble" class={sound.mic === 'asking' ? 'muted' : 'rec-off'} role="status">
+              {trouble}
+            </small>
+          </span>
+          {sound.mic === 'on' && <Level sound={sound} />}
+          <Track />
+        </button>
+        {canSharePage() && (
+          <button
+            type="button"
+            class="rec-row"
+            role="switch"
+            aria-checked={withPage}
+            onClick={() => {
+              writeStored('localStorage', PAGE_KEY, withPage ? null : 'on');
+              set({ ...setup, withPage: !withPage });
+            }}
+          >
+            <Icon path={SPEAKER} on={withPage} />
+            <span>Page sound</span>
+            <Track />
+          </button>
+        )}
+        <div class="rec-go">
+          <button ref={go} type="button" class="btn primary" onClick={() => void begin(setup)}>
+            Start recording
+          </button>
+          <span>Up to {LIMIT}</span>
+        </div>
+      </div>
+    </>
+  );
+}
+
 function Bar({ live }: { live: Live }) {
-  const { paused, mic, level } = live;
-  const time = live.time();
-  const left = RECORDING_MAX_SECONDS - time;
+  const { paused, sound } = live;
+  const { mic, page } = sound;
+  const left = Math.max(0, Math.ceil(RECORDING_MAX_SECONDS - live.time()));
+  const last = left <= LAST_SECONDS;
+  const micLabel = mic === 'forbidden' ? MIC_TROUBLE.forbidden : `Turn the microphone ${mic === 'on' ? 'off' : 'on'}`;
+  const pageLabel = `Turn the page sound ${page?.enabled ? 'off' : 'on'}`;
   return (
     <div class={`toolbar bar${paused ? ' paused' : ''}`} role="toolbar" aria-label="Recording">
       <div class="side start rec-live">
         <span class="rec-dot" />
-        <span>{left <= LAST_SECONDS ? `${clock(Math.ceil(left))} left` : clock(time)}</span>
-        {mic ? (
-          <span class="rec-mic" title="The microphone is on">
-            {[0.5, 0.8, 1, 0.8, 0.5].map((share, i) => (
-              <i key={i} style={{ transform: `scaleY(${Math.max(0.2, level * share)})` }} />
-            ))}
-          </span>
-        ) : (
-          <span class="rec-off">Microphone is off</span>
+        <span class={last ? 'rec-last' : ''}>{clock(left)} left</span>
+        <button
+          type="button"
+          class={`bar-btn${mic === 'on' ? '' : ' rec-off'}`}
+          aria-label={micLabel}
+          title={micLabel}
+          disabled={mic === 'forbidden'}
+          onClick={() => {
+            if (mic === 'on') sound.micOff(true);
+            else void sound.micOn().then(() => sound.mic !== 'on' && say(MIC_TROUBLE[sound.mic] ?? null));
+          }}
+        >
+          <Icon path={MIC} on={mic === 'on'} />
+          {mic === 'on' ? <Level sound={sound} /> : 'Microphone is off'}
+        </button>
+        {page && (
+          <button
+            type="button"
+            class="bar-btn"
+            aria-label={pageLabel}
+            title={pageLabel}
+            onClick={() => {
+              page.enabled = !page.enabled;
+              draw();
+            }}
+          >
+            <Icon path={SPEAKER} on={page.enabled} />
+          </button>
         )}
         <span class="visually-hidden" role="status">
-          {paused ? 'Recording paused' : 'Recording'}
+          {paused ? 'Recording paused' : last ? `${LAST_SECONDS} seconds left` : 'Recording'}
         </span>
       </div>
       <div class="rec-mid">
@@ -423,7 +553,7 @@ function findLength(video: HTMLVideoElement) {
   video.currentTime = 1e7;
 }
 
-function Card({ take, posting, remark, error }: Extract<State, { phase: 'card' }>) {
+function Card({ take, posting, remark, error }: CardState) {
   const ref = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState(take.note);
   useFocusTrap(ref);
@@ -467,7 +597,7 @@ function Card({ take, posting, remark, error }: Extract<State, { phase: 'card' }
         <div class="rec-foot">
           {!posting && (
             <>
-              <button type="button" class="bar-btn" onClick={() => void start(ctx)}>
+              <button type="button" class="bar-btn" onClick={() => start(ctx)}>
                 Record again
               </button>
               <button type="button" class="bar-btn" onClick={() => remove(take, 'Recording deleted')}>
@@ -537,7 +667,7 @@ function Player({ video }: { video: VideoDTO }) {
 }
 
 const recorder: Recorder = {
-  start: (next) => void start(next),
+  start,
   show: (box, video) => render(<Player video={video} />, box),
 };
 

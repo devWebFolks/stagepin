@@ -94,7 +94,7 @@ export function PrivacyPage() {
           Screenshots: each new comment comes with a picture of what its author saw on the page, unless the site's owner turned
           this off.
         </li>
-        <li>Recordings: your screen and voice, only when you press Record in a comment and allow it in the browser.</li>
+        <li>Recordings: your screen, and your voice or the page's sound if you turn them on, only when you start a recording in a comment and allow it in the browser.</li>
         <li>Uploaded sites: the files of a site you upload as a .zip. Anyone who has its address can open it.</li>
         <li>Guests: the name and email of people who comment through a share link. Only the site's team sees that email.</li>
         <li>Visits: when you last had a site open with the widget. Everyone on that site sees it next to your name.</li>

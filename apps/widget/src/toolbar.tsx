@@ -87,7 +87,7 @@ export function Toolbar(props: Props) {
             Responsive
           </button>
           {props.onRecord && (
-            <button type="button" class="bar-btn wide-only" title="Record your screen and voice" onClick={props.onRecord}>
+            <button type="button" class="bar-btn wide-only record" title="Record your screen and voice" onClick={props.onRecord}>
               <VideoIcon />
               Record
             </button>
