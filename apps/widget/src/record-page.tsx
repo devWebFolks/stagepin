@@ -143,7 +143,7 @@ function record(stream: MediaStream, sound: Sound): Live {
   sound.begin();
   const voice = recordVoice(sound.voice.stream);
   const recorders = [recorder, ...(voice ? [voice.recorder] : [])];
-  const trail = new Trail(ctx.host, layer!.frame, () => (paused ? null : time()), () => void finish('That page does not open while recording, so the recording ended there.'));
+  const trail = new Trail(ctx.host, layer!.frame, () => (paused ? null : time()), () => void finish('That page does not open while recording, so the recording ended there.'), () => say('Other sites are not recorded. It opened in a new tab.'));
   const live: Live = {
     sound,
     paused: false,

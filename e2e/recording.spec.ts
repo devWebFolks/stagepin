@@ -252,6 +252,76 @@ test('cancel and delete can be undone, and what is thrown away leaves the Drive'
   await expect(record()).toBeVisible();
 });
 
+test('Cmd+R and links to other sites do not end the recording', async () => {
+  await page.context().route('https://example.com/**', (route) => route.fulfill({ contentType: 'text/html', body: 'Another site' }));
+  await startRecording();
+  await page.evaluate(() => {
+    const link = Object.assign(document.createElement('a'), { id: 'away', href: 'https://example.com/', textContent: 'Another site' });
+    link.style.cssText = 'position:fixed;top:100px;left:10px;z-index:9';
+    document.body.append(link);
+  });
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), page.locator('#away').click()]);
+  await expect(tab.getByText('Another site')).toBeVisible();
+  await tab.close();
+  await expect(page.getByText('Other sites are not recorded. It opened in a new tab.')).toBeVisible();
+  await expect(bar()).toBeVisible();
+
+  await page.keyboard.press('Control+r');
+  await expect(inside().getByRole('button', { name: 'Get started' })).toBeVisible();
+  // Changed, and then loaded again.
+  await inside().getByRole('button', { name: 'Get started' }).click();
+  await expect(inside().locator('#clicks')).toHaveText('1');
+  await page.keyboard.press('F5');
+  await expect(inside().locator('#clicks')).toHaveText('0');
+  await expect(bar()).toBeVisible();
+  await bar().getByRole('button', { name: 'Cancel' }).click();
+  await expect(modeSwitch(page)).toBeVisible();
+});
+
+test('a site that forbids frames is recorded over its pages all the same', async () => {
+  await guest.addCookies([{ name: 'fixture-no-frames', value: '1', url: STAGING }]);
+  await page.reload();
+  await expect(record()).toBeVisible();
+  await startRecording();
+  await page.getByRole('link', { name: 'Pricing' }).click();
+  const heading = inside().getByRole('heading').first();
+  await expect(heading).toBeVisible();
+  const at = () => page.evaluate(() => document.querySelector('stagepin-root')!.shadowRoot!.querySelector<HTMLIFrameElement>('iframe[name="stagepin-recording"]')?.contentWindow!.location.pathname);
+  expect(await at()).toBe('/plain/pricing.html');
+  await expect(inside().locator('stagepin-root')).toHaveCount(0);
+  await shot(page, 'recording-forbidden-frame');
+
+  // From there on, back, forward and once more.
+  await inside().getByRole('link', { name: 'Home' }).click();
+  await expect(inside().getByRole('button', { name: 'Get started' })).toBeVisible();
+  await inside().getByRole('button', { name: 'Get started' }).click();
+  await expect(inside().locator('#clicks')).toHaveText('1');
+  await page.evaluate(() => history.back());
+  await expect.poll(at).toBe('/plain/pricing.html');
+  await page.evaluate(() => history.forward());
+  await expect.poll(at).not.toBe('/plain/pricing.html');
+  await page.evaluate(() => history.go(-2));
+  await expect(page.locator('iframe[name="stagepin-recording"]')).toHaveCount(0);
+  await expect(bar()).toBeVisible();
+  await page.getByRole('link', { name: 'Pricing' }).click();
+  await expect(heading).toBeVisible();
+  await page.keyboard.press('Control+r');
+  await expect(heading).toBeVisible();
+  await expect(bar()).toBeVisible();
+  await bar().getByRole('button', { name: 'Done' }).click();
+  await expect(card().getByText('Uploaded')).toBeVisible({ timeout: 15_000 });
+  const sent = page.waitForRequest((r) => r.url().endsWith('/v1/comments') && r.method() === 'POST');
+  await card().getByRole('button', { name: 'Post' }).click();
+  const { moments, pageUrl } = (await sent).postDataJSON();
+  expect(pageUrl).toBe(`${STAGING}/plain/`);
+  expect(moments.filter((m: { kind: string }) => m.kind === 'page').length).toBeGreaterThan(3);
+  await expect(thread()).toBeVisible();
+  await expect(page).toHaveURL(`${STAGING}/plain/`);
+  await expect.poll(() => page.evaluate(() => JSON.stringify(history.state))).not.toContain('stagepinStep');
+  await guest.clearCookies({ name: 'fixture-no-frames' });
+  await page.keyboard.press('Escape');
+});
+
 test('the microphone and the page sound are turned on and off before and during a recording', async () => {
   // A page that hums.
   await page.evaluate(() => {

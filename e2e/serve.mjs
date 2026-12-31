@@ -34,6 +34,8 @@ createServer(async (req, res) => {
       'Content-Type': types[extname(file)] ?? 'application/octet-stream',
       'Cache-Control': 'no-store',
       ...(strict ? { 'Content-Security-Policy': STRICT_CSP } : {}),
+      // A site that forbids frames, for browsers with this cookie.
+      ...(req.headers.cookie?.includes('fixture-no-frames=1') ? { 'X-Frame-Options': 'DENY' } : {}),
     });
     res.end(body);
   } catch {

@@ -5,10 +5,13 @@ import { captureAnchor, type Anchor } from '@stagepin/shared/anchor';
 import { pagePathOf } from '@stagepin/shared/page';
 import { MAX_MOMENTS, type Moment } from '@stagepin/shared/recordings';
 import { RECORDING_FRAME } from './frame';
+import { fetchPage, writePage } from './written-frame';
 
 /** A pointer that stays this long is pointing at something. */
 const REST_MS = 700;
 const REST_PX = 8;
+/** Marks our entries in the browser's history. */
+const STEP = 'stagepinStep';
 
 type Win = Window & typeof globalThis;
 type NavigateEvent = Event & {
@@ -16,6 +19,7 @@ type NavigateEvent = Event & {
   downloadRequest: string | null;
   formData: FormData | null;
   navigationType: string;
+  userInitiated: boolean;
   destination: { url: string; sameDocument: boolean };
 };
 
@@ -26,6 +30,13 @@ export class Trail {
   readonly pageUrl = location.origin + location.pathname + location.search;
   private readonly startPath = pathOf(window);
   private frame: HTMLIFrameElement | null = null;
+  /** This site forbids frames, so its pages are written into them by hand. */
+  private byHand = false;
+  /** Pages written by hand, for the browser's Back button, and the one on screen. The first is the page underneath. */
+  private readonly visited: string[] = [location.href];
+  private step = 0;
+  /** Grows with each page asked for: only the last one is shown. */
+  private asked = 0;
   private seen: Document | null = null;
   private path = '';
   /** Where the pointer has been standing. */
@@ -36,13 +47,15 @@ export class Trail {
 
   /**
    * box: where the frame goes. clock: seconds in the video, or null while paused.
-   * onBlocked: this site does not open in a frame, so the recording has to end here.
+   * onBlocked: the page cannot be shown here, so the recording has to end.
+   * onAway: a link to another site has opened in a new tab.
    */
   constructor(
     private readonly host: Element,
     private readonly box: HTMLElement,
     private readonly clock: () => number | null,
     private readonly onBlocked: () => void,
+    private readonly onAway: () => void,
   ) {
     // The place of the pin when they point at nothing: the middle of what was on screen.
     const x = innerWidth / 2;
@@ -52,6 +65,8 @@ export class Trail {
     const { signal } = this.stops;
     if (window.navigation) window.navigation.addEventListener('navigate', this.onNavigate as (e: Event) => void, { signal });
     else window.addEventListener('click', this.onLink, { signal });
+    window.addEventListener('keydown', this.onKey, { signal, capture: true });
+    window.addEventListener('popstate', this.onBack, { capture: true });
     this.watch = setInterval(this.look, 200);
     this.look();
   }
@@ -71,8 +86,14 @@ export class Trail {
 
   /** Back to the page where it began. */
   close() {
+    this.asked++;
     this.frame?.remove();
     this.frame = null;
+    // The steps made for the Back button go as well; the page itself does not hear of them.
+    const { step } = this;
+    if (step > 0) history.go(-step);
+    this.step = 0;
+    setTimeout(() => window.removeEventListener('popstate', this.onBack, { capture: true }), step > 0 ? 500 : 0);
   }
 
   private get win(): Win {
@@ -105,8 +126,12 @@ export class Trail {
       const options = { signal: this.stops.signal, capture: true, passive: true };
       doc.addEventListener('pointermove', this.onMove, options);
       doc.addEventListener('click', this.onClick, options);
-      // A link out of the frame would close the page that records.
-      if (this.frame) doc.addEventListener('click', this.stayInside, options);
+      if (this.frame) {
+        // A link out of the frame would close the page that records.
+        doc.addEventListener('click', this.stayInside, options);
+        doc.addEventListener('keydown', this.onKey, { signal: this.stops.signal, capture: true });
+        this.win.navigation?.addEventListener('navigate', this.onNavigate as (e: Event) => void, { signal: this.stops.signal });
+      }
     }
     const { rest } = this;
     if (rest && !rest.anchor && rest.el.isConnected && Date.now() - rest.since >= REST_MS) {
@@ -152,10 +177,56 @@ export class Trail {
   };
 
   private onNavigate = (e: NavigateEvent) => {
-    if (e.defaultPrevented || !e.cancelable || e.hashChange || e.destination.sameDocument || e.downloadRequest !== null || e.formData || e.navigationType === 'reload') return;
-    if (new URL(e.destination.url).origin !== location.origin) return;
+    if (e.defaultPrevented || !e.cancelable || e.hashChange || e.downloadRequest !== null || e.formData) return;
+    const inside = e.target !== window.navigation;
+    if (e.navigationType === 'reload') {
+      if (inside && !this.byHand) return;
+      e.preventDefault();
+      return this.reload();
+    }
+    const to = new URL(e.destination.url);
+    // In a written page a link to itself counts as a step within it.
+    if (e.destination.sameDocument) return;
+    if (to.origin !== location.origin) {
+      // Another site cannot be recorded from here, but it need not end the recording.
+      if (!e.userInitiated || !/^https?:$/.test(to.protocol)) return;
+      e.preventDefault();
+      window.open(to.href, '_blank', 'noopener');
+      return this.onAway();
+    }
+    if (inside && !this.byHand) return;
     e.preventDefault();
-    this.open(e.destination.url);
+    // The page in the frame wants the whole window: it does not work in one.
+    if (!inside && this.frame) this.blocked();
+    else this.open(to.href);
+  };
+
+  /** Reloading the tab would end the recording: only the page is loaded again. */
+  private onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'F5' && !(e.key.toLowerCase() === 'r' && (e.metaKey || e.ctrlKey) && !e.altKey)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (!e.repeat) this.reload();
+  };
+
+  private reload() {
+    if (!this.frame) this.open(location.href);
+    else if (this.byHand) void this.show(this.win.location.href);
+    else this.win.location.reload();
+  }
+
+  /** Back and Forward among the pages written by hand, which the browser knows nothing of. */
+  private onBack = (e: PopStateEvent) => {
+    if (!this.byHand) return;
+    e.stopImmediatePropagation();
+    const step = Number((e.state as Record<string, unknown> | null)?.[STEP] ?? 0);
+    if (step === this.step) return;
+    this.step = step;
+    if (step > 0) return void this.show(this.visited[step]!);
+    this.leave();
+    this.asked++;
+    this.frame?.remove();
+    this.frame = null;
   };
 
   /** For browsers without the Navigation API. The page's own handlers have had their say by now. */
@@ -166,31 +237,68 @@ export class Trail {
     const to = new URL(link.href);
     if (to.origin !== location.origin || to.href.split('#')[0] === location.href.split('#')[0]) return;
     e.preventDefault();
-    this.open(to.href);
+    if (this.frame) this.blocked();
+    else this.open(to.href);
   };
 
   private open(url: string) {
-    // The page in the frame wants the whole window: it does not work in one.
-    if (this.frame) return this.blocked();
     this.leave();
-    const frame = document.createElement('iframe');
-    frame.name = RECORDING_FRAME;
-    frame.className = 'rec-page';
-    frame.title = 'The page you are recording';
+    if (this.byHand) {
+      // Unpatched: the page's router must not take it for a step of its own.
+      History.prototype.pushState.call(history, { [STEP]: ++this.step }, '');
+      this.visited.splice(this.step, Infinity, url);
+      return void this.show(url);
+    }
+    const frame = this.newFrame();
     frame.addEventListener('load', () => {
-      let shown = false;
-      try {
-        shown = !!frame.contentDocument && frame.contentDocument.URL !== 'about:blank';
-      } catch {
-        // Another site.
-      }
       if (this.frame !== frame) return;
-      if (shown) this.look();
-      else this.blocked();
+      if (this.reachable(frame)) return this.look();
+      if (!window.navigation || this.byHand) return this.blocked();
+      this.byHand = true;
+      frame.remove();
+      this.frame = null;
+      this.open(url);
     });
     frame.src = url;
     this.frame = frame;
     this.box.append(frame);
+    frame.focus();
+  }
+
+  /** Not another site, nor a page that must not be in a frame. */
+  private reachable(frame: HTMLIFrameElement): boolean {
+    try {
+      return !!frame.contentDocument && frame.contentDocument.URL !== 'about:blank';
+    } catch {
+      return false;
+    }
+  }
+
+  private newFrame() {
+    const frame = document.createElement('iframe');
+    frame.name = RECORDING_FRAME;
+    frame.className = 'rec-page';
+    frame.title = 'The page you are recording';
+    return frame;
+  }
+
+  /** The page on screen stays until the next one is there. */
+  private async show(url: string) {
+    const turn = ++this.asked;
+    const page = await fetchPage(url);
+    if (turn !== this.asked || this.stops.signal.aborted) return;
+    if (!page) return this.blocked();
+    this.leave();
+    const frame = this.newFrame();
+    const before = this.frame;
+    await writePage(frame, this.box, page);
+    before?.remove();
+    if (turn !== this.asked) return frame.remove();
+    this.byHand = true;
+    this.frame = frame;
+    this.look();
+    // A form that was sent leads to a page of the server's own, which this site keeps out of frames.
+    frame.addEventListener('load', () => this.frame === frame && !this.reachable(frame) && this.blocked());
     frame.focus();
   }
 

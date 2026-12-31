@@ -15,7 +15,7 @@ const screenshotSpike = process.env.STAGEPIN_SCREENSHOT_SPIKE === '1';
 const BUDGET_BYTES = 45 * 1024;
 // review-capture.js is loaded on demand, only when the automatic screenshot is on.
 const CAPTURE_BUDGET_BYTES = 30 * 1024;
-const RECORD_BUDGET_BYTES = 17 * 1024;
+const RECORD_BUDGET_BYTES = 18 * 1024;
 const SHARE_BUDGET_BYTES = 12 * 1024;
 
 /** esbuild leaves the text of a template literal alone, so the stylesheet is minified here. */
@@ -120,9 +120,9 @@ if (watch) {
     process.exit(1);
   }
   const recordGz = gzipSync(readFileSync(recordOptions.outfile)).length;
-  console.log(`review-record.js gzip: ${(recordGz / 1024).toFixed(1)} KB (budget 17 KB)`);
+  console.log(`review-record.js gzip: ${(recordGz / 1024).toFixed(1)} KB (budget 18 KB)`);
   if (recordGz > RECORD_BUDGET_BYTES) {
-    console.error('review-record.js exceeds the 17 KB gzip budget');
+    console.error('review-record.js exceeds the 18 KB gzip budget');
     process.exit(1);
   }
   const gz = gzipSync(readFileSync(options.outfile)).length;
