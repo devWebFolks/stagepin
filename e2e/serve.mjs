@@ -11,6 +11,7 @@ const port = Number(process.env.FIXTURES_PORT ?? 5174);
 // /strict/ is /plain/ on a site nobody could add the script to: no snippet, and a policy that
 // blocks foreign scripts, requests and images. For the Chrome extension.
 const STRICT_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'";
+// Any page with ?no-frames is sent by a site that forbids all frames, for the responsive view.
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 createServer(async (req, res) => {
@@ -33,6 +34,7 @@ createServer(async (req, res) => {
     res.writeHead(200, {
       'Content-Type': types[extname(file)] ?? 'application/octet-stream',
       'Cache-Control': 'no-store',
+      ...(url.searchParams.has('no-frames') ? { 'Content-Security-Policy': "frame-ancestors 'none'" } : {}),
       ...(strict ? { 'Content-Security-Policy': STRICT_CSP } : {}),
     });
     res.end(body);
